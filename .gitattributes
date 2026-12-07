@@ -1,0 +1,9 @@
+# Normalize text files in the repository to LF.
+* text=auto eol=lf
+
+# Fixtures must be stored byte-for-byte (CRLF, BOM and no-newline cases are intentional).
+tests/fixtures/** -text
+
+*.png binary
+*.ico binary
+*.icns binary

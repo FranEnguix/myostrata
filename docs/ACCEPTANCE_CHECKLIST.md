@@ -1,0 +1,68 @@
+# Acceptance checklist
+
+Every row must have linked evidence (test name, CI run or a recorded manual test)
+before `1.0.0` is released. Negative cases are part of each row.
+
+Status legend: `todo`, `partial` (some evidence, gaps listed), `pass`, `blocked`.
+
+| ID | Scenario | Status | Evidence |
+|---|---|---|---|
+| APP-01 | First launch, no account: open local repository, initial `HEAD → Working tree`, no network | todo | |
+| APP-02 | Open a subdirectory or linked worktree: correct root and per-worktree HEAD/index | todo | |
+| APP-03 | Repository switch with open comparison windows: cancel preserves, confirm closes and isolates | todo | |
+| APP-04 | Corrupt settings or cache recover safely without touching source or worktrees | todo | |
+| GIT-01 | Primary/secondary click on divergent points compares exact A→B (no merge-base, no checkout) | todo | |
+| GIT-02 | Same point chosen for A and B compares A → Working tree with explicit labels | todo | |
+| GIT-03 | Different refs at an identical hash show no differences | todo | |
+| GIT-04 | Repeated A selection keeps B; swap reverses the effective pair; reset restores defaults | todo | |
+| GIT-05 | HEAD, index and disk hold independent values; untracked included, ignored untracked excluded | todo | |
+| GIT-06 | Tracked ignored file, staged deletion, symlink, gitlink handled without following links or recursing | todo | |
+| GIT-07 | Hovering merge/root/shallow commits uses first parent/empty tree/unknown; selection unchanged | todo | |
+| GIT-08 | 100k-commit DAG scrolls and filters with correct lanes and stable pagination | todo | |
+| GIT-09 | Named ref advances or is deleted: live update or unavailable, no silent fallback | todo | |
+| GIT-10 | Authorized manual fetch updates only intended remote refs/objects | todo | |
+| GIT-11 | Safe clean branch switch with confirmation | todo | |
+| GIT-12 | Dirty/staged/untracked/conflict/ignored collision/branch-in-use blocks switching | todo | |
+| WT-01 | Temporary detached worktree while original is dirty leaves original intact | todo | |
+| WT-02 | Same clean commit reuses the worktree during the session | todo | |
+| WT-03 | Worktree stays at original commit after its branch advances | todo | |
+| WT-04 | Clean exit removes verified clean owned worktrees using Git only | todo | |
+| WT-05 | Modified, ignored, untracked or ambiguous worktrees are preserved and reported | todo | |
+| WT-06 | Crash recovery protects uncertain data and never touches external worktrees | todo | |
+| AUTH-01 | Browser sign-in once; restart reuses stored helper credentials | todo | |
+| AUTH-02 | Fine-grained PAT works within scope; session-only fallback without keychain | todo | |
+| AUTH-03 | Expired/revoked/wrong-host token gives recoverable error; shared credentials untouched | todo | |
+| UML-01 | Language fixtures produce expected IDs, members, spans and notation | todo | |
+| UML-02 | Explicit implements/inheritance/resolved types produce directed edges with evidence | todo | |
+| UML-03 | Add/delete/move/rename/modify and edge-only changes: correct union, flags and counts | todo | |
+| UML-04 | Duplicate candidates or parse errors: no unsafe match or false deletion | todo | |
+| UML-05 | External imports become placeholders only | todo | |
+| UML-06 | Base/Target/Combined and status/group filters keep underlying totals | todo | |
+| UML-07 | Search reveals, centers and pins deleted or member symbols | todo | |
+| UML-08 | Real pan/zoom/pin/hover/right-click input; drag never pins | todo | |
+| UML-09 | Re-layout, manual positions, resize and topology changes stay valid | todo | |
+| UML-10 | Large graphs: semantic zoom, bounded rendering, cycle-safe neighborhoods | todo | |
+| HEAT-01 | All heat metrics, including all-zero and unknown cases | todo | |
+| HEAT-02 | Heat map with hover/pin, theme switch and restart persistence | todo | |
+| DIFF-01 | Secondary click opens separate native nonmodal comparison windows | todo | |
+| DIFF-02 | Independent windows keep endpoints; follow mode tracks main; unlink retains context | todo | |
+| DIFF-03 | Frozen comparisons stay byte-identical through edits/commits/switches; thaw resumes | todo | |
+| DIFF-04 | Frozen frame highlight setting; maximize and monitor moves | todo | |
+| DIFF-05 | Left/Split/Right, separator, wrapping, restored ratio and scroll anchor | todo | |
+| DIFF-06 | Added/deleted/moved/multi-file/unchanged/unknown subjects render correctly; exact copy | todo | |
+| DIFF-07 | Hunk navigation ring and counter; disabled for zero changes | todo | |
+| DIFF-08 | Full file diff for unsupported language and binary files | todo | |
+| DIFF-09 | External editor for historical/current/frozen/staged content | todo | |
+| LIVE-01 | External saves, commits and branch switches update incrementally | todo | |
+| LIVE-02 | Rapid A/B changes and repository switch reject stale generations | todo | |
+| LIVE-03 | Pause, edits, manual refresh, resume; frozen never changes | todo | |
+| LIVE-04 | Cache disabled/evicted and memory pressure with frozen windows | todo | |
+| EXP-01 | SVG, PNG, PDF export for three scopes | todo | |
+| EXP-02 | Hidden groups, metadata off, oversized export, cancel | todo | |
+| SEC-01 | Malicious hooks/filters/helpers/attributes/config execute nothing during passive analysis | todo | |
+| SEC-02 | Traversal/symlink/unusual names/malicious IPC rejected gracefully | todo | |
+| SEC-03 | No secrets in logs, cache, diagnostics or process arguments | todo | |
+| A11Y-01 | Keyboard-only operation in both themes with visible focus and noncolor cues | todo | |
+| REL-01 | Installers build and run on target OSs without developer tools | todo | |
+| REL-02 | Opt-in signed updates; invalid signatures rejected | todo | |
+| REL-03 | License, attribution, synchronized versions, changelog and CI evidence | todo | |

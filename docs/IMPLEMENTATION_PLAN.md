@@ -1,0 +1,117 @@
+# Implementation plan
+
+This plan tracks how Myostrata reaches its first complete stable release (`1.0.0`).
+Each phase is delivered as vertical slices that keep `main` compiling and tested.
+Phases never reduce the release scope; the release gates live in
+[ACCEPTANCE_CHECKLIST.md](ACCEPTANCE_CHECKLIST.md).
+
+Status legend: `todo`, `in progress`, `done` (implemented and verified by tests or
+recorded manual evidence), `blocked` (with the reason).
+
+## Phase 1 — Foundation
+
+| Item | Status | Notes |
+|---|---|---|
+| Repository files: license, notice, contribution, security, code of conduct, changelog | done | Apache-2.0 official text |
+| Tauri 2 + React + strict TypeScript + Vite skeleton | in progress | |
+| Typed IPC with generated TypeScript bindings and contract test | in progress | `ts-rs` |
+| Stable error payloads (code, message, retryable, details) | in progress | |
+| Versioned settings with atomic writes and corruption recovery | todo | |
+| Git executable detection, version and capability probes | in progress | minimum Git 2.45 |
+| CI: format, lint, test, typecheck, build | todo | |
+| Version consistency check script | todo | |
+
+## Phase 2 — Git exploration (read-only)
+
+| Item | Status | Notes |
+|---|---|---|
+| Sanitized Git command runner (no shell, allowlisted environment, bounded output, cancellation) | in progress | |
+| Repository open: subdirectory, linked worktree, bare rejection, ownership respected | todo | |
+| Ref listing (branches, remote-tracking, tags peeled to commits, HEAD state) | todo | |
+| Commit DAG: topological order, stable lanes across pages, merge rings | todo | |
+| Endpoint model and A/B selection state machine | todo | |
+| Immutable snapshots: commit tree, staging area, working tree, empty tree | todo | |
+| Changed files view and basic text diff | todo | |
+| Read-only invariant tests with canary hooks/filters/fsmonitor | todo | |
+
+## Phase 3 — Static analysis
+
+| Item | Status | Notes |
+|---|---|---|
+| Unified model (symbols, members, relationships, groups, spans) | todo | |
+| Rust, Python, JavaScript, TypeScript extractors (Tree-sitter) | todo | |
+| Per-snapshot symbol tables and relationship resolution | todo | |
+| File pairing and rename detection | todo | |
+| Symbol matching (exact, semantic, structural fingerprint) | todo | |
+| Status, edge comparison and counts | todo | |
+| Golden language fixtures | todo | |
+
+## Phase 4 — Interactive UML
+
+| Item | Status | Notes |
+|---|---|---|
+| Combined/base/target/changed views and filters | todo | |
+| ELK layout in a worker, layout validation | todo | |
+| Hover, pin, details panel, search, group navigation | todo | |
+| Semantic zoom, group collapse, visible-node budget | todo | |
+| Dependency neighborhood focus | todo | |
+| Heat map and legends | todo | |
+| Themes, accessibility, keyboard support | todo | |
+
+## Phase 5 — Native comparison windows
+
+| Item | Status | Notes |
+|---|---|---|
+| Multiple nonmodal windows bound to backend sessions | todo | |
+| Symbol, member and file diffs with aligned rows | todo | |
+| Hunk navigation, Left/Split/Right, wrapping, copy fidelity | todo | |
+| Independent, follow and frozen modes with frame highlight | todo | |
+
+## Phase 6 — Live updates
+
+| Item | Status | Notes |
+|---|---|---|
+| Filesystem and Git metadata watching with reconciliation | todo | |
+| Generations, cancellation, stale-result rejection | todo | |
+| Shared caches with budgets and eviction | todo | |
+| Pause/resume semantics across windows | todo | |
+
+## Phase 7 — Authentication and Git actions
+
+| Item | Status | Notes |
+|---|---|---|
+| Credential helper and browser sign-in integration | todo | |
+| Fine-grained PAT stored in OS secure storage | todo | |
+| Manual fetch with validated remotes | todo | |
+| Safe branch switching | todo | |
+| Managed temporary worktrees and recovery | todo | |
+| External editor integration | todo | |
+
+## Phase 8 — Export and polish
+
+| Item | Status | Notes |
+|---|---|---|
+| SVG, PNG, PDF export with preview and limits | todo | |
+| Localization resource for all UI strings | todo | |
+| Diagnostics report with redaction | todo | |
+| Icon and branding assets | todo | |
+| Optional update checks and About/Sponsor links | todo | |
+
+## Phase 9 — Hardening and release
+
+| Item | Status | Notes |
+|---|---|---|
+| Acceptance checklist complete with evidence | todo | |
+| Performance benchmarks recorded | todo | see [PERFORMANCE.md](PERFORMANCE.md) |
+| Platform builds, installers, install documentation | todo | |
+| Security review | todo | |
+
+## Engineering decisions
+
+Decisions that deviate from, or refine, the product defaults are recorded here with
+their reason.
+
+| Date | Decision | Reason |
+|---|---|---|
+| 2026-12-08 | Git commands are run with repository discovery (`-C <worktree root>`) rather than an explicit `--git-dir` | Explicit Git directories bypass Git's `safe.directory` ownership check, which must stay in force |
+| 2026-12-08 | IPC types are generated from Rust with `ts-rs` and checked in; a test fails if they drift | Avoid duplicating DTOs by hand in TypeScript |
