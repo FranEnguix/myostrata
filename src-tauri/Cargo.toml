@@ -1,0 +1,46 @@
+[package]
+name = "myostrata"
+version = "0.1.0"
+description = "Explore the layers of your code: an interactive architectural explorer for Git repositories."
+authors = ["Fran Enguix"]
+license = "Apache-2.0"
+repository = "https://github.com/FranEnguix/myostrata"
+edition = "2021"
+rust-version = "1.92"
+publish = false
+
+[lib]
+name = "myostrata_lib"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = [] }
+tauri-plugin-dialog = "2.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1.54", features = ["fs", "io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
+tokio-util = "0.7"
+ts-rs = "12"
+uuid = { version = "1", features = ["v4"] }
+sha1 = "0.11"
+sha2 = "0.11"
+similar = "3"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "unwind"
+strip = "debuginfo"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"

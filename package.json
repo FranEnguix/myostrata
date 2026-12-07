@@ -1,0 +1,55 @@
+{
+  "name": "myostrata",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Explore the layers of your code: an interactive architectural explorer for Git repositories.",
+  "license": "Apache-2.0",
+  "author": "Fran Enguix",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/FranEnguix/myostrata.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm run test",
+    "bindings": "cargo test --manifest-path src-tauri/Cargo.toml --lib export_bindings",
+    "version:check": "node scripts/check-version.mjs",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "elkjs": "^0.12.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@tauri-apps/cli": "^2.13.0",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.14",
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "jsdom": "^31.0.1",
+    "typescript": "~6.0.0",
+    "typescript-eslint": "^8.75.0",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

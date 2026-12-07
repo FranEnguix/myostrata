@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "comparison-windows",
+  "description": "Permissions for source comparison windows: events and their own window controls only. Data access is scoped per window in Rust.",
+  "windows": ["compare-*"],
+  "permissions": [
+    "core:event:default",
+    "core:window:default",
+    "core:window:allow-close",
+    "core:window:allow-set-title",
+    "core:app:default"
+  ]
+}
