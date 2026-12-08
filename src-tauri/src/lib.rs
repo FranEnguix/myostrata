@@ -7,6 +7,7 @@
 // Tests may unwrap: a panic is the desired failure report there.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod actions;
 pub mod analysis;
 pub mod app;
 pub mod comparison;
@@ -71,6 +72,8 @@ pub fn run() {
             app::commands::get_arrangement,
             app::commands::save_arrangement,
             app::commands::get_disk_cache_usage,
+            app::commands::check_branch_switch,
+            app::commands::switch_branch,
             app::commands::clear_disk_cache,
             app::live::get_live_state,
             app::live::set_updates_paused,

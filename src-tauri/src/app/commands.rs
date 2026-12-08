@@ -11,6 +11,7 @@ use super::dto::*;
 use super::file_diff::file_diff;
 use super::session::{ArchitectureProgress, RepoSession};
 use super::AppState;
+use crate::actions::switch::{self, SwitchCheck, SwitchOutcome};
 use crate::analysis::disk_cache::{self, DiskCache};
 use crate::comparison::diagram::{ArchitectureDiagram, Perspective};
 use crate::error::{AppError, AppResult, ErrorCode};
@@ -94,6 +95,47 @@ fn use_disk_cache(session: Option<&RepoSession>, disk: Option<Arc<DiskCache>>) {
     if let Some(disk) = disk {
         tauri::async_runtime::spawn_blocking(move || disk.evict());
     }
+}
+
+/// What switching the open worktree to a local branch would change, and what
+/// prevents it. Reads only.
+#[tauri::command]
+pub async fn check_branch_switch(
+    window: Window,
+    state: State<'_, AppState>,
+    session_id: String,
+    ref_name: String,
+) -> AppResult<SwitchCheck> {
+    require_main(&window)?;
+    let session = state.session(&session_id).await?;
+    switch::check_switch(
+        &session.runtime,
+        &session.location,
+        &ref_name,
+        &session.cancel,
+    )
+    .await
+}
+
+/// Switches the open worktree to a local branch after checking again, now,
+/// that nothing can be lost.
+#[tauri::command]
+pub async fn switch_branch(
+    window: Window,
+    state: State<'_, AppState>,
+    session_id: String,
+    ref_name: String,
+) -> AppResult<SwitchOutcome> {
+    require_main(&window)?;
+    let session = state.session(&session_id).await?;
+    let _action = state.actions.lock().await;
+    switch::switch_branch(
+        &session.runtime,
+        &session.location,
+        &ref_name,
+        &session.cancel,
+    )
+    .await
 }
 
 /// Bytes used by the disk cache of extracted models.

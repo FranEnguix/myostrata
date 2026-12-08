@@ -21,8 +21,8 @@ Status legend: `todo`, `partial` (some evidence, gaps listed), `pass`, `blocked`
 | GIT-08 | 100k-commit DAG scrolls and filters with correct lanes and stable pagination | todo | |
 | GIT-09 | Named ref advances or is deleted: live update or unavailable, no silent fallback | partial | `app::tests::deleted_ref_is_unavailable_not_substituted`; live update pending |
 | GIT-10 | Authorized manual fetch updates only intended remote refs/objects | todo | |
-| GIT-11 | Safe clean branch switch with confirmation | todo | |
-| GIT-12 | Dirty/staged/untracked/conflict/ignored collision/branch-in-use blocks switching | todo | |
+| GIT-11 | Safe clean branch switch with confirmation | partial | `actions::switch::tests::switches_a_clean_worktree_to_an_existing_branch`, `SwitchDialog.test.tsx`; manual UI check pending |
+| GIT-12 | Dirty/staged/untracked/conflict/ignored collision/branch-in-use blocks switching | partial | `actions::switch::tests::{reports_every_kind_of_local_work_and_never_switches_over_it, refuses_operations_flags_and_branches_used_elsewhere, refuses_to_write_over_or_into_ignored_files_and_to_change_submodules, finds_ignored_entries_in_the_way, finds_paths_that_differ_only_in_case}`; conflict fixture pending |
 | WT-01 | Temporary detached worktree while original is dirty leaves original intact | todo | |
 | WT-02 | Same clean commit reuses the worktree during the session | todo | |
 | WT-03 | Worktree stays at original commit after its branch advances | todo | |
@@ -59,7 +59,7 @@ Status legend: `todo`, `partial` (some evidence, gaps listed), `pass`, `blocked`
 | LIVE-04 | Cache disabled/evicted and memory pressure with frozen windows | todo | |
 | EXP-01 | SVG, PNG, PDF export for three scopes | todo | |
 | EXP-02 | Hidden groups, metadata off, oversized export, cancel | todo | |
-| SEC-01 | Malicious hooks/filters/helpers/attributes/config execute nothing during passive analysis | partial | `app::tests::passive_analysis_runs_no_repository_programs_and_writes_nothing`, `snapshot::tests::passive_capture_leaves_repository_state_untouched`; credential helpers are covered with fetch (Phase 7) |
+| SEC-01 | Malicious hooks/filters/helpers/attributes/config execute nothing during passive analysis | partial | `app::tests::passive_analysis_runs_no_repository_programs_and_writes_nothing`, `snapshot::tests::passive_capture_leaves_repository_state_untouched`, `live::tests::fingerprints_never_run_repository_filters`, `actions::switch::tests::checks_and_switches_never_run_repository_filters`; credential helpers are covered with fetch (Phase 7) |
 | SEC-02 | Traversal/symlink/unusual names/malicious IPC rejected gracefully | partial | `git::repo_path::tests::*`, `git::object_id::tests::rejects_abbreviated_uppercase_and_options`, `revisions::endpoint::tests::validates_reference_names` |
 | SEC-03 | No secrets in logs, cache, diagnostics or process arguments | todo | |
 | A11Y-01 | Keyboard-only operation in both themes with visible focus and noncolor cues | todo | |

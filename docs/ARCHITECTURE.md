@@ -32,6 +32,7 @@ over a small set of IPC commands and sends back only explicit user actions.
 | `analysis` | Parses Rust, Python, JavaScript and TypeScript with bundled Tree-sitter grammars and extracts each file's declarations, members, imports, exports and the names they mention. |
 | `settings` | Versioned settings stored outside any repository, with atomic writes and corruption recovery. |
 | `live` | Watches the open repository (working tree and the Git metadata that decides what endpoints resolve to), debounces and classifies changes, and falls back to periodic fingerprint checks when notifications are unreliable. |
+| `actions` | Explicit actions that change the repository (branch switching), with the checks they run first and the overrides that keep repository-configured programs (content filters, hooks) from running. |
 | `layouts` | Manual diagram positions per repository (keyed by the Git common directory) in the application data folder, validated on load and save, written atomically. |
 | `app` | Application state, the open session, IPC commands, DTOs and the comparison-window registry. |
 
@@ -58,6 +59,33 @@ installs canary hooks, filters, textconv, fsmonitor, pager and external diff
 programs and checks that none runs and that `.git` stays byte-identical;
 `live::tests::fingerprints_never_run_repository_filters` does the same for
 live-update checks.
+
+## Repository actions
+
+Actions that change the repository (`actions`) run only on an explicit
+request, one at a time (`AppState::actions`), through the same runner and
+safety options. They add command-local overrides that empty every content
+filter driver the effective configuration defines (`actions::filters`), so a
+filter can never run; names that `-c` cannot spell exactly make the action
+unavailable.
+
+Switching to a local branch (`actions::switch`) is preceded by a check that
+the user sees in a confirmation dialog, and that runs again immediately before
+Git starts. A switch is refused when the destination is not a valid existing
+local branch or is checked out in another worktree; when a merge, rebase,
+cherry-pick, revert or bisect is in progress; when the index has conflicts,
+staged changes, skip-worktree or assume-unchanged entries, or sparse checkout
+is on; when tracked files have unstaged changes (`diff-files` with filters
+emptied, so a filtered file counts as changed) or untracked, non-ignored files
+exist; when submodule commits differ; when a file the switch writes would
+replace, or go inside, an ignored file or directory; when destination paths
+differ only in letter case on a case-insensitive file system; and when a file
+the switch writes uses a configured content filter (attributes of both the
+current and destination trees). Git then runs `switch --no-guess
+--no-recurse-submodules --no-overwrite-ignore` with hooks and filters
+disabled and `core.protectNTFS`/`core.protectHFS` on. The switch is never
+cancelled, forced or rolled back; afterwards HEAD is read again and a failure
+reports where it stands.
 
 ## Comparisons and generations
 

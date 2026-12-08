@@ -57,6 +57,8 @@ pub struct AppState {
     pub live: live::LiveHub,
     /// The disk cache the settings ask for, shared by successive sessions.
     disk_cache: std::sync::Mutex<Option<Arc<DiskCache>>>,
+    /// Held by every action that changes a repository, so they never overlap.
+    pub actions: Mutex<()>,
 }
 
 impl AppState {
@@ -72,6 +74,7 @@ impl AppState {
             windows: WindowRegistry::default(),
             live,
             disk_cache: std::sync::Mutex::new(None),
+            actions: Mutex::new(()),
         }
     }
 

@@ -83,7 +83,7 @@ recorded manual evidence), `blocked` (with the reason).
 | Credential helper and browser sign-in integration | todo | |
 | Fine-grained PAT stored in OS secure storage | todo | |
 | Manual fetch with validated remotes | todo | |
-| Safe branch switching | todo | |
+| Safe branch switching | in progress | explicit action on local branch rows with a confirmation showing current and destination; checks (branch validity, other worktrees, operations in progress, conflicts, staged, unstaged and untracked files, skip-worktree and assume-unchanged entries, sparse checkout, submodule changes, ignored files in the way, case collisions, content filters) run again just before `git switch --no-guess --no-recurse-submodules --no-overwrite-ignore`; actions are serialized; the temporary-worktree alternative arrives with worktrees; manual check pending |
 | Managed temporary worktrees and recovery | todo | |
 | External editor integration | todo | |
 
@@ -138,6 +138,10 @@ their reason.
 | 2026-12-08 | On Linux the watcher adds one watch per directory, skipping `.git`, ignored directories and nested repositories, and falls back to checks past 16,384 directories | inotify recursive watches would cover object databases, dependencies and build output and exhaust the watch limit; other platforms watch the tree with one subscription and filter |
 | 2026-12-08 | Automatic refreshes never interrupt each other: one runs, and changes meanwhile cause exactly one more | Superseding on every event would starve analysis while an editor saves repeatedly; explicit refreshes still supersede |
 | 2026-12-08 | Live-update checks compare file metadata from `ls-files` and never run `git status` | Status runs the repository's clean filters to compare a file whose timestamp changed, which passive reading must never do |
+| 2026-12-08 | Actions never run content filters: checks and the switch itself pass command-local overrides that empty every configured filter driver, and a switch that would write a file using a configured driver is refused | Filters are programs named by repository configuration; emptying them makes a filtered file count as changed (refusing the switch) rather than run anything, and refusing avoids writing unconverted, misleading files |
+| 2026-12-08 | Any untracked, non-ignored file blocks a switch, even one the destination leaves alone | The specification asks for a verified clean state; Git only protects untracked files it would overwrite |
+| 2026-12-08 | Paths are compared without letter case on Windows and macOS whatever `core.ignoreCase` says | Their default file systems ignore case; a wrong setting must not let a switch overwrite a file |
+| 2026-12-08 | A switch is never cancelled once Git starts, and has a one-hour limit | Stopping a checkout halfway would leave files of both branches |
 | 2026-12-08 | The disk cache keeps only extracted file models, one JSON file per content identity, path and grammar, never source text, diffs, resolved analyses or frozen views | Extraction is the expensive, repository-independent step; resolution is cheap and depends on the whole snapshot; plain data needs no executable deserialization and is easy to verify |
 | 2026-12-08 | Disk entries are named by a digest of the application and analyzer versions and their key, and every entry repeats its key and a digest of the model, both checked on read | An upgrade or a damaged, foreign or colliding file becomes a miss and is deleted, never a wrong model |
 | 2026-12-08 | Disk cache eviction uses file modification times, touched on read, and runs at session open, on settings changes and after each sixteenth of the limit is written | Last use without an index file that could itself be damaged; writes stay off the analysis path |

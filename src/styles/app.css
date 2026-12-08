@@ -644,13 +644,17 @@ input[type="text"] {
   text-overflow: ellipsis;
 }
 
-.commit-row .row-menu {
+.commit-row .row-menu,
+.ref-row .row-menu {
   visibility: hidden;
 }
 
 .commit-row:hover .row-menu,
 .commit-row:focus-within .row-menu,
-.commit-row:focus .row-menu {
+.commit-row:focus .row-menu,
+.ref-row:hover .row-menu,
+.ref-row:focus-within .row-menu,
+.ref-row:focus .row-menu {
   visibility: visible;
 }
 
@@ -2156,4 +2160,100 @@ input[type="text"] {
 .outline-name.code {
   font-family: var(--font-mono);
   font-size: var(--font-size-small);
+}
+
+/* Modal dialogs */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 35%);
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-surface-raised);
+  color: var(--text-primary);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 25%);
+}
+
+.modal:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.modal-title {
+  margin: 0;
+  padding: 12px 16px 8px;
+  font-size: 1.1em;
+}
+
+.modal-body {
+  overflow: auto;
+  padding: 0 16px 8px;
+}
+
+.modal-body p {
+  margin: 8px 0;
+}
+
+.modal-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.switch-refs {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0 0 8px;
+}
+
+.switch-refs dt {
+  color: var(--text-secondary);
+}
+
+.switch-refs dd {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+}
+
+.blocker-list {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+
+.blocker-list > li {
+  margin: 4px 0;
+}
+
+.path-list {
+  margin: 2px 0;
+  padding-left: 16px;
+  list-style: none;
+  font-size: var(--font-size-small);
+}
+
+.error-details {
+  margin: 4px 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

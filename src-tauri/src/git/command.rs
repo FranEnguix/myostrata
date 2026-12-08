@@ -209,6 +209,9 @@ pub struct GitCommand {
     timeout: Duration,
     cancel: Option<CancellationToken>,
     literal_pathspecs: bool,
+    /// Command-local settings applied after (and so overriding) the passive
+    /// ones.
+    config: Vec<OsString>,
 }
 
 impl GitCommand {
@@ -222,7 +225,17 @@ impl GitCommand {
             timeout: DEFAULT_TIMEOUT,
             cancel: None,
             literal_pathspecs: true,
+            config: Vec::new(),
         }
+    }
+
+    /// Adds a command-local `-c name=value` setting, emitted after the
+    /// passive ones. Only for settings that disable more than they do (such
+    /// as the content-filter overrides of [`crate::actions::filters`]), never
+    /// to re-enable anything they disable.
+    pub fn config(mut self, setting: impl AsRef<OsStr>) -> Self {
+        self.config.push(setting.as_ref().to_os_string());
+        self
     }
 
     pub fn arg(mut self, arg: impl AsRef<OsStr>) -> Self {
@@ -287,6 +300,10 @@ impl GitCommand {
         hooks.push(self.runtime.empty_hooks_dir.as_os_str());
         full.push("-c".into());
         full.push(hooks);
+        for setting in &self.config {
+            full.push("-c".into());
+            full.push(setting.clone());
+        }
         if let Some(root) = &self.worktree_root {
             full.push("-C".into());
             full.push(root.as_os_str().to_os_string());

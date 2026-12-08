@@ -24,6 +24,8 @@ import type { SavedPosition } from "../types/generated/SavedPosition";
 import type { Selection } from "../types/generated/Selection";
 import type { SelectionDto } from "../types/generated/SelectionDto";
 import type { Settings } from "../types/generated/Settings";
+import type { SwitchCheck } from "../types/generated/SwitchCheck";
+import type { SwitchOutcome } from "../types/generated/SwitchOutcome";
 
 /** Normalizes any rejection into the backend's error shape. */
 export function toAppError(error: unknown): AppError {
@@ -77,6 +79,9 @@ export const ipc = {
   getArrangement: (sessionId: string) => call<Partial<Record<string, SavedPosition>>>("get_arrangement", { sessionId }),
   saveArrangement: (sessionId: string, positions: Partial<Record<string, SavedPosition>>) =>
     call<null>("save_arrangement", { sessionId, positions }),
+  checkBranchSwitch: (sessionId: string, refName: string) =>
+    call<SwitchCheck>("check_branch_switch", { sessionId, refName }),
+  switchBranch: (sessionId: string, refName: string) => call<SwitchOutcome>("switch_branch", { sessionId, refName }),
   /** Bytes used by the disk cache of extracted models. */
   getDiskCacheUsage: () => call<number>("get_disk_cache_usage"),
   clearDiskCache: () => call<null>("clear_disk_cache"),

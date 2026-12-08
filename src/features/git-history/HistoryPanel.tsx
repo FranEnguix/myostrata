@@ -7,6 +7,7 @@ import type { HistoryRowDto } from "../../types/generated/HistoryRowDto";
 import type { RefEntry } from "../../types/generated/RefEntry";
 import type { RefLabelDto } from "../../types/generated/RefLabelDto";
 import { GraphCell, ROW_HEIGHT } from "./GraphCell";
+import { SwitchDialog } from "./SwitchDialog";
 
 const OVERSCAN = 12;
 
@@ -76,7 +77,7 @@ function PointRow({ endpoint, label, detail }: { endpoint: Endpoint; label: stri
   );
 }
 
-function RefRow({ entry }: { entry: RefEntry }) {
+function RefRow({ entry, onSwitch }: { entry: RefEntry; onSwitch?: () => void }) {
   const endpoint = refEndpoint(entry);
   const disabled = !entry.commit;
   const handlers = useSelectHandlers(endpoint, disabled);
@@ -100,6 +101,22 @@ function RefRow({ entry }: { entry: RefEntry }) {
       {upstream.state === "gone" ? <span className="muted small">{t.history.upstreamGone}</span> : null}
       {entry.commit ? <code className="short-hash">{entry.commit.slice(0, 7)}</code> : null}
       <AbMarkers endpoint={endpoint} />
+      {onSwitch ? (
+        <button
+          type="button"
+          className="icon-button row-menu"
+          aria-label={t.switchBranch.action(entry.shortName)}
+          title={t.switchBranch.action(entry.shortName)}
+          onClick={(event) => {
+            event.stopPropagation();
+            onSwitch();
+          }}
+          onKeyDown={(event) => event.stopPropagation()}
+          onContextMenu={(event) => event.stopPropagation()}
+        >
+          ⇄
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -190,6 +207,7 @@ export function HistoryPanel() {
   const history = useMainStore((s) => s.history);
   const loadHistory = useMainStore((s) => s.loadHistory);
   const [filter, setFilter] = useState("");
+  const [switchTo, setSwitchTo] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const commitsTop = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState({ top: 0, height: 600, offset: 0 });
@@ -270,7 +288,11 @@ export function HistoryPanel() {
       />
       <Section title={t.history.localBranches} count={visibleRefs("localBranch").length}>
         {visibleRefs("localBranch").map((r) => (
-          <RefRow key={r.refName} entry={r} />
+          <RefRow
+            key={r.refName}
+            entry={r}
+            onSwitch={head.state === "branch" && head.refName === r.refName ? undefined : () => setSwitchTo(r.refName)}
+          />
         ))}
       </Section>
       <Section title={t.history.remoteBranches} count={visibleRefs("remoteBranch").length}>
@@ -297,6 +319,7 @@ export function HistoryPanel() {
           <CommitRow key={row.id} row={row} graphWidth={graphWidth} top={index * ROW_HEIGHT} />
         ))}
       </div>
+      {switchTo ? <SwitchDialog refName={switchTo} onClose={() => setSwitchTo(null)} /> : null}
     </div>
   );
 }

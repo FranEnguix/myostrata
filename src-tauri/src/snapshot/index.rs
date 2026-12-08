@@ -23,6 +23,8 @@ pub struct IndexEntry {
     /// 0 for a normal entry, 1–3 for conflict stages.
     pub stage: u8,
     pub skip_worktree: bool,
+    /// Marked assume-unchanged: Git does not check the file for changes.
+    pub assume_unchanged: bool,
     pub intent_to_add: bool,
 }
 
@@ -46,7 +48,7 @@ pub async fn list_index(
 ) -> AppResult<IndexListing> {
     let output = runtime
         .command(worktree_root)
-        .args(["ls-files", "-z", "--stage", "-t"])
+        .args(["ls-files", "-z", "--stage", "-v"])
         .output_limit(1024 * 1024 * 1024)
         .cancel_token(cancel)
         .run_success()
@@ -81,7 +83,9 @@ pub async fn list_index(
                     kind,
                     id,
                     stage,
-                    skip_worktree: tag == b'S',
+                    skip_worktree: tag.eq_ignore_ascii_case(&b'S'),
+                    // `-v` spells the tag in lowercase for assume-unchanged.
+                    assume_unchanged: tag.is_ascii_lowercase(),
                 });
             }
             None => listing.diagnostics.push(SnapshotDiagnostic {
@@ -140,7 +144,7 @@ pub fn index_snapshot(listing: &IndexListing) -> Snapshot {
     snapshot
 }
 
-/// `(tag, mode, id, stage, path)` of one `ls-files --stage -t` record.
+/// `(tag, mode, id, stage, path)` of one `ls-files --stage -v` record.
 type LsFilesRecord<'a> = (u8, &'a [u8], ObjectId, u8, &'a [u8]);
 
 /// Parses `<tag> SP <mode> SP <id> SP <stage>\t<path>`.
