@@ -14,6 +14,7 @@ use super::AppState;
 use crate::comparison::diagram::{ArchitectureDiagram, Perspective};
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::git::ObjectId;
+use crate::layouts::Positions;
 use crate::repository::discover;
 use crate::revisions::Selection;
 use crate::settings::Settings;
@@ -311,4 +312,36 @@ pub async fn get_architecture(
         )),
         result => result,
     }
+}
+
+/// The positions the user gave diagram components in this repository.
+#[tauri::command]
+pub async fn get_arrangement(
+    window: Window,
+    state: State<'_, AppState>,
+    session_id: String,
+) -> AppResult<Positions> {
+    require_main(&window)?;
+    let session = state.session(&session_id).await?;
+    Ok(crate::layouts::load(
+        &state.paths.data_dir,
+        &session.location.common_dir,
+    ))
+}
+
+/// Replaces the repository's saved diagram positions.
+#[tauri::command]
+pub async fn save_arrangement(
+    window: Window,
+    state: State<'_, AppState>,
+    session_id: String,
+    positions: Positions,
+) -> AppResult<()> {
+    require_main(&window)?;
+    let session = state.session(&session_id).await?;
+    crate::layouts::save(
+        &state.paths.data_dir,
+        &session.location.common_dir,
+        &positions,
+    )
 }

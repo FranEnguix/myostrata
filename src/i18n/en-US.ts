@@ -212,6 +212,35 @@ export const enUS = {
     },
     display: "Display",
     reduceDimming: "Reduce dimming",
+    arrange: {
+      move: "Move components",
+      moveHint: "Drag component boxes to place them; the arrow keys move the selected one",
+      moving:
+        "Moving components: drag a box, or select one and use the arrow keys (Shift for larger steps). Positions are kept for this repository.",
+      done: "Done",
+      auto: "Arrange automatically",
+      autoHint: "Lets the automatic layout place the components in this view again",
+      reset: "Reset layout",
+      resetHint: "Forgets every position saved for this repository",
+      resetDone: (count: number) => `Forgot ${count} saved ${count === 1 ? "position" : "positions"}.`,
+      undo: "Undo",
+      conflicts: (adjusted: number, rejected: number) =>
+        [
+          adjusted > 0
+            ? `${adjusted} saved ${adjusted === 1 ? "position overlapped" : "positions overlapped"} other components and ${adjusted === 1 ? "was" : "were"} moved to the nearest free place`
+            : null,
+          rejected > 0
+            ? `${rejected} saved ${rejected === 1 ? "position no longer applies" : "positions no longer apply"} and ${rejected === 1 ? "is" : "are"} not used`
+            : null,
+        ]
+          .filter(Boolean)
+          .join("; ") + ".",
+      useAutomatic: "Use automatic positions",
+      moved: (name: string) => `Moved ${name}.`,
+      notPlaced: (name: string) => `${name} could not be placed there; its position is unchanged.`,
+      saveFailed: (message: string) => `Positions could not be saved: ${message}`,
+      loadFailed: (message: string) => `Saved positions could not be loaded: ${message}`,
+    },
     scope: {
       legend: "Scope",
       group: "Group",

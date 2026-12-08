@@ -13,6 +13,7 @@ pub mod comparison;
 pub mod diff;
 pub mod error;
 pub mod git;
+pub mod layouts;
 pub mod repository;
 pub mod revisions;
 pub mod settings;
@@ -66,6 +67,8 @@ pub fn run() {
             app::commands::compare_selection,
             app::commands::get_file_diff,
             app::commands::get_architecture,
+            app::commands::get_arrangement,
+            app::commands::save_arrangement,
             app::windows::open_file_comparison,
             app::windows::open_symbol_comparison,
             app::windows::compare_window_file,

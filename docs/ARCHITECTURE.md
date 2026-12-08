@@ -31,6 +31,7 @@ over a small set of IPC commands and sends back only explicit user actions.
 | `diff` | Line splitting with exact terminators, Myers diff, aligned rows, hunks and the line-ending summary. |
 | `analysis` | Parses Rust, Python, JavaScript and TypeScript with bundled Tree-sitter grammars and extracts each file's declarations, members, imports, exports and the names they mention. |
 | `settings` | Versioned settings stored outside any repository, with atomic writes and corruption recovery. |
+| `layouts` | Manual diagram positions per repository (keyed by the Git common directory) in the application data folder, validated on load and save, written atomically. |
 | `app` | Application state, the open session, IPC commands, DTOs and the comparison-window registry. |
 
 ## Git safety boundary
@@ -267,6 +268,18 @@ anything that the filters and groups would not. `outline.ts` and
 declarations and members, windowed, sharing the pin with the diagram. The canvas
 exposes the validation result as `data-layout` (`pending`, `ok`, `invalid`,
 `error` or `empty`).
+
+Manual arrangement (`arrange.ts`) is a pure step after ELK: each saved
+position is relative to the group frame the component is drawn in, clamped
+to the frame's content area, and moved to the nearest free place if it
+would overlap a sibling. A component past the frame's right or bottom edge
+grows the frame by inserting space level by level up to the diagram, so
+siblings beyond that edge move as rigid blocks; relationships whose routes
+no longer end on their boxes or stay orthogonal are routed again. The
+result is validated like an automatic layout, and an invalid result falls
+back to the automatic one. `arrangementStore.ts` loads and saves the
+positions (one save at a time, coalescing bursts); the view's move mode
+moves boxes by dragging (ordinary drags still pan) or with the arrow keys.
 
 The Content Security Policy allows only bundled scripts and styles and IPC
 connections. The UI renders source text as text, never as HTML.

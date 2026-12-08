@@ -1397,6 +1397,20 @@ input[type="text"] {
   fill: transparent;
 }
 
+/* Move mode: component boxes can be dragged; the outline shows where one goes. */
+.diagram-canvas.moving .arch-node[data-target="node"] {
+  cursor: move;
+}
+
+.diagram-ghost {
+  fill: none;
+  stroke: var(--focus);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  pointer-events: none;
+  vector-effect: non-scaling-stroke;
+}
+
 .diagram-tooltip {
   position: absolute;
   z-index: 30;

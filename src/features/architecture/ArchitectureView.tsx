@@ -13,6 +13,8 @@ import type { HeatMetric } from "../../types/generated/HeatMetric";
 import type { RelationshipKind } from "../../types/generated/RelationshipKind";
 import type { SourceLanguage } from "../../types/generated/SourceLanguage";
 import { DiagramLayers, DiagramMarkers } from "./DiagramLayers";
+import { applyArrangement, movable, savedPosition, type Arrangement } from "./arrange";
+import { useArrangementStore } from "./arrangementStore";
 import { compareNode, explainExternal } from "./compare";
 import { OutlineView } from "./OutlineView";
 import { GoToGroup, SearchBox } from "./SearchBox";
@@ -26,7 +28,7 @@ import {
   type DiagramTarget,
   type TooltipContent,
 } from "./interaction";
-import { LayoutSuperseded, layoutDiagram, type DiagramLayout } from "./layout";
+import { LayoutSuperseded, layoutDiagram, type DiagramLayout, type PlacedNode, type Point } from "./layout";
 import { createMeasure } from "./measure";
 import { heatOf, type Heat } from "./heat";
 import { chain, overviewGroups, visibleGraph, type DiagramView, type VisibleGraph } from "./model";
@@ -52,6 +54,8 @@ const VIEWS: DiagramView[] = ["combined", "base", "target", "changed"];
 const STATUSES: ChangeStatus[] = ["added", "deleted", "modified", "relocated", "unchanged", "unknown"];
 const RELATIONS: RelationshipKind[] = ["generalization", "realization", "association", "dependency", "composition", "aggregation"];
 const PAN_KEY_STEP = 48;
+/** How far the arrow keys move a component in move mode (with Shift: five times as far). */
+const MOVE_KEY_STEP = 8;
 const HEAT_METRICS: HeatMetric[] = ["changedLines", "changedMembers", "changedRelations"];
 
 function afterFrame(callback: () => void) {
@@ -67,8 +71,10 @@ function measureText() {
 
 interface Arranged {
   graph: VisibleGraph;
-  /** The last valid arrangement, kept while a newer one is computed. */
+  /** The last valid automatic layout, kept while a newer one is computed. */
   layout: DiagramLayout | null;
+  /** The graph `layout` is for. */
+  layoutGraph: VisibleGraph | null;
   error: string | null;
 }
 
@@ -256,8 +262,25 @@ export function ArchitectureView() {
   );
 
   const [arranged, setArranged] = useState<Arranged | null>(null);
-  const layout = arranged?.layout ?? null;
   const arranging = graph !== null && graph.nodes.length > 0 && arranged?.graph !== graph;
+
+  // The user's positions, applied to the automatic layout.
+  const positions = useArrangementStore((s) => s.positions);
+  const moving = useArrangementStore((s) => s.moving);
+  const openArrangement = useArrangementStore((s) => s.open);
+  useEffect(() => {
+    void openArrangement(sessionId);
+  }, [sessionId, openArrangement]);
+  const auto = arranged?.layout ?? null;
+  const autoGraph = arranged?.layoutGraph ?? null;
+  const arrangement = useMemo(
+    () => (auto && autoGraph ? applyArrangement(auto, positions, autoGraph) : null),
+    [auto, autoGraph, positions],
+  );
+  const layout = arrangement?.layout ?? null;
+  useEffect(() => {
+    if (layout) layoutRef.current = layout;
+  }, [layout]);
 
   useEffect(() => {
     graphRef.current = graph;
@@ -286,9 +309,10 @@ export function ArchitectureView() {
     if (!graph || graph.nodes.length === 0) return;
     let live = true;
     layoutDiagram(graph, measure).then(
-      (next) => {
+      (automatic) => {
         if (!live) return;
-        setArranged({ graph, layout: next, error: null });
+        setArranged({ graph, layout: automatic, layoutGraph: graph, error: null });
+        const next = applyArrangement(automatic, useArrangementStore.getState().positions, graph).layout;
         layoutRef.current = next;
         arrangedFor.current = graph;
         fitIfPending();
@@ -315,7 +339,12 @@ export function ArchitectureView() {
       (error: unknown) => {
         if (!live || error instanceof LayoutSuperseded) return;
         const message = error instanceof Error ? error.message : String(error);
-        setArranged((previous) => ({ graph, layout: previous?.layout ?? null, error: message }));
+        setArranged((previous) => ({
+          graph,
+          layout: previous?.layout ?? null,
+          layoutGraph: previous?.layoutGraph ?? null,
+          error: message,
+        }));
       },
     );
     return () => {
@@ -391,16 +420,64 @@ export function ArchitectureView() {
     });
   }, [showRevealed]);
 
-  // Pointer: a press becomes a pan only past the threshold, so clicks still pin.
-  const drag = useRef<{ pointer: number; x: number; y: number; from: Transform; panning: boolean } | null>(null);
+  // Pointer: a press becomes a pan only past the threshold, so clicks still
+  // pin. In move mode, pressing a component's box moves the component.
+  const drag = useRef<{
+    pointer: number;
+    x: number;
+    y: number;
+    from: Transform;
+    panning: boolean;
+    node: PlacedNode | null;
+  } | null>(null);
   const dragged = useRef(false);
   const [panning, setPanning] = useState(false);
+  const [ghost, setGhost] = useState<{ node: PlacedNode; dx: number; dy: number } | null>(null);
   const [hover, setHover] = useState<DiagramTarget | null>(null);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const place = useArrangementStore((s) => s.place);
+
+  /** Saves where a component goes, as the arrangement resolves it. */
+  const moveTo = (node: PlacedNode, at: Point) => {
+    if (!auto || !autoGraph || !layout || node.visual.type !== "symbol") return;
+    const id = node.visual.id;
+    const result = applyArrangement(auto, { ...positions, [id]: savedPosition(layout, node.visual, at) }, autoGraph);
+    const resolved = result.placed.get(id);
+    if (resolved) {
+      place(id, resolved);
+      setAnnouncement(t.architecture.arrange.moved(node.visual.node.name));
+    } else {
+      setAnnouncement(t.architecture.arrange.notPlaced(node.visual.node.name));
+    }
+  };
+
+  /** Moves the pinned component with the keyboard; false when there is none to move. */
+  const nudge = (dx: number, dy: number): boolean => {
+    if (!moving || !layout || pinned === null) return false;
+    const placed = layout.nodes.find((n) => n.visual.id === pinned);
+    if (!placed || !movable(placed.visual)) return false;
+    moveTo(placed, { x: placed.x + dx, y: placed.y + dy });
+    return true;
+  };
 
   const onPointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
     if (event.button !== 0 && event.button !== 1) return;
-    drag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, from: viewRef.current.t, panning: false };
+    let node: PlacedNode | null = null;
+    if (moving && event.button === 0 && layout) {
+      const target = targetOf(event.target);
+      const id = target?.type === "node" ? target.id : target?.type === "row" ? target.node : null;
+      const placed = id === null ? undefined : layout.nodes.find((n) => n.visual.id === id);
+      if (placed && movable(placed.visual)) node = placed;
+    }
+    drag.current = {
+      pointer: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      from: viewRef.current.t,
+      panning: false,
+      node,
+    };
     dragged.current = false;
   };
 
@@ -418,7 +495,8 @@ export function ArchitectureView() {
         setPointer(null);
       }
       if (current.panning) {
-        apply({ k: current.from.k, x: current.from.x + dx, y: current.from.y + dy });
+        if (current.node) setGhost({ node: current.node, dx: dx / current.from.k, dy: dy / current.from.k });
+        else apply({ k: current.from.k, x: current.from.x + dx, y: current.from.y + dy });
         return;
       }
     }
@@ -427,10 +505,19 @@ export function ArchitectureView() {
   };
 
   const endDrag = (event: React.PointerEvent<SVGSVGElement>) => {
-    if (drag.current?.pointer !== event.pointerId) return;
+    const current = drag.current;
+    if (current?.pointer !== event.pointerId) return;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
     drag.current = null;
     setPanning(false);
+    setGhost(null);
+    if (current.node && current.panning && event.type === "pointerup") {
+      const k = current.from.k;
+      moveTo(current.node, {
+        x: current.node.x + (event.clientX - current.x) / k,
+        y: current.node.y + (event.clientY - current.y) / k,
+      });
+    }
   };
 
   const onPointerOver = (event: React.PointerEvent<SVGSVGElement>) => {
@@ -551,6 +638,7 @@ export function ArchitectureView() {
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const current = viewRef.current.t;
+    const step = event.shiftKey ? MOVE_KEY_STEP * 5 : MOVE_KEY_STEP;
     switch (event.key) {
       case "f":
       case "F":
@@ -565,23 +653,31 @@ export function ArchitectureView() {
       case "−":
         zoomBy(1 / ZOOM_STEP);
         break;
+      case "m":
+      case "M":
+        useArrangementStore.getState().setMoving(!moving);
+        break;
       case "Escape":
-        // The pin first, then the dependency focus.
+        // A move in progress first, then the pin, then the dependency focus.
         setHover(null);
-        if (pinned !== null) pin(null);
+        if (drag.current?.node && ghost) {
+          drag.current = null;
+          setGhost(null);
+          setPanning(false);
+        } else if (pinned !== null) pin(null);
         else if (focus) clearFocus();
         break;
       case "ArrowLeft":
-        apply({ ...current, x: current.x + PAN_KEY_STEP });
+        if (!nudge(-step, 0)) apply({ ...current, x: current.x + PAN_KEY_STEP });
         break;
       case "ArrowRight":
-        apply({ ...current, x: current.x - PAN_KEY_STEP });
+        if (!nudge(step, 0)) apply({ ...current, x: current.x - PAN_KEY_STEP });
         break;
       case "ArrowUp":
-        apply({ ...current, y: current.y + PAN_KEY_STEP });
+        if (!nudge(0, -step)) apply({ ...current, y: current.y + PAN_KEY_STEP });
         break;
       case "ArrowDown":
-        apply({ ...current, y: current.y - PAN_KEY_STEP });
+        if (!nudge(0, step)) apply({ ...current, y: current.y - PAN_KEY_STEP });
         break;
       case "Enter":
       case " ": {
@@ -657,11 +753,12 @@ export function ArchitectureView() {
         layout={layout}
         arrangedError={arranged?.error ?? null}
         focusSize={hood?.nodes.size ?? 0}
+        arrangement={arrangement}
       />
       <div className="diagram-stage">
       <div
         ref={containerRef}
-        className={`diagram-canvas${reduceDimming ? " reduce-dimming" : ""}`}
+        className={`diagram-canvas${reduceDimming ? " reduce-dimming" : ""}${moving ? " moving" : ""}`}
         aria-hidden={outlined || undefined}
         inert={outlined || undefined}
         tabIndex={0}
@@ -702,6 +799,17 @@ export function ArchitectureView() {
                 heat={heat}
                 measure={measure}
               />
+              {ghost ? (
+                <rect
+                  className="diagram-ghost"
+                  x={ghost.node.x + ghost.dx}
+                  y={ghost.node.y + ghost.dy}
+                  width={ghost.node.width}
+                  height={ghost.node.height}
+                  rx={4}
+                  aria-hidden="true"
+                />
+              ) : null}
             </g>
           </svg>
         ) : null}
@@ -734,6 +842,9 @@ export function ArchitectureView() {
         ) : null}
         {heat && layout && !empty ? <HeatLegend heat={heat} /> : null}
         {tooltip && pointer ? <DiagramTooltip content={tooltip} x={pointer.x} y={pointer.y} /> : null}
+        <div className="visually-hidden" role="status">
+          {announcement}
+        </div>
       </div>
       {outlined ? <OutlineView diagram={diagram} filters={filters} only={hood?.nodes} /> : null}
       </div>
@@ -980,6 +1091,7 @@ function ArchitectureToolbar({
           ))}
         </select>
       ) : null}
+      <ArrangeControls graph={graph} />
       <span className="toolbar-spacer" />
       {overview ? <span className="chip subtle">{t.architecture.overview}</span> : null}
       {graph ? (
@@ -998,6 +1110,39 @@ function ArchitectureToolbar({
         {t.architecture.fitShort}
       </button>
     </div>
+  );
+}
+
+/** Move mode and the actions that give positions back to the automatic layout. */
+function ArrangeControls({ graph }: { graph: VisibleGraph | null }) {
+  const moving = useArrangementStore((s) => s.moving);
+  const setMoving = useArrangementStore((s) => s.setMoving);
+  const positions = useArrangementStore((s) => s.positions);
+  const forget = useArrangementStore((s) => s.forget);
+  const resetAll = useArrangementStore((s) => s.resetAll);
+  const inView = useMemo(
+    () => (graph ? graph.nodes.filter((n) => movable(n) && positions[n.id]).map((n) => n.id) : []),
+    [graph, positions],
+  );
+  const saved = Object.keys(positions).length;
+  return (
+    <>
+      <button
+        type="button"
+        aria-pressed={moving}
+        disabled={!graph}
+        onClick={() => setMoving(!moving)}
+        title={`${t.architecture.arrange.moveHint} (M)`}
+      >
+        {t.architecture.arrange.move}
+      </button>
+      <button type="button" disabled={inView.length === 0} onClick={() => forget(inView)} title={t.architecture.arrange.autoHint}>
+        {t.architecture.arrange.auto}
+      </button>
+      <button type="button" disabled={saved === 0} onClick={resetAll} title={t.architecture.arrange.resetHint}>
+        {t.architecture.arrange.reset}
+      </button>
+    </>
   );
 }
 
@@ -1036,11 +1181,13 @@ function ArchitectureBanners({
   layout,
   arrangedError,
   focusSize,
+  arrangement,
 }: {
   diagram: ArchitectureDiagram | null;
   layout: DiagramLayout | null;
   arrangedError: string | null;
   focusSize: number;
+  arrangement: Arrangement | null;
 }) {
   const focus = useArchitectureStore((s) => s.focus);
   const clearFocus = useArchitectureStore((s) => s.clearFocus);
@@ -1113,6 +1260,66 @@ function ArchitectureBanners({
       {arrangedError && layout ? (
         <div className="banner error" role="alert">
           <span>{t.architecture.layoutFailed}</span>
+        </div>
+      ) : null}
+      <ArrangementBanners arrangement={arrangement} />
+    </>
+  );
+}
+
+/** Move mode, positions that no longer fit, an undoable reset and save failures. */
+function ArrangementBanners({ arrangement }: { arrangement: Arrangement | null }) {
+  const moving = useArrangementStore((s) => s.moving);
+  const setMoving = useArrangementStore((s) => s.setMoving);
+  const forget = useArrangementStore((s) => s.forget);
+  const undo = useArrangementStore((s) => s.undo);
+  const undoReset = useArrangementStore((s) => s.undoReset);
+  const dismissUndo = useArrangementStore((s) => s.dismissUndo);
+  const error = useArrangementStore((s) => s.error);
+  const dismissError = useArrangementStore((s) => s.dismissError);
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const adjusted = arrangement?.adjusted ?? [];
+  const rejected = arrangement?.rejected ?? [];
+  const conflicting = [...adjusted, ...rejected];
+  const conflictKey = conflicting.join("\n");
+  return (
+    <>
+      {moving ? (
+        <div className="banner info" role="status">
+          <span>{t.architecture.arrange.moving}</span>
+          <button type="button" onClick={() => setMoving(false)}>
+            {t.architecture.arrange.done}
+          </button>
+        </div>
+      ) : null}
+      {conflicting.length > 0 && conflictKey !== dismissed ? (
+        <div className="banner warning" role="status">
+          <span>{t.architecture.arrange.conflicts(adjusted.length, rejected.length)}</span>
+          <button type="button" onClick={() => forget(conflicting)}>
+            {t.architecture.arrange.useAutomatic}
+          </button>
+          <button type="button" onClick={() => setDismissed(conflictKey)}>
+            {t.common.close}
+          </button>
+        </div>
+      ) : null}
+      {undo ? (
+        <div className="banner info" role="status">
+          <span>{t.architecture.arrange.resetDone(undo.count)}</span>
+          <button type="button" onClick={undoReset}>
+            {t.architecture.arrange.undo}
+          </button>
+          <button type="button" onClick={dismissUndo}>
+            {t.common.close}
+          </button>
+        </div>
+      ) : null}
+      {error ? (
+        <div className="banner error" role="alert">
+          <span>{error}</span>
+          <button type="button" onClick={dismissError}>
+            {t.common.close}
+          </button>
         </div>
       ) : null}
     </>

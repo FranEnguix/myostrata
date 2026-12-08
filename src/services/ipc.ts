@@ -19,6 +19,7 @@ import type { ObjectId } from "../types/generated/ObjectId";
 import type { OpenedRepositoryDto } from "../types/generated/OpenedRepositoryDto";
 import type { Perspective } from "../types/generated/Perspective";
 import type { RefSnapshot } from "../types/generated/RefSnapshot";
+import type { SavedPosition } from "../types/generated/SavedPosition";
 import type { Selection } from "../types/generated/Selection";
 import type { SelectionDto } from "../types/generated/SelectionDto";
 import type { Settings } from "../types/generated/Settings";
@@ -64,6 +65,10 @@ export const ipc = {
   /** Analyzes both snapshots once per generation; see `events.architectureProgress`. */
   getArchitecture: (sessionId: string, comparisonId: number, perspective: Perspective) =>
     call<ArchitectureDiagram>("get_architecture", { sessionId, comparisonId, perspective }),
+  /** Positions the user gave diagram components in the session's repository. */
+  getArrangement: (sessionId: string) => call<Partial<Record<string, SavedPosition>>>("get_arrangement", { sessionId }),
+  saveArrangement: (sessionId: string, positions: Partial<Record<string, SavedPosition>>) =>
+    call<null>("save_arrangement", { sessionId, positions }),
 
   // Comparison windows (main window side).
   openFileComparison: (sessionId: string, comparisonId: number, fileId: number) =>

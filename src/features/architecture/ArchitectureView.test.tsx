@@ -10,17 +10,27 @@ import type { RefSnapshot } from "../../types/generated/RefSnapshot";
 import type { Settings } from "../../types/generated/Settings";
 import { ArchitectureDetails } from "./ArchitectureDetails";
 import { ArchitectureView } from "./ArchitectureView";
+import { useArrangementStore } from "./arrangementStore";
 import { DEFAULT_FILTERS } from "./model";
 import { useArchitectureStore } from "./store";
 import { diagram, edge, external, group, member, node } from "./testDiagram";
 
 vi.mock("../../services/ipc", () => ({
-  ipc: { getArchitecture: vi.fn(), openFileComparison: vi.fn(), openSymbolComparison: vi.fn() },
+  ipc: {
+    getArchitecture: vi.fn(),
+    openFileComparison: vi.fn(),
+    openSymbolComparison: vi.fn(),
+    getArrangement: vi.fn(),
+    saveArrangement: vi.fn(),
+  },
   events: { architectureProgress: "architecture-progress" },
+  toAppError: (error: unknown) => error,
 }));
 
 const getArchitecture = vi.mocked(ipc.getArchitecture);
 const openSymbolComparison = vi.mocked(ipc.openSymbolComparison);
+const getArrangement = vi.mocked(ipc.getArrangement);
+const saveArrangement = vi.mocked(ipc.saveArrangement);
 
 const model = diagram({
   groups: [group("module:a.py#", { module: "a.py#" }), group("module:b.py#", { module: "b.py#" })],
@@ -67,6 +77,11 @@ async function renderReady(response: ArchitectureDiagram = model) {
 beforeEach(() => {
   useMainStore.setState({ settings: null });
   getArchitecture.mockReset();
+  getArrangement.mockReset();
+  getArrangement.mockResolvedValue({});
+  saveArrangement.mockReset();
+  saveArrangement.mockResolvedValue(null);
+  useArrangementStore.setState({ sessionId: null, positions: {}, moving: false, undo: null, error: null });
   useArchitectureStore.getState().reset();
   useArchitectureStore.setState({ filters: DEFAULT_FILTERS, presentation: "diagram" });
 });
@@ -361,5 +376,118 @@ describe("ArchitectureDetails", () => {
     render(<ArchitectureDetails />);
     expect(screen.getByRole("heading", { name: "How to read this" })).toBeInTheDocument();
     expect(screen.getByText("Generalization")).toBeInTheDocument();
+  });
+});
+
+describe("manual arrangement", () => {
+  beforeEach(() => {
+    // jsdom has no pointer capture.
+    if (!("setPointerCapture" in Element.prototype)) {
+      Object.assign(Element.prototype, {
+        setPointerCapture() {},
+        releasePointerCapture() {},
+        hasPointerCapture: () => false,
+      });
+    }
+  });
+
+  const boxAt = (name: RegExp) => {
+    const rect = box(name).querySelector("rect.box");
+    return { x: Number(rect?.getAttribute("x")), y: Number(rect?.getAttribute("y")) };
+  };
+  const frameAt = (id: string) => {
+    const rect = document.querySelector(`[data-target="group"][data-id="${id}"] rect.frame`);
+    return { x: Number(rect?.getAttribute("x")), y: Number(rect?.getAttribute("y")) };
+  };
+  // Saved offsets are whole units.
+  const near = (actual: number, expected: number) => expect(Math.abs(actual - expected)).toBeLessThanOrEqual(0.5);
+
+  it("moves a component by dragging it in move mode and saves where it went", async () => {
+    await renderReady();
+    const before = boxAt(/^Audit, Unchanged/);
+    const move = screen.getByRole("button", { name: "Move components" });
+    fireEvent.click(move);
+    expect(move).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/^Moving components/)).toBeInTheDocument();
+    const target = box(/^Audit, Unchanged/).querySelector("rect.box");
+    if (!target) throw new Error("no box");
+    fireEvent.pointerDown(target, { pointerId: 1, button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(target, { pointerId: 1, clientX: 130, clientY: 100 });
+    expect(document.querySelector(".diagram-ghost")).not.toBeNull();
+    fireEvent.pointerUp(target, { pointerId: 1, clientX: 160, clientY: 100 });
+    expect(document.querySelector(".diagram-ghost")).toBeNull();
+    await waitFor(() => near(boxAt(/^Audit, Unchanged/).x, before.x + 60));
+    expect(boxAt(/^Audit, Unchanged/).y).toBe(before.y);
+    const frame = frameAt("module:b.py#");
+    const after = boxAt(/^Audit, Unchanged/);
+    expect(saveArrangement).toHaveBeenCalledWith("session-1", {
+      "b.py#class:Audit": { frame: "module:b.py#", dx: after.x - frame.x, dy: after.y - frame.y },
+    });
+    expect(screen.getByText("Moved Audit.")).toBeInTheDocument();
+    // Moving does not pin.
+    expect(box(/^Audit, Unchanged/)).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(move).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("pans instead of moving outside move mode", async () => {
+    await renderReady();
+    const before = boxAt(/^Audit, Unchanged/);
+    const target = box(/^Audit, Unchanged/).querySelector("rect.box");
+    if (!target) throw new Error("no box");
+    fireEvent.pointerDown(target, { pointerId: 1, button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(target, { pointerId: 1, clientX: 160, clientY: 100 });
+    fireEvent.pointerUp(target, { pointerId: 1, clientX: 160, clientY: 100 });
+    expect(boxAt(/^Audit, Unchanged/)).toEqual(before);
+    expect(saveArrangement).not.toHaveBeenCalled();
+  });
+
+  it("moves the selected component with the arrow keys in move mode", async () => {
+    const canvas = await renderReady();
+    const before = boxAt(/^Audit, Unchanged/);
+    fireEvent.click(box(/^Audit, Unchanged/));
+    fireEvent.keyDown(canvas, { key: "m" });
+    expect(screen.getByRole("button", { name: "Move components" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.keyDown(canvas, { key: "ArrowRight", shiftKey: true });
+    await waitFor(() => near(boxAt(/^Audit, Unchanged/).x, before.x + 40));
+    fireEvent.keyDown(canvas, { key: "ArrowRight" });
+    await waitFor(() => near(boxAt(/^Audit, Unchanged/).x, before.x + 48));
+    expect(boxAt(/^Audit, Unchanged/).y).toBe(before.y);
+  });
+
+  it("draws components where the repository's saved positions put them", async () => {
+    getArrangement.mockResolvedValue({ "b.py#class:Audit": { frame: "module:b.py#", dx: 300, dy: 45 } });
+    await renderReady();
+    expect(getArrangement).toHaveBeenCalledWith("session-1");
+    await waitFor(() => expect(boxAt(/^Audit, Unchanged/).x - frameAt("module:b.py#").x).toBe(300));
+    expect(boxAt(/^Audit, Unchanged/).y - frameAt("module:b.py#").y).toBe(45);
+  });
+
+  it("explains saved positions that no longer apply and can forget them", async () => {
+    getArrangement.mockResolvedValue({ "b.py#class:Audit": { frame: "module:a.py#", dx: 30, dy: 50 } });
+    await renderReady();
+    const notice = await screen.findByText("1 saved position no longer applies and is not used.");
+    fireEvent.click(screen.getByRole("button", { name: "Use automatic positions" }));
+    await waitFor(() => expect(saveArrangement).toHaveBeenLastCalledWith("session-1", {}));
+    expect(notice).not.toBeInTheDocument();
+  });
+
+  it("gives positions back to the automatic layout, and can undo a reset", async () => {
+    const audit = { frame: "module:b.py#", dx: 300, dy: 45 };
+    const old = { frame: null, dx: 40, dy: 40 };
+    getArrangement.mockResolvedValue({ "b.py#class:Audit": audit, "gone.py#class:Old": old });
+    await renderReady();
+    const arrange = screen.getByRole("button", { name: "Arrange automatically" });
+    await waitFor(() => expect(arrange).toBeEnabled());
+    fireEvent.click(arrange);
+    await waitFor(() => expect(saveArrangement).toHaveBeenLastCalledWith("session-1", { "gone.py#class:Old": old }));
+    expect(arrange).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Reset layout" }));
+    await waitFor(() => expect(saveArrangement).toHaveBeenLastCalledWith("session-1", {}));
+    expect(screen.getByText("Forgot 1 saved position.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reset layout" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(saveArrangement).toHaveBeenLastCalledWith("session-1", { "gone.py#class:Old": old }));
+    expect(screen.queryByText("Forgot 1 saved position.")).not.toBeInTheDocument();
   });
 });

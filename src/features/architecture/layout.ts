@@ -47,6 +47,20 @@ export interface DiagramLayout {
 }
 
 const GROUP_LABEL = 30;
+
+export interface Padding {
+  top: number;
+  left: number;
+  bottom: number;
+  right: number;
+}
+
+/** Space between a group frame and what is drawn in it (below its label). */
+export const GROUP_PADDING: Padding = { top: GROUP_LABEL + 8, left: 14, bottom: 14, right: 14 };
+/** Space around the whole diagram. */
+export const ROOT_PADDING: Padding = { top: 24, left: 24, bottom: 24, right: 24 };
+
+const paddingOption = (p: Padding) => `[top=${p.top},left=${p.left},bottom=${p.bottom},right=${p.right}]`;
 const ROOT_ID = "\u0000root";
 
 const ROOT_OPTIONS: LayoutOptions = {
@@ -62,21 +76,21 @@ const ROOT_OPTIONS: LayoutOptions = {
   "elk.spacing.componentComponent": "48",
   "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
   "elk.randomSeed": "1",
-  "elk.padding": "[top=24,left=24,bottom=24,right=24]",
+  "elk.padding": paddingOption(ROOT_PADDING),
   "elk.json.shapeCoords": "ROOT",
   "elk.json.edgeCoords": "ROOT",
 };
 
 function groupOptions(minWidth: number): LayoutOptions {
   return {
-    "elk.padding": `[top=${GROUP_LABEL + 8},left=14,bottom=14,right=14]`,
+    "elk.padding": paddingOption(GROUP_PADDING),
     "elk.nodeSize.constraints": "[MINIMUM_SIZE]",
     "elk.nodeSize.minimum": `(${Math.ceil(minWidth)}, 60)`,
   };
 }
 
 /** The group a visual node is drawn in. */
-function groupOf(visual: VisualNode): string | null {
+export function groupOf(visual: VisualNode): string | null {
   switch (visual.type) {
     case "symbol":
       return visual.group;
