@@ -52,13 +52,21 @@ describe("architecture store", () => {
     expect(useArchitectureStore.getState().load.status).toBe("loading");
   });
 
-  it("keeps the pin only while its declaration exists", async () => {
+  it("keeps the pin only while its declaration exists, and says when it is gone", async () => {
     getArchitecture.mockResolvedValueOnce(model);
     await useArchitectureStore.getState().request("s", 1);
     useArchitectureStore.getState().pin("a.py#class:User");
-    getArchitecture.mockResolvedValueOnce({ ...model, nodes: [node("other", { group: "module:a.py#" })] });
+    getArchitecture.mockResolvedValueOnce(model);
     await useArchitectureStore.getState().request("s", 2);
+    expect(useArchitectureStore.getState()).toMatchObject({ pinned: "a.py#class:User", pinNotice: null });
+    getArchitecture.mockResolvedValueOnce({ ...model, nodes: [node("other", { group: "module:a.py#" })] });
+    await useArchitectureStore.getState().request("s", 3);
     expect(useArchitectureStore.getState().pinned).toBeNull();
+    expect(useArchitectureStore.getState().pinNotice).toBe(
+      "The pinned component User is no longer in this comparison, so the pin was cleared.",
+    );
+    useArchitectureStore.getState().pin("other");
+    expect(useArchitectureStore.getState().pinNotice).toBeNull();
   });
 
   it("reveals a declaration by expanding the groups around it", async () => {

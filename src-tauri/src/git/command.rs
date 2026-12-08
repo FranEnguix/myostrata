@@ -208,6 +208,7 @@ pub struct GitCommand {
     output_limit: usize,
     timeout: Duration,
     cancel: Option<CancellationToken>,
+    literal_pathspecs: bool,
 }
 
 impl GitCommand {
@@ -220,6 +221,7 @@ impl GitCommand {
             output_limit: DEFAULT_OUTPUT_LIMIT,
             timeout: DEFAULT_TIMEOUT,
             cancel: None,
+            literal_pathspecs: true,
         }
     }
 
@@ -258,15 +260,22 @@ impl GitCommand {
         self
     }
 
+    /// Leaves out `--literal-pathspecs`, for the few commands that reject
+    /// pathspec magic (e.g. `check-ignore`) because they take plain path
+    /// names, never patterns.
+    pub fn plain_paths(mut self) -> Self {
+        self.literal_pathspecs = false;
+        self
+    }
+
     /// Full argument vector, including the global safety options. Exposed for
     /// tests and for long-running processes built on the same boundary.
     pub(crate) fn full_args(&self) -> Vec<OsString> {
-        let mut full: Vec<OsString> = vec![
-            "--no-pager".into(),
-            "--no-replace-objects".into(),
-            "--literal-pathspecs".into(),
-            "--no-optional-locks".into(),
-        ];
+        let mut full: Vec<OsString> = vec!["--no-pager".into(), "--no-replace-objects".into()];
+        if self.literal_pathspecs {
+            full.push("--literal-pathspecs".into());
+        }
+        full.push("--no-optional-locks".into());
         if self.runtime.supports_no_lazy_fetch {
             full.push("--no-lazy-fetch".into());
         }
@@ -484,6 +493,27 @@ mod tests {
         assert!(args
             .iter()
             .any(|a| a == "core.hooksPath=/nonexistent-hooks"));
+        assert!(args.iter().any(|a| a == "--literal-pathspecs"));
+    }
+
+    #[test]
+    fn plain_path_commands_keep_every_other_safety_option() {
+        let args: Vec<String> = runtime()
+            .command(Path::new("/repo"))
+            .args(["check-ignore", "--stdin"])
+            .plain_paths()
+            .full_args()
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert!(!args.iter().any(|a| a == "--literal-pathspecs"));
+        for required in [
+            "--no-replace-objects",
+            "--no-optional-locks",
+            "core.fsmonitor=false",
+        ] {
+            assert!(args.iter().any(|a| a == required), "{required} missing");
+        }
     }
 
     #[test]

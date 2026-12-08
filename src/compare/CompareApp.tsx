@@ -14,14 +14,17 @@ import { FileStatusBadge, LineCountText } from "../features/comparison/ChangedFi
 import { DiffView, unavailableText, type DiffMode } from "../features/comparison/DiffView";
 import { t } from "../i18n/en-US";
 import { events, ipc, toAppError } from "../services/ipc";
+import { selectionAffected } from "../services/live";
 import type { AppError } from "../types/generated/AppError";
 import type { CompareWindowDto } from "../types/generated/CompareWindowDto";
 import type { Endpoint } from "../types/generated/Endpoint";
 import type { EndpointLabel } from "../types/generated/EndpointLabel";
 import type { FileDiffDto } from "../types/generated/FileDiffDto";
 import type { FileSideDto } from "../types/generated/FileSideDto";
+import type { LiveStateDto } from "../types/generated/LiveStateDto";
 import type { ModeChange } from "../types/generated/ModeChange";
 import type { RefSnapshot } from "../types/generated/RefSnapshot";
+import type { RepositoryChangedEvent } from "../types/generated/RepositoryChangedEvent";
 import type { Settings } from "../types/generated/Settings";
 import type { SidePresence } from "../types/generated/SidePresence";
 import type { SymbolDiffDto } from "../types/generated/SymbolDiffDto";
@@ -50,11 +53,16 @@ export function CompareApp({ label }: { label: string }) {
   const [mode, setMode] = useState<DiffMode>("split");
   const [wrap, setWrap] = useState(true);
   const [ratio, setRatio] = useState(50);
+  const [live, setLive] = useState<LiveStateDto | null>(null);
   const request = useRef(0);
   const latest = useRef<CompareWindowDto | null>(null);
   useEffect(() => {
     latest.current = state;
   }, [state]);
+  const liveRef = useRef<LiveStateDto | null>(null);
+  useEffect(() => {
+    liveRef.current = live;
+  }, [live]);
 
   /** Displays the response of request `id` unless a newer request started. */
   const settle = useCallback((id: number, pending: Promise<CompareWindowDto>) => {
@@ -102,10 +110,42 @@ export function CompareApp({ label }: { label: string }) {
       .catch(() => undefined);
     settle(++request.current, ipc.compareWindowState());
     loadRefs();
+    ipc.getLiveState().then(setLive, () => undefined);
   }, [settle, loadRefs]);
 
   useEffect(() => {
+    // An independent live window follows the repository by itself: one
+    // refresh at a time, then one more for what changed meanwhile.
+    const automatic = { running: false, again: false };
+    const follows = (current: CompareWindowDto | null): current is CompareWindowDto =>
+      !!current && current.mode === "independent" && current.frozenAtMs == null && !liveRef.current?.paused;
+    const refreshAutomatically = () => {
+      if (automatic.running) {
+        automatic.again = true;
+        return;
+      }
+      automatic.running = true;
+      loadRefs();
+      setBusy(true);
+      const pending = ipc.compareWindowRefresh();
+      settle(++request.current, pending);
+      void pending
+        .catch(() => undefined)
+        .finally(() => {
+          automatic.running = false;
+          if (automatic.again) {
+            automatic.again = false;
+            if (follows(latest.current)) refreshAutomatically();
+          }
+        });
+    };
     const unlisteners = [
+      listen<RepositoryChangedEvent>(events.repositoryChanged, (event) => {
+        const current = latest.current;
+        if (!follows(current) || current.sessionId !== event.payload.sessionId) return;
+        if (selectionAffected(current.selection.selection, event.payload.changes)) refreshAutomatically();
+      }),
+      listen<LiveStateDto>(events.liveStateChanged, (event) => setLive(event.payload)),
       listen<Settings>(events.settingsChanged, (event) => {
         setSettings(event.payload);
         applyTheme(event.payload.theme, event.payload.uiScale);
@@ -120,7 +160,7 @@ export function CompareApp({ label }: { label: string }) {
     return () => {
       for (const unlisten of unlisteners) void unlisten.then((fn) => fn());
     };
-  }, [run]);
+  }, [run, settle, loadRefs]);
 
   // Escape closes this window (but never interrupts text entry or an open control).
   useEffect(() => {
@@ -205,9 +245,10 @@ export function CompareApp({ label }: { label: string }) {
               <span aria-hidden="true">❄</span> {t.compare.frozenAt(formatTime(state.frozenAtMs))}
             </span>
           ) : (
-            <span className="live-label">
+            <span className={`live-label${live?.paused ? " paused" : ""}`}>
               <span aria-hidden="true">●</span> {t.compare.live}
               {state ? ` · ${state.mode === "follow" ? t.compare.follow : t.compare.independent}` : ""}
+              {live?.paused ? ` · ${t.status.paused}` : ""}
             </span>
           )}
         </div>

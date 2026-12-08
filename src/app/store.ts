@@ -9,12 +9,15 @@ import { create } from "zustand";
 import { useArchitectureStore } from "../features/architecture/store";
 import { t } from "../i18n/en-US";
 import { ipc } from "../services/ipc";
+import { selectionAffected } from "../services/live";
 import type { AppError } from "../types/generated/AppError";
 import type { ComparisonDto } from "../types/generated/ComparisonDto";
 import type { Endpoint } from "../types/generated/Endpoint";
 import type { EnvironmentDto } from "../types/generated/EnvironmentDto";
 import type { HistoryRowDto } from "../types/generated/HistoryRowDto";
+import type { LiveStateDto } from "../types/generated/LiveStateDto";
 import type { RefSnapshot } from "../types/generated/RefSnapshot";
+import type { RepositoryChangedEvent } from "../types/generated/RepositoryChangedEvent";
 import type { RepositorySummary } from "../types/generated/RepositorySummary";
 import type { Selection } from "../types/generated/Selection";
 import type { SelectionDto } from "../types/generated/SelectionDto";
@@ -57,6 +60,8 @@ interface MainState {
   view: CenterView;
   history: HistoryState;
   selectedFileId: number | null;
+  /** Automatic updates: paused, pending changes, how changes are noticed. */
+  live: LiveStateDto | null;
 
   init: (retryGit?: boolean) => Promise<void>;
   updateSettings: (patch: Partial<Settings>) => Promise<void>;
@@ -72,6 +77,10 @@ interface MainState {
   setView: (view: CenterView) => void;
   selectFile: (fileId: number | null) => void;
   dismissNotice: () => void;
+  setLive: (live: LiveStateDto) => void;
+  setUpdatesPaused: (paused: boolean) => Promise<void>;
+  /** Reconciles with a change in the repository, if it affects what is shown. */
+  repositoryChanged: (event: RepositoryChangedEvent) => Promise<void>;
 }
 
 const emptyHistory = (): HistoryState => ({
@@ -82,6 +91,8 @@ const emptyHistory = (): HistoryState => ({
 });
 
 let compareRequest = 0;
+/** One automatic refresh at a time; changes meanwhile cause one more. */
+const automatic = { running: false, again: false };
 
 export const useMainStore = create<MainState>((set, get) => {
   async function applySelection(selection: Selection): Promise<void> {
@@ -106,6 +117,7 @@ export const useMainStore = create<MainState>((set, get) => {
     view: "architecture",
     history: emptyHistory(),
     selectedFileId: null,
+    live: null,
 
     async init(retryGit = false) {
       try {
@@ -267,6 +279,47 @@ export const useMainStore = create<MainState>((set, get) => {
 
     dismissNotice() {
       set({ notice: null });
+    },
+
+    setLive(live) {
+      set({ live });
+    },
+
+    async setUpdatesPaused(paused) {
+      try {
+        set({ live: await ipc.setUpdatesPaused(paused) });
+      } catch (error) {
+        set({ notice: (error as AppError).message });
+      }
+    },
+
+    async repositoryChanged(event) {
+      const { session, selection, live } = get();
+      if (!session || event.sessionId !== session.id || live?.paused) return;
+      if (selection && selectionAffected(selection.selection, event.changes)) {
+        // A refresh already running is not interrupted: it finishes, then
+        // one more covers everything that changed meanwhile.
+        if (automatic.running) {
+          automatic.again = true;
+          return;
+        }
+        automatic.running = true;
+        try {
+          do {
+            automatic.again = false;
+            await get().refresh();
+          } while (automatic.again && !get().live?.paused && get().session?.id === session.id);
+        } finally {
+          automatic.running = false;
+        }
+      } else if (event.changes.refs || event.changes.rescan) {
+        // Branches and tags in the lists and history, without a new comparison.
+        const refs = await ipc.refreshRefs(session.id).catch(() => null);
+        const current = get().session;
+        if (!refs || current?.id !== session.id || JSON.stringify(refs) === JSON.stringify(current.refs)) return;
+        set({ session: { ...current, refs }, history: emptyHistory() });
+        await get().loadHistory(0);
+      }
     },
   };
 });

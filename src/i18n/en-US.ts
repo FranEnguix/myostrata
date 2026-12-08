@@ -278,6 +278,8 @@ export const enUS = {
     overview: "Overview",
     levelLock: "Lock detail",
     levelLockHint: "Keep the current groups open while zooming out, instead of switching to the overview",
+    pinGone: (name: string | null) =>
+      `${name ? `The pinned component ${name}` : "The pinned component"} is no longer in this comparison, so the pin was cleared.`,
     budgetCollapsed: (groups: number, budget: number) =>
       `${groups === 1 ? "1 group was" : `${groups.toLocaleString("en-US")} groups were`} collapsed to keep at most ${budget.toLocaleString("en-US")} components on screen.`,
     goToGroupLabel: "Go to a group and fit the view to it",
@@ -431,6 +433,13 @@ export const enUS = {
     ready: "Ready",
     live: "Live",
     paused: "Updates paused",
+    pending: "changes pending",
+    polling: "checking every 5 s",
+    pollingHint:
+      "File notifications are unavailable or incomplete for this repository, so it is checked for changes every 5 seconds.",
+    pause: "Pause updates",
+    resume: "Resume updates",
+    pauseHint: "Stops updating every window automatically; refreshing and changing A or B still work",
   },
 } as const;
 

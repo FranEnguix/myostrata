@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 
 import { SidePanel } from "../components/SidePanel";
@@ -11,6 +12,9 @@ import { CompareWindowsMenu } from "../features/comparison/CompareWindowsMenu";
 import { HistoryPanel } from "../features/git-history/HistoryPanel";
 import { pickAndOpenRepository } from "../features/repository/WelcomeScreen";
 import { t } from "../i18n/en-US";
+import { events, ipc } from "../services/ipc";
+import type { LiveStateDto } from "../types/generated/LiveStateDto";
+import type { RepositoryChangedEvent } from "../types/generated/RepositoryChangedEvent";
 import type { EndpointLabel } from "../types/generated/EndpointLabel";
 import { currentResult, useMainStore } from "./store";
 
@@ -49,6 +53,36 @@ export function Workspace() {
   const notice = useMainStore((s) => s.notice);
   const dismissNotice = useMainStore((s) => s.dismissNotice);
   const architecture = useArchitectureStore((s) => s.load);
+  const live = useMainStore((s) => s.live);
+  const setUpdatesPaused = useMainStore((s) => s.setUpdatesPaused);
+  const sessionId = session?.id ?? null;
+
+  // Live updates: what changed, and whether updates are paused.
+  useEffect(() => {
+    const { repositoryChanged, setLive } = useMainStore.getState();
+    const pending = [
+      listen<RepositoryChangedEvent>(events.repositoryChanged, (event) => void repositoryChanged(event.payload)),
+      listen<LiveStateDto>(events.liveStateChanged, (event) => setLive(event.payload)),
+    ];
+    ipc.getLiveState().then(setLive, () => undefined);
+    return () => {
+      for (const unlisten of pending) void unlisten.then((stop) => stop(), () => undefined);
+    };
+  }, []);
+
+  // Coming back to the window, look for changes notifications may have missed.
+  useEffect(() => {
+    if (sessionId === null) return;
+    let last = 0;
+    const onFocus = () => {
+      const now = Date.now();
+      if (now - last < 2000 || useMainStore.getState().live?.paused) return;
+      last = now;
+      ipc.checkRepository(sessionId).catch(() => undefined);
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [sessionId]);
 
   useEffect(() => {
     let stop: (() => void) | null = null;
@@ -126,6 +160,15 @@ export function Workspace() {
         </button>
         <button type="button" onClick={() => void refresh()} title={`${t.comparison.refresh} (Ctrl+R)`}>
           ↻ <span className="visually-hidden">{t.comparison.refresh}</span>
+        </button>
+        <button
+          type="button"
+          aria-pressed={live?.paused ?? false}
+          disabled={!live}
+          onClick={() => void setUpdatesPaused(!live?.paused)}
+          title={t.status.pauseHint}
+        >
+          {live?.paused ? t.status.resume : t.status.pause}
         </button>
         <div className="toolbar-spacer" />
         <div className="segmented" role="tablist" aria-label="Central view">
@@ -229,9 +272,28 @@ export function Workspace() {
           <span>{t.architecture.components(architecture.diagram.nodes.length)}</span>
         ) : null}
         <span className="status-spacer" />
-        <span>{t.status.live}</span>
+        <LiveStatus live={live} />
       </footer>
     </div>
+  );
+}
+
+/** Whether the window follows the repository, and how. */
+function LiveStatus({ live }: { live: LiveStateDto | null }) {
+  if (!live) return null;
+  if (live.paused) {
+    return (
+      <span className="live-status paused">
+        {t.status.paused}
+        {live.pending ? ` · ${t.status.pending}` : ""}
+      </span>
+    );
+  }
+  return (
+    <span className="live-status" title={live.mode === "polling" ? t.status.pollingHint : undefined}>
+      <span aria-hidden="true">●</span> {t.status.live}
+      {live.mode === "polling" ? ` · ${t.status.polling}` : ""}
+    </span>
   );
 }
 

@@ -3,6 +3,7 @@
 pub mod commands;
 pub mod dto;
 pub mod file_diff;
+pub mod live;
 pub mod session;
 pub mod symbol_diff;
 pub mod windows;
@@ -47,11 +48,13 @@ pub struct AppState {
     pub settings: Mutex<Settings>,
     pub settings_notice: Mutex<Option<String>>,
     pub windows: WindowRegistry,
+    pub live: live::LiveHub,
 }
 
 impl AppState {
     pub fn new(paths: AppPaths) -> Self {
         let loaded = crate::settings::load(&paths.config_dir);
+        let live = live::LiveHub::new(!loaded.settings.automatic_updates);
         Self {
             paths,
             git: Mutex::new(None),
@@ -59,6 +62,7 @@ impl AppState {
             settings: Mutex::new(loaded.settings),
             settings_notice: Mutex::new(loaded.recovery_notice),
             windows: WindowRegistry::default(),
+            live,
         }
     }
 
@@ -94,6 +98,7 @@ impl AppState {
 
     /// Replaces the active session, cancelling all work of the previous one.
     pub async fn replace_session(&self, session: Option<Arc<RepoSession>>) {
+        self.live.stop();
         let mut slot = self.session.write().await;
         if let Some(previous) = slot.take() {
             previous.close();

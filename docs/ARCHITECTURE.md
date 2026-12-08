@@ -31,6 +31,7 @@ over a small set of IPC commands and sends back only explicit user actions.
 | `diff` | Line splitting with exact terminators, Myers diff, aligned rows, hunks and the line-ending summary. |
 | `analysis` | Parses Rust, Python, JavaScript and TypeScript with bundled Tree-sitter grammars and extracts each file's declarations, members, imports, exports and the names they mention. |
 | `settings` | Versioned settings stored outside any repository, with atomic writes and corruption recovery. |
+| `live` | Watches the open repository (working tree and the Git metadata that decides what endpoints resolve to), debounces and classifies changes, and falls back to periodic fingerprint checks when notifications are unreliable. |
 | `layouts` | Manual diagram positions per repository (keyed by the Git common directory) in the application data folder, validated on load and save, written atomically. |
 | `app` | Application state, the open session, IPC commands, DTOs and the comparison-window registry. |
 
@@ -62,6 +63,19 @@ The main window's comparison is a numbered generation. Starting a new one
 cancels the previous one, and a result that is no longer current is rejected
 with `STALE_GENERATION`, so an old answer can never replace a newer one. Both
 sides of a generation are resolved against one ref snapshot.
+
+Live updates (`live`, `app::live`) never recompute anything themselves. The
+watcher reports kinds of change (working tree, index, refs, ignore rules, or
+lost events) to every window with a revision number; while updates are
+paused, they accumulate and are released once on resume. Each consumer
+compares the report with its own requested endpoints (a commit never changes,
+refs move HEAD and branches, files and the index move the working tree) and
+recomputes only when affected, one automatic refresh at a time. Watching
+excludes object databases, ignored directories and nested repositories; on
+Linux, where watches are per directory, they are not watched at all, and past
+16,384 directories, or without notifications, a fingerprint of HEAD, the
+index, refs and the status of changed files is compared every 5 seconds and
+whenever the main window regains focus.
 
 Comparison windows compute their own comparisons through the same session (and
 therefore the same snapshot and blob caches) without disturbing the main

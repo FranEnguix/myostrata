@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ipc } from "../services/ipc";
@@ -8,7 +8,17 @@ import type { FileDiffDto } from "../types/generated/FileDiffDto";
 import type { SymbolDiffDto } from "../types/generated/SymbolDiffDto";
 import { CompareApp } from "./CompareApp";
 
-vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(() => Promise.resolve(() => undefined)) }));
+// Events are delivered by `emit` below.
+const listeners = new Map<string, (event: { payload: unknown }) => void>();
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn((name: string, handler: (event: { payload: unknown }) => void) => {
+    listeners.set(name, handler);
+    return Promise.resolve(() => listeners.delete(name));
+  }),
+}));
+function emit(name: string, payload: unknown) {
+  act(() => listeners.get(name)?.({ payload }));
+}
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({ setTitle: () => Promise.resolve(), close: () => Promise.resolve() }),
 }));
@@ -21,8 +31,14 @@ vi.mock("../services/ipc", () => ({
     compareWindowRefresh: vi.fn(),
     compareWindowSetMode: vi.fn(),
     compareWindowSetSelection: vi.fn(),
+    getLiveState: vi.fn(),
   },
-  events: { settingsChanged: "settings-changed", mainComparisonChanged: "main-comparison-changed" },
+  events: {
+    settingsChanged: "settings-changed",
+    mainComparisonChanged: "main-comparison-changed",
+    repositoryChanged: "repository-changed",
+    liveStateChanged: "live-state-changed",
+  },
   toAppError: (error: unknown) => error,
 }));
 
@@ -108,6 +124,56 @@ beforeEach(() => {
   vi.mocked(ipc.getEnvironment).mockRejectedValue(new Error("no environment in tests"));
   vi.mocked(ipc.compareWindowRefs).mockRejectedValue(new Error("no refs in tests"));
   vi.mocked(ipc.compareWindowFile).mockReset();
+  vi.mocked(ipc.compareWindowRefresh).mockReset();
+  vi.mocked(ipc.getLiveState).mockResolvedValue({ paused: false, pending: false, mode: "events" });
+});
+
+describe("live updates", () => {
+  const change = (changes: Partial<{ worktree: boolean; index: boolean; refs: boolean }>) => ({
+    sessionId: "session-1",
+    revision: 1,
+    changes: { worktree: false, index: false, refs: false, rescan: false, ...changes },
+  });
+
+  it("refreshes an independent window when its endpoints change", async () => {
+    vi.mocked(ipc.compareWindowState).mockResolvedValue(windowState(symbol));
+    vi.mocked(ipc.compareWindowRefresh).mockResolvedValue(windowState(symbol));
+    render(<CompareApp label="compare-1" />);
+    await screen.findByRole("heading", { name: "app::model::User" });
+    // A ref change cannot alter the working tree, but it moves HEAD.
+    emit("repository-changed", change({ refs: true }));
+    await waitFor(() => expect(ipc.compareWindowRefresh).toHaveBeenCalledTimes(1));
+    emit("repository-changed", change({ worktree: true }));
+    await waitFor(() => expect(ipc.compareWindowRefresh).toHaveBeenCalledTimes(2));
+    // Another repository's change is not this window's.
+    emit("repository-changed", { ...change({ worktree: true }), sessionId: "session-2" });
+    expect(ipc.compareWindowRefresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("stays as it is while updates are paused, and says so", async () => {
+    vi.mocked(ipc.compareWindowState).mockResolvedValue(windowState(symbol));
+    render(<CompareApp label="compare-1" />);
+    await screen.findByRole("heading", { name: "app::model::User" });
+    emit("live-state-changed", { paused: true, pending: false, mode: "events" });
+    expect(screen.getByText(/Updates paused/)).toBeInTheDocument();
+    emit("repository-changed", change({ worktree: true }));
+    expect(ipc.compareWindowRefresh).not.toHaveBeenCalled();
+  });
+
+  it("leaves following and frozen windows to their own rules", async () => {
+    const following = { ...windowState(symbol), mode: "follow" as const };
+    vi.mocked(ipc.compareWindowState).mockResolvedValue(following);
+    const { unmount } = render(<CompareApp label="compare-1" />);
+    await screen.findByRole("heading", { name: "app::model::User" });
+    emit("repository-changed", change({ worktree: true }));
+    expect(ipc.compareWindowRefresh).not.toHaveBeenCalled();
+    unmount();
+    vi.mocked(ipc.compareWindowState).mockResolvedValue({ ...windowState(symbol), frozenAtMs: 5 });
+    render(<CompareApp label="compare-1" />);
+    await screen.findByRole("heading", { name: "app::model::User" });
+    emit("repository-changed", change({ worktree: true }));
+    expect(ipc.compareWindowRefresh).not.toHaveBeenCalled();
+  });
 });
 
 describe("symbol comparison window", () => {

@@ -59,6 +59,8 @@ interface ArchitectureState {
   revealRequest: RevealRequest | null;
   /** Filter changes made to reveal a search result, until dismissed. */
   revealNotice: string[] | null;
+  /** Says that a newer diagram no longer has the pinned component, until dismissed. */
+  pinNotice: string | null;
   /** Pan and zoom kept while the view is hidden, e.g. in Changed files. */
   viewport: Transform | null;
   /** Most boxes drawn at once; further groups collapse to meet it. */
@@ -86,6 +88,7 @@ interface ArchitectureState {
   /** Expands a group and its ancestors and fits the view to it. */
   revealGroup: (groupId: string) => void;
   dismissRevealNotice: () => void;
+  dismissPinNotice: () => void;
   dismissBudgetNotice: () => void;
   setLevelLock: (locked: boolean) => void;
   saveViewport: (viewport: Transform) => void;
@@ -122,6 +125,7 @@ export const useArchitectureStore = create<ArchitectureState>((set, get) => {
     pinnedMember: null,
     revealRequest: null,
     revealNotice: null,
+    pinNotice: null,
     viewport: null,
     budget: DEFAULT_VISIBLE_BUDGET,
     budgetNotice: null,
@@ -152,14 +156,20 @@ export const useArchitectureStore = create<ArchitectureState>((set, get) => {
           state.collapsed === null
             ? initialCollapsed(diagram, filters, state.budget)
             : new Set([...state.collapsed].filter((id) => groups.has(id)));
-        // A pin survives only if its component still exists.
+        // A pin survives only if its component still exists, and its loss is said.
         const pinned = state.pinned && diagram.nodes.some((n) => n.id === state.pinned) ? state.pinned : null;
+        const lost = state.pinned !== null && pinned === null;
+        const pinNotice = lost
+          ? t.architecture.pinGone(state.shown?.nodes.find((n) => n.id === state.pinned)?.name ?? null)
+          : state.pinNotice;
         const focus = state.focus && diagram.nodes.some((n) => n.id === state.focus?.nodeId) ? state.focus : null;
         set({
           load: { status: "ready", comparisonId, diagram },
           shown: diagram,
           shownComparisonId: comparisonId,
           pinned,
+          pinNotice,
+          ...(lost ? { pinnedMember: null } : {}),
           focus,
           filters,
         });
@@ -186,6 +196,7 @@ export const useArchitectureStore = create<ArchitectureState>((set, get) => {
         pinnedMember: null,
         revealRequest: null,
         revealNotice: null,
+        pinNotice: null,
         viewport: null,
         budgetNotice: null,
         focus: null,
@@ -229,7 +240,11 @@ export const useArchitectureStore = create<ArchitectureState>((set, get) => {
     },
 
     pin(nodeId) {
-      set({ pinned: nodeId, pinnedMember: null });
+      set({ pinned: nodeId, pinnedMember: null, ...(nodeId !== null ? { pinNotice: null } : {}) });
+    },
+
+    dismissPinNotice() {
+      set({ pinNotice: null });
     },
 
     reveal(nodeId) {

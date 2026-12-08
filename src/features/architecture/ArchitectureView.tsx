@@ -1194,6 +1194,8 @@ function ArchitectureBanners({
   const load = useArchitectureStore((s) => s.load);
   const revealNotice = useArchitectureStore((s) => s.revealNotice);
   const dismissRevealNotice = useArchitectureStore((s) => s.dismissRevealNotice);
+  const pinNotice = useArchitectureStore((s) => s.pinNotice);
+  const dismissPinNotice = useArchitectureStore((s) => s.dismissPinNotice);
   const budgetNotice = useArchitectureStore((s) => s.budgetNotice);
   const budget = useArchitectureStore((s) => s.budget);
   const dismissBudgetNotice = useArchitectureStore((s) => s.dismissBudgetNotice);
@@ -1225,6 +1227,14 @@ function ArchitectureBanners({
         <div className="banner info" role="status">
           <span>{t.architecture.search.revealed(revealNotice.join(", "))}</span>
           <button type="button" onClick={dismissRevealNotice}>
+            {t.common.close}
+          </button>
+        </div>
+      ) : null}
+      {pinNotice ? (
+        <div className="banner info" role="status">
+          <span>{pinNotice}</span>
+          <button type="button" onClick={dismissPinNotice}>
             {t.common.close}
           </button>
         </div>

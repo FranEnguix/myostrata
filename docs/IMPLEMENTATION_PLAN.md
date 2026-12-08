@@ -65,16 +65,16 @@ recorded manual evidence), `blocked` (with the reason).
 | Multiple nonmodal windows bound to backend sessions | done | file, symbol and member subjects; each later generation finds its subject by exact identifiers only |
 | Symbol, member and file diffs with aligned rows | done | exact extracted spans widened to whole original lines, paired like the comparison pairs them, diffed per excerpt with original line numbers, labeled file boundaries and ellipses; full-file view of each constituent file from the displayed generation; absent and unknown sides distinguished |
 | Hunk navigation, Left/Split/Right, wrapping, copy fidelity | in progress | offline highlighting and block virtualization done; manual window checks pending |
-| Independent, follow and frozen modes with frame highlight | in progress | automatic live updates arrive with Phase 6 |
+| Independent, follow and frozen modes with frame highlight | in progress | independent windows update themselves on changes to their endpoints, follow windows with the main window, frozen windows never; manual window checks pending |
 
 ## Phase 6 — Live updates
 
 | Item | Status | Notes |
 |---|---|---|
-| Filesystem and Git metadata watching with reconciliation | todo | |
-| Generations, cancellation, stale-result rejection | in progress | done for main and comparison windows; watcher pending |
+| Filesystem and Git metadata watching with reconciliation | in progress | `notify` watcher (per-directory on Linux, skipping `.git`, ignored directories and nested repositories), 250 ms debounce with 2 s cap, change classification (working tree, index, refs, rules), ignore check per burst, fingerprint fallback every 5 s and on window focus, end-to-end watcher test; manual LIVE-01 run pending |
+| Generations, cancellation, stale-result rejection | done | main and comparison windows; automatic refreshes run one at a time and then once more, so bursts of changes cannot starve analysis |
 | Shared caches with budgets and eviction | in progress | blob, commit-snapshot, extracted-model and snapshot-analysis caches in memory; optional disk cache pending |
-| Pause/resume semantics across windows | todo | |
+| Pause/resume semantics across windows | in progress | global pause in the backend (initial state from the Automatic updates setting); changes held while paused and released once on resume; `Updates paused · changes pending` in the main status bar and comparison windows; explicit refresh and A/B changes still work; a pin that disappears is cleared with a notice; manual LIVE-03 run pending |
 
 ## Phase 7 — Authentication and Git actions
 
@@ -134,3 +134,6 @@ their reason.
 | 2026-12-08 | Manual positions are applied after ELK as a geometric step, relative to the component's group frame | ELK's interactive and model-order options are ignored or rejected with hierarchical layout, which the compound diagram needs; a post-layout step keeps the automatic layout deterministic and treats positions as preferences |
 | 2026-12-08 | A component placed past its frame grows the frame by inserting space level by level, moving siblings beyond that edge as rigid blocks | Keeps every box, frame and containment valid without a second layout run, and moves nothing that is not in the way |
 | 2026-12-08 | Positions are stored per repository (Git common directory) in the application data folder and saved as the arrangement resolved them | Worktrees of one repository share identities; never writing inside the project; saving the resolved place avoids reporting the user's own drop as a conflict |
+| 2026-12-08 | Live updates report kinds of change (working tree, index, refs, rules, lost events), and consumers decide what to recompute from their endpoints | A commit never changes, HEAD and branches only move with refs, and the working tree only with files or the index, so unaffected views are never recomputed |
+| 2026-12-08 | On Linux the watcher adds one watch per directory, skipping `.git`, ignored directories and nested repositories, and falls back to checks past 16,384 directories | inotify recursive watches would cover object databases, dependencies and build output and exhaust the watch limit; other platforms watch the tree with one subscription and filter |
+| 2026-12-08 | Automatic refreshes never interrupt each other: one runs, and changes meanwhile cause exactly one more | Superseding on every event would starve analysis while an editor saves repeatedly; explicit refreshes still supersede |

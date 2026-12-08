@@ -1241,8 +1241,15 @@ input[type="text"] {
   color: var(--text-secondary);
 }
 
-.live-label > span[aria-hidden] {
+.live-label > span[aria-hidden],
+.live-status > span[aria-hidden] {
   color: var(--added-text);
+}
+
+.live-status.paused,
+.live-label.paused {
+  color: var(--modified-text);
+  font-weight: 600;
 }
 
 .endpoint-pickers {

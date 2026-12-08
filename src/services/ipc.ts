@@ -13,6 +13,7 @@ import type { ComparisonDto } from "../types/generated/ComparisonDto";
 import type { EnvironmentDto } from "../types/generated/EnvironmentDto";
 import type { FileDiffDto } from "../types/generated/FileDiffDto";
 import type { HistoryPageDto } from "../types/generated/HistoryPageDto";
+import type { LiveStateDto } from "../types/generated/LiveStateDto";
 import type { MemberRef } from "../types/generated/MemberRef";
 import type { ModeChange } from "../types/generated/ModeChange";
 import type { ObjectId } from "../types/generated/ObjectId";
@@ -53,6 +54,13 @@ export const ipc = {
   openRepository: (path: string) => call<OpenedRepositoryDto>("open_repository", { path }),
   closeRepository: (sessionId: string) => call<null>("close_repository", { sessionId }),
   refreshRefs: (sessionId: string) => call<RefSnapshot>("refresh_refs", { sessionId }),
+
+  // Live updates (all windows).
+  getLiveState: () => call<LiveStateDto>("get_live_state"),
+  /** Pauses or resumes automatic updates for every window. */
+  setUpdatesPaused: (paused: boolean) => call<LiveStateDto>("set_updates_paused", { paused }),
+  /** Looks for changes the watcher may have missed; differences arrive as `repositoryChanged`. */
+  checkRepository: (sessionId: string) => call<null>("check_repository", { sessionId }),
   getHistoryPage: (sessionId: string, offset: number, limit: number) =>
     call<HistoryPageDto>("get_history_page", { sessionId, offset, limit }),
   getCommitDetails: (sessionId: string, commitId: ObjectId) =>
@@ -100,6 +108,10 @@ export const events = {
   mainComparisonChanged: "main-comparison-changed",
   /** To the window that requested an architecture (`ArchitectureProgressEvent`). */
   architectureProgress: "architecture-progress",
+  /** To every window (`RepositoryChangedEvent`). */
+  repositoryChanged: "repository-changed",
+  /** To every window (`LiveStateDto`). */
+  liveStateChanged: "live-state-changed",
 } as const;
 
 export function isAppError(value: unknown): value is AppError {

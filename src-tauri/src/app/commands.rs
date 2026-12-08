@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tauri::{AppHandle, Emitter, State, Window};
+use tauri::{AppHandle, Emitter, Manager, State, Window};
 
 use super::dto::*;
 use super::file_diff::file_diff;
@@ -68,8 +68,13 @@ pub async fn save_settings(
     require_main(&window)?;
     let settings = settings.sanitized();
     crate::settings::save(&state.paths.config_dir, &settings)?;
-    *state.settings.lock().await = settings.clone();
+    let previous = std::mem::replace(&mut *state.settings.lock().await, settings.clone());
     let _ = window.emit(SETTINGS_CHANGED, &settings);
+    if previous.automatic_updates != settings.automatic_updates {
+        state
+            .live
+            .set_paused(window.app_handle(), !settings.automatic_updates);
+    }
     Ok(settings)
 }
 
@@ -123,7 +128,8 @@ pub async fn open_repository(
     };
     // Comparison windows never outlive their repository (the UI confirms first).
     super::windows::close_all(&app, &state);
-    state.replace_session(Some(session)).await;
+    state.replace_session(Some(session.clone())).await;
+    state.live.watch(&app, &session);
     Ok(dto)
 }
 

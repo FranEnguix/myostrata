@@ -14,6 +14,7 @@ pub mod diff;
 pub mod error;
 pub mod git;
 pub mod layouts;
+pub mod live;
 pub mod repository;
 pub mod revisions;
 pub mod settings;
@@ -69,6 +70,9 @@ pub fn run() {
             app::commands::get_architecture,
             app::commands::get_arrangement,
             app::commands::save_arrangement,
+            app::live::get_live_state,
+            app::live::set_updates_paused,
+            app::live::check_repository,
             app::windows::open_file_comparison,
             app::windows::open_symbol_comparison,
             app::windows::compare_window_file,
