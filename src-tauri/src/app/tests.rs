@@ -4,11 +4,13 @@
 
 use super::dto::ComparisonDto;
 use super::session::RepoSession;
+use crate::comparison::architecture::{ChangeStatus, SymbolMatchStrategy};
 use crate::comparison::files::FileStatus;
 use crate::error::ErrorCode;
 use crate::repository::discover;
 use crate::revisions::{Endpoint, Selection};
 use crate::test_support::{block_on, Fixture};
+use tokio_util::sync::CancellationToken;
 
 fn branch(name: &str) -> Endpoint {
     Endpoint::LocalBranch {
@@ -288,6 +290,10 @@ fn passive_analysis_runs_no_repository_programs_and_writes_nothing() {
                     .await
                     .unwrap();
             }
+            session
+                .compare_architecture(&comparison, CancellationToken::new(), None)
+                .await
+                .unwrap();
         });
     }
     block_on(async {
@@ -323,4 +329,50 @@ fn passive_analysis_runs_no_repository_programs_and_writes_nothing() {
         })
         .count();
     assert!(control > 0, "the canaries did not fire under plain Git");
+}
+
+#[test]
+fn symbols_follow_renamed_files_and_working_tree_edits() {
+    let fx = Fixture::new();
+    let store = "class Store:\n    def __init__(self):\n        self.items = []\n\n    \
+                 def add(self, item):\n        self.items.append(item)\n";
+    let main = "from .store import Store\n\n\ndef run():\n    return Store()\n";
+    fx.write("app/store.py", store);
+    fx.write("app/main.py", main);
+    fx.commit_all("base");
+    fx.remove("app/store.py");
+    fx.write(
+        "app/storage.py",
+        store.replace("self.items.append(item)", "self.items.insert(0, item)"),
+    );
+    fx.write("app/main.py", main.replace(".store", ".storage"));
+    let session = open(&fx);
+    let result = compare(&session, Endpoint::Head, Endpoint::WorkingTree);
+    let architecture = block_on(async {
+        let comparison = session.comparison(result.comparison_id).await.unwrap();
+        session
+            .compare_architecture(&comparison, CancellationToken::new(), None)
+            .await
+            .unwrap()
+    });
+    let store = architecture
+        .symbols
+        .iter()
+        .find(|c| c.target.as_deref() == Some("app/storage.py#class:Store"))
+        .expect("Store is in B");
+    assert_eq!(store.base.as_deref(), Some("app/store.py#class:Store"));
+    assert_eq!(store.strategy, Some(SymbolMatchStrategy::Relocation));
+    assert_eq!(store.status, ChangeStatus::Modified);
+    assert!(store.moved && !store.renamed);
+    assert_eq!(store.members.len(), 1, "{:?}", store.members);
+    assert_eq!(store.members[0].target.as_deref(), Some("fn:add"));
+    let run = architecture
+        .symbols
+        .iter()
+        .find(|c| c.target.as_deref() == Some("app/main.py#fn:run"))
+        .unwrap();
+    assert_eq!(run.status, ChangeStatus::Unchanged);
+    assert_eq!(architecture.totals.edges_added, 0);
+    assert_eq!(architecture.totals.edges_removed, 0);
+    assert!(!architecture.limited);
 }

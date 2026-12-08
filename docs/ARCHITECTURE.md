@@ -27,7 +27,7 @@ over a small set of IPC commands and sends back only explicit user actions.
 | `repository` | Discovers the working-tree root from any selected folder, rejects bare repositories and `.git` directories, and keeps Git's ownership (`safe.directory`) checks in force. |
 | `revisions` | Endpoints (Working tree, Staging area, HEAD, commits, branches, tags), the A/B selection rules, refs, commit parsing and the history graph with lane assignment. |
 | `snapshot` | Immutable snapshots of a commit tree, the staging area and the working tree, a size-bounded blob cache, and Git-compatible blob hashing. |
-| `comparison` | Pairs files between two snapshots (same path, identical content, similar content) and computes statuses and line counts. |
+| `comparison` | Pairs files between two snapshots (same path, identical content, similar content) and computes statuses and line counts; pairs declarations, members and relationships between two analyses. |
 | `diff` | Line splitting with exact terminators, Myers diff, aligned rows, hunks and the line-ending summary. |
 | `analysis` | Parses Rust, Python, JavaScript and TypeScript with bundled Tree-sitter grammars and extracts each file's declarations, members, imports, exports and the names they mention. |
 | `settings` | Versioned settings stored outside any repository, with atomic writes and corruption recovery. |
@@ -158,6 +158,45 @@ another. Whole analyses are keyed by a digest of every input (paths, content
 identities, limits and the analyzer version), so an unchanged snapshot costs a
 lookup, and concurrent requests for the same inputs share one computation.
 A cancelled analysis caches nothing.
+
+## Symbol comparison
+
+`comparison::architecture` pairs the declarations of two analyses one-to-one,
+in a fixed order, so the same inputs always give the same result:
+
+1. **Identity**: the same identifier (file, enclosing scopes, kind, name,
+   occurrence). Occurrence numbers are positional, so repeated declarations
+   (overloads) keep their identifier only when their signature is unchanged.
+2. **Relocation**: identifiers translated through renamed files (from the
+   file comparison) and through already-paired enclosing declarations.
+3. **Qualified name**, unique on both sides (with the signature first, for
+   overloads), then **name** under the same paired owner, then name unique in
+   the whole snapshot.
+4. **Fingerprint**: the declaration's tokens without comments or whitespace,
+   with its own name normalized, unique on both sides and at least 20
+   meaningful tokens long.
+5. **Similarity**: `2 * LCS / (len a + len b)` over those tokens, at least 0.85,
+   between mutual best candidates that lead the runner-up by 0.10 and share an
+   identifier that is not a keyword. Candidates are local (same or renamed
+   file, same directory, same owner), at most 64 per declaration and at most
+   2,000 tokens long, and the whole stage has a work budget.
+
+Name, fingerprint and similarity matches are labelled as inferred. Whatever
+remains is added or deleted, unless the counterpart file could not be fully
+analyzed (or the manifest is incomplete), in which case it is unknown.
+
+A paired declaration is modified when its own source differs, or
+structurally when only its members or outgoing relationships changed; it is
+also flagged as renamed (own name) and moved (file or owning module). Members
+pair by identifier, then by a unique kind and name. Line counts come from the
+same line diff as files. Only the bytes of changed files are loaded (within a
+256 MiB budget); a declaration in a file with identical content at the same
+offsets needs none. Modules and namespaces change through their rows (free
+functions and values directly inside them) and their relationships, so a
+change is counted once, in the declaration that holds it. Relationships
+compare by kind, paired endpoints and label; evidence positions never make an
+edge change. A missing budget or byte marks the result as limited, and the
+affected values are unknown, never zero.
 
 ## Frontend (`src`)
 

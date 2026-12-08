@@ -1,6 +1,8 @@
 //! Comparing two snapshots: files now, symbols and relationships on top.
 
+pub mod architecture;
 pub mod files;
+pub mod tokens;
 
 use std::sync::Arc;
 

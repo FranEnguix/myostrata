@@ -8,6 +8,7 @@ use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
 use crate::analysis::snapshot::{AnalysisCache, AnalysisLimits, ProgressSink, SnapshotAnalysis};
+use crate::comparison::architecture::{compare_snapshots, ArchitectureComparison};
 use crate::comparison::files::compare_files;
 use crate::comparison::{Comparison, EndpointLabel};
 use crate::error::{AppError, AppResult, ErrorCode};
@@ -194,6 +195,30 @@ impl RepoSession {
         self.analysis
             .analyze(snapshot, &self.store, cancel, progress)
             .await
+    }
+
+    /// The symbol-level comparison of a comparison generation: both
+    /// snapshots analyzed (or reused from the cache), then matched.
+    pub async fn compare_architecture(
+        &self,
+        comparison: &Comparison,
+        cancel: CancellationToken,
+        progress: Option<ProgressSink>,
+    ) -> AppResult<ArchitectureComparison> {
+        let base = self
+            .analyze(&comparison.base, cancel.clone(), progress.clone())
+            .await?;
+        let target = self
+            .analyze(&comparison.target, cancel.clone(), progress)
+            .await?;
+        compare_snapshots(
+            (&comparison.base, base),
+            (&comparison.target, target),
+            &comparison.files,
+            &self.store,
+            &cancel,
+        )
+        .await
     }
 
     /// Compares the current selection as a new generation. Superseded
