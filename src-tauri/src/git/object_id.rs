@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use ts_rs::TS;
 
 /// Hash algorithm used by a repository (`extensions.objectFormat`).
@@ -43,8 +43,8 @@ impl ObjectFormat {
 /// A full, lowercase hexadecimal Git object ID (40 or 64 characters).
 ///
 /// The full ID is the identity; short forms are for display only.
-#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
-#[serde(try_from = "String", into = "String")]
+/// Serialized as its hexadecimal string; deserialization validates it.
+#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, TS)]
 #[ts(export, type = "string")]
 pub struct ObjectId(Box<str>);
 
@@ -109,6 +109,19 @@ impl TryFrom<String> for ObjectId {
 impl From<ObjectId> for String {
     fn from(value: ObjectId) -> Self {
         value.0.into()
+    }
+}
+
+impl Serialize for ObjectId {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for ObjectId {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = String::deserialize(deserializer)?;
+        Self::try_from(value).map_err(serde::de::Error::custom)
     }
 }
 

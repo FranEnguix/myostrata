@@ -172,13 +172,21 @@ fn superseded_generation_is_rejected() {
 
 /// Every file under `.git` with its exact bytes, to prove nothing was written.
 fn git_dir_state(fx: &Fixture) -> std::collections::BTreeMap<String, Vec<u8>> {
-    fn walk(dir: &std::path::Path, base: &std::path::Path, out: &mut std::collections::BTreeMap<String, Vec<u8>>) {
+    fn walk(
+        dir: &std::path::Path,
+        base: &std::path::Path,
+        out: &mut std::collections::BTreeMap<String, Vec<u8>>,
+    ) {
         for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
             if path.is_dir() {
                 walk(&path, base, out);
             } else {
-                let key = path.strip_prefix(base).unwrap().to_string_lossy().replace('\\', "/");
+                let key = path
+                    .strip_prefix(base)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
                 out.insert(key, std::fs::read(&path).unwrap());
             }
         }
@@ -212,7 +220,10 @@ fn passive_analysis_runs_no_repository_programs_and_writes_nothing() {
         std::fs::write(&path, format!("#!/bin/sh\ntouch \"{marker_dir}/{name}\"\n")).unwrap();
         path.to_string_lossy().replace('\\', "/")
     };
-    fx.write(".gitattributes", "* filter=canary diff=canary merge=canary\n");
+    fx.write(
+        ".gitattributes",
+        "* filter=canary diff=canary merge=canary\n",
+    );
     fx.git(&["config", "filter.canary.clean", &canary("clean")]);
     fx.git(&["config", "filter.canary.smudge", &canary("smudge")]);
     fx.git(&["config", "filter.canary.process", &canary("process")]);
@@ -225,11 +236,25 @@ fn passive_analysis_runs_no_repository_programs_and_writes_nothing() {
     fx.git(&["config", "log.showSignature", "true"]);
     let hooks = fx.dir.path().join("hooks");
     std::fs::create_dir_all(&hooks).unwrap();
-    for hook in ["post-checkout", "post-index-change", "reference-transaction", "pre-auto-gc", "post-commit"] {
+    for hook in [
+        "post-checkout",
+        "post-index-change",
+        "reference-transaction",
+        "pre-auto-gc",
+        "post-commit",
+    ] {
         let path = hooks.join(hook);
-        std::fs::write(&path, format!("#!/bin/sh\ntouch \"{marker_dir}/hook-{hook}\"\n")).unwrap();
+        std::fs::write(
+            &path,
+            format!("#!/bin/sh\ntouch \"{marker_dir}/hook-{hook}\"\n"),
+        )
+        .unwrap();
     }
-    fx.git(&["config", "core.hooksPath", &hooks.to_string_lossy().replace('\\', "/")]);
+    fx.git(&[
+        "config",
+        "core.hooksPath",
+        &hooks.to_string_lossy().replace('\\', "/"),
+    ]);
     let before = git_dir_state(&fx);
 
     let session = open(&fx);
@@ -261,15 +286,27 @@ fn passive_analysis_runs_no_repository_programs_and_writes_nothing() {
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .filter(|name| !name.ends_with(".sh"))
         .collect();
-    assert!(fired.is_empty(), "repository-controlled programs ran: {fired:?}");
-    assert!(before == git_dir_state(&fx), "the .git directory was modified");
+    assert!(
+        fired.is_empty(),
+        "repository-controlled programs ran: {fired:?}"
+    );
+    assert!(
+        before == git_dir_state(&fx),
+        "the .git directory was modified"
+    );
 
     // Control: ordinary Git in the same repository does run the canaries, so
     // the absence of markers above is meaningful.
     fx.try_git(&["status"]);
     let control = std::fs::read_dir(markers.path())
         .unwrap()
-        .filter(|e| !e.as_ref().unwrap().file_name().to_string_lossy().ends_with(".sh"))
+        .filter(|e| {
+            !e.as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".sh")
+        })
         .count();
     assert!(control > 0, "the canaries did not fire under plain Git");
 }

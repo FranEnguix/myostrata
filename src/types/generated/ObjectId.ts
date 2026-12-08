@@ -4,5 +4,6 @@
  * A full, lowercase hexadecimal Git object ID (40 or 64 characters).
  *
  * The full ID is the identity; short forms are for display only.
+ * Serialized as its hexadecimal string; deserialization validates it.
  */
 export type ObjectId = string;

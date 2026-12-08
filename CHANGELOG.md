@@ -22,3 +22,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Native comparison windows for a file, with Independent, Follow main and Frozen modes, an
   ice-blue frame for frozen windows, Left/Split/Right layouts and change navigation.
 - Light, dark and system themes; settings saved atomically, with recovery from corrupt files.
+- Continuous integration on Linux, Windows and macOS, and a version-consistency check.
