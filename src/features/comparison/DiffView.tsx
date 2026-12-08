@@ -1,15 +1,30 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { t } from "../../i18n/en-US";
 import type { DiffRow } from "../../types/generated/DiffRow";
 import type { FileDiffContent } from "../../types/generated/FileDiffContent";
 import type { TextSideDto } from "../../types/generated/TextSideDto";
 import type { UnavailableReason } from "../../types/generated/UnavailableReason";
+import { highlightLines, languageForPath, type Token } from "./highlight";
 
 export type DiffMode = "split" | "left" | "right";
 
-/** Rows per render block; offscreen blocks are skipped by the browser. */
+/** Rows per render block; only blocks near the viewport are rendered. */
 const BLOCK_SIZE = 100;
+/** Estimated row height (px) for blocks that have not been measured yet. */
+const ROW_ESTIMATE = 18;
+/** How far outside the viewport blocks stay rendered. */
+const RENDER_MARGIN = "1200px 0px";
 const MIN_RATIO = 20;
 const MAX_RATIO = 80;
 const TAB_WIDTH = 4;
@@ -50,6 +65,9 @@ export interface DiffViewProps {
   onRatioChange: (ratio: number) => void;
   /** Whether Alt+Up/Down hunk navigation listens on the whole window. */
   globalShortcuts?: boolean;
+  /** Repository paths of each side, used to choose syntax highlighting. */
+  leftPath?: string | null;
+  rightPath?: string | null;
 }
 
 export function DiffView(props: DiffViewProps) {
@@ -82,9 +100,12 @@ type TextContent = Extract<FileDiffContent, { type: "text" }>;
 
 function TextDiff(props: DiffViewProps & { content: TextContent }) {
   const { content, mode, wrap, ratio, onRatioChange, leftLabel, rightLabel, leftPresent, rightPresent } = props;
+  const { leftPath, rightPath } = props;
   const frame = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const anchorRow = useRef<number | null>(null);
+  const pendingHunk = useRef<number | null>(null);
+  const [forcedBlock, setForcedBlock] = useState<number | null>(null);
   // The selection belongs to one content generation; new content starts unselected.
   const [hunkSelection, setHunkSelection] = useState<{ content: TextContent; index: number } | null>(null);
   const selectedHunk = hunkSelection?.content === content ? hunkSelection.index : null;
@@ -104,6 +125,14 @@ function TextDiff(props: DiffViewProps & { content: TextContent }) {
     () => ({ left: maxColumns(content.left), right: maxColumns(content.right) }),
     [content.left, content.right],
   );
+  const leftTokens = useMemo(
+    () => highlightLines(content.left.lines, languageForPath(leftPath ?? rightPath)),
+    [content.left.lines, leftPath, rightPath],
+  );
+  const rightTokens = useMemo(
+    () => highlightLines(content.right.lines, languageForPath(rightPath ?? leftPath)),
+    [content.right.lines, leftPath, rightPath],
+  );
 
   const goToHunk = useCallback(
     (direction: 1 | -1) => {
@@ -114,30 +143,47 @@ function TextDiff(props: DiffViewProps & { content: TextContent }) {
             ? 0
             : hunkCount - 1
           : (selectedHunk + direction + hunkCount) % hunkCount;
-      setHunkSelection({ content, index: next });
       const hunk = content.hunks[next];
-      const host = body.current;
-      if (!hunk || !host) return;
-      const rendered = [...host.querySelectorAll<HTMLElement>("[data-row]")].filter((el) => {
-        const row = Number(el.dataset.row);
-        return row >= hunk.firstRow && row < hunk.endRow;
-      });
-      const first = rendered[0];
-      const last = rendered[rendered.length - 1];
-      if (!first || !last) return;
-      const view = host.getBoundingClientRect();
-      const top = first.getBoundingClientRect().top;
-      const bottom = last.getBoundingClientRect().bottom;
-      // Scroll only when the hunk is not fully visible; keep ~3 lines of context,
-      // or align its start when it is taller than the viewport.
-      if (top < view.top || bottom > view.bottom) {
-        const context = 3 * first.getBoundingClientRect().height;
-        const fits = bottom - top + 2 * context <= view.height;
-        host.scrollTop += top - view.top - (fits ? context : 0);
-      }
+      if (!hunk) return;
+      // Render the hunk's block even if it is far away, then scroll after layout.
+      pendingHunk.current = next;
+      setForcedBlock(Math.floor(hunk.firstRow / BLOCK_SIZE));
+      setHunkSelection({ content, index: next });
     },
     [content, hunkCount, selectedHunk],
   );
+
+  useLayoutEffect(() => {
+    const index = pendingHunk.current;
+    pendingHunk.current = null;
+    const hunk = index === null ? undefined : content.hunks[index];
+    const host = body.current;
+    if (!hunk || !host) return;
+    const rows = [...host.querySelectorAll<HTMLElement>("[data-row]")];
+    const inHunk = rows.filter((el) => {
+      const row = Number(el.dataset.row);
+      return row >= hunk.firstRow && row < hunk.endRow;
+    });
+    // A hunk may have no rows in a single-pane view (pure additions in Left):
+    // show where it would be instead.
+    const first = inHunk[0] ?? rows.find((el) => Number(el.dataset.row) >= hunk.firstRow);
+    if (!first) return;
+    const last = inHunk[inHunk.length - 1] ?? first;
+    const lastBlock = Math.floor((hunk.endRow - 1) / BLOCK_SIZE);
+    const complete =
+      lastBlock === Math.floor(hunk.firstRow / BLOCK_SIZE) ||
+      host.querySelector(`[data-block="${lastBlock}"] [data-row]`) !== null;
+    const view = host.getBoundingClientRect();
+    const top = first.getBoundingClientRect().top;
+    const bottom = last.getBoundingClientRect().bottom;
+    // Scroll only when the hunk is not fully visible; keep ~3 lines of context,
+    // or align its start when it is taller than the viewport.
+    if (top < view.top || bottom > view.bottom || !complete) {
+      const context = 3 * first.getBoundingClientRect().height;
+      const fits = complete && bottom - top + 2 * context <= view.height;
+      host.scrollTop += top - view.top - (fits ? context : 0);
+    }
+  }, [content, hunkSelection, forcedBlock]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -255,36 +301,46 @@ function TextDiff(props: DiffViewProps & { content: TextContent }) {
         >
           {mode === "left" && !leftPresent ? <p className="muted pad">{t.diff.notPresent("A")}</p> : null}
           {mode === "right" && !rightPresent ? <p className="muted pad">{t.diff.notPresent("B")}</p> : null}
-          {blocks.map((block, blockIndex) => (
-            <div
-              key={blockIndex}
-              className="diff-block"
-              style={{ containIntrinsicSize: `auto ${block.length * 18}px` }}
-            >
-              {block.map((row, offset) => {
-                const rowIndex = blockIndex * BLOCK_SIZE + offset;
-                // Single-pane views drop filler rows but keep original numbering.
-                if (mode === "left" && row.left == null) return null;
-                if (mode === "right" && row.right == null) return null;
-                return (
-                  <div key={rowIndex} data-row={rowIndex} className={`diff-row${hunkClass(rowIndex)}`}>
-                    {showLeft ? (
-                      <Cell side={content.left} line={row.left} changed={row.hunk != null} kind="removed" pane="left" />
-                    ) : null}
-                    {showRight ? (
-                      <Cell
-                        side={content.right}
-                        line={row.right}
-                        changed={row.hunk != null}
-                        kind="added"
-                        pane="right"
-                      />
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-          ))}
+          {blocks.map((block, blockIndex) => {
+            // Single-pane views drop filler rows but keep original numbering.
+            const visible = block
+              .map((row, offset) => ({ row, index: blockIndex * BLOCK_SIZE + offset }))
+              .filter(({ row }) => (mode === "left" ? row.left != null : mode === "right" ? row.right != null : true));
+            return (
+              <DiffBlock
+                key={blockIndex}
+                index={blockIndex}
+                rowCount={visible.length}
+                forced={forcedBlock === blockIndex}
+                root={body}
+              >
+                {() =>
+                  visible.map(({ row, index }) => (
+                    <div key={index} data-row={index} className={`diff-row${hunkClass(index)}`}>
+                      {showLeft ? (
+                        <Cell
+                          tokens={row.left == null ? undefined : leftTokens[row.left]}
+                          line={row.left}
+                          changed={row.hunk != null}
+                          kind="removed"
+                          pane="left"
+                        />
+                      ) : null}
+                      {showRight ? (
+                        <Cell
+                          tokens={row.right == null ? undefined : rightTokens[row.right]}
+                          line={row.right}
+                          changed={row.hunk != null}
+                          kind="added"
+                          pane="right"
+                        />
+                      ) : null}
+                    </div>
+                  ))
+                }
+              </DiffBlock>
+            );
+          })}
           {content.eol.leftMissingFinalNewline || content.eol.rightMissingFinalNewline ? (
             <p className="muted small pad">
               {t.diff.noNewline}
@@ -392,14 +448,70 @@ function HorizontalScroller({
   );
 }
 
+/**
+ * A block of rows rendered only while near the viewport; elsewhere it keeps
+ * its measured (or estimated) height so the scroll extent stays stable.
+ */
+function DiffBlock({
+  index,
+  rowCount,
+  forced,
+  root,
+  children,
+}: {
+  index: number;
+  rowCount: number;
+  forced: boolean;
+  root: RefObject<HTMLDivElement | null>;
+  children: () => ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<{ visible: boolean; height: number | null }>(() => ({
+    visible: typeof IntersectionObserver === "undefined",
+    height: null,
+  }));
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry) return;
+        setView((current) =>
+          current.visible === entry.isIntersecting
+            ? current
+            : {
+                visible: entry.isIntersecting,
+                // Leaving the render window: remember the real rendered height.
+                height: entry.isIntersecting ? current.height : entry.boundingClientRect.height,
+              },
+        );
+      },
+      { root: root.current, rootMargin: RENDER_MARGIN },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [root]);
+  const show = view.visible || forced;
+  return (
+    <div
+      ref={ref}
+      className="diff-block"
+      data-block={index}
+      style={show ? undefined : { height: view.height ?? rowCount * ROW_ESTIMATE }}
+    >
+      {show ? children() : null}
+    </div>
+  );
+}
+
 function Cell({
-  side,
+  tokens,
   line,
   changed,
   kind,
   pane,
 }: {
-  side: TextSideDto;
+  tokens: Token[] | undefined;
   line: number | null | undefined;
   changed: boolean;
   kind: "added" | "removed";
@@ -417,7 +529,17 @@ function Cell({
       <span className="line-marker" aria-hidden="true">
         {marker}
       </span>
-      <span className="line-text">{side.lines[line]}</span>
+      <span className="line-text">
+        {(tokens ?? []).map((token, i) =>
+          token.kind === "plain" ? (
+            token.text
+          ) : (
+            <span key={i} className={`tok-${token.kind}`}>
+              {token.text}
+            </span>
+          ),
+        )}
+      </span>
     </div>
   );
 }

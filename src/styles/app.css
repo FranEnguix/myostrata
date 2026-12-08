@@ -885,7 +885,32 @@ input[type="text"] {
 }
 
 .diff-block {
-  content-visibility: auto;
+  overflow-anchor: auto;
+}
+
+.tok-keyword {
+  color: var(--syntax-keyword);
+}
+
+.tok-string {
+  color: var(--syntax-string);
+}
+
+.tok-comment {
+  color: var(--syntax-comment);
+  font-style: italic;
+}
+
+.tok-number {
+  color: var(--syntax-number);
+}
+
+.tok-type {
+  color: var(--syntax-type);
+}
+
+.tok-function {
+  color: var(--syntax-function);
 }
 
 .diff-cell {

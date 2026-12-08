@@ -23,3 +23,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ice-blue frame for frozen windows, Left/Split/Right layouts and change navigation.
 - Light, dark and system themes; settings saved atomically, with recovery from corrupt files.
 - Continuous integration on Linux, Windows and macOS, and a version-consistency check.
+- Offline syntax highlighting in diffs for Rust, Python, JavaScript, TypeScript, JSON, YAML and
+  shell scripts; large diffs render only the rows near the viewport.

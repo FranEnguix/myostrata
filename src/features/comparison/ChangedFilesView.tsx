@@ -195,6 +195,8 @@ function InlineDiff({ sessionId, comparisonId, file, wrap }: { sessionId: string
         wrap={wrap}
         ratio={ratio}
         onRatioChange={setRatio}
+        leftPath={file.old?.path}
+        rightPath={file.new?.path}
       />
     </div>
   );

@@ -260,6 +260,8 @@ export function CompareApp({ label }: { label: string }) {
             ratio={ratio}
             onRatioChange={setRatio}
             globalShortcuts
+            leftPath={diff.file.old?.path}
+            rightPath={diff.file.new?.path}
           />
         ) : (
           <div className="empty-state" role="status">

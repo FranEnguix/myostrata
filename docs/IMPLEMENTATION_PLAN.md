@@ -64,7 +64,7 @@ recorded manual evidence), `blocked` (with the reason).
 |---|---|---|
 | Multiple nonmodal windows bound to backend sessions | in progress | file subjects done; symbol subjects need Phase 3 |
 | Symbol, member and file diffs with aligned rows | in progress | file diffs done |
-| Hunk navigation, Left/Split/Right, wrapping, copy fidelity | in progress | syntax highlighting pending |
+| Hunk navigation, Left/Split/Right, wrapping, copy fidelity | in progress | offline highlighting and block virtualization done; manual window checks pending |
 | Independent, follow and frozen modes with frame highlight | in progress | automatic live updates arrive with Phase 6 |
 
 ## Phase 6 — Live updates
