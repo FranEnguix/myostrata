@@ -77,6 +77,9 @@ export const ipc = {
   getArrangement: (sessionId: string) => call<Partial<Record<string, SavedPosition>>>("get_arrangement", { sessionId }),
   saveArrangement: (sessionId: string, positions: Partial<Record<string, SavedPosition>>) =>
     call<null>("save_arrangement", { sessionId, positions }),
+  /** Bytes used by the disk cache of extracted models. */
+  getDiskCacheUsage: () => call<number>("get_disk_cache_usage"),
+  clearDiskCache: () => call<null>("clear_disk_cache"),
 
   // Comparison windows (main window side).
   openFileComparison: (sessionId: string, comparisonId: number, fileId: number) =>

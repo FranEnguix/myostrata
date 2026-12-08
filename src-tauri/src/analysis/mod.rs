@@ -3,6 +3,7 @@
 //! data only; nothing is executed, expanded or imported.
 
 pub mod architecture;
+pub mod disk_cache;
 mod javascript;
 pub mod model;
 pub mod parse;

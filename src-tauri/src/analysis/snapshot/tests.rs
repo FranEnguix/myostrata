@@ -118,6 +118,73 @@ fn reuses_unchanged_files_and_whole_analyses() {
             && r.evidence[0].span.file == file_index(&edited, "src/lib.rs")));
 }
 
+/// Waits until the background writes have stored `count` models in `dir`.
+fn wait_for_entries(dir: &std::path::Path, count: usize) {
+    fn entries(dir: &std::path::Path) -> usize {
+        std::fs::read_dir(dir).map_or(0, |list| {
+            list.flatten()
+                .map(|entry| {
+                    let path = entry.path();
+                    if path.is_dir() {
+                        entries(&path)
+                    } else {
+                        usize::from(path.extension().is_some_and(|e| e == "json"))
+                    }
+                })
+                .sum()
+        })
+    }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while entries(dir) < count {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "models were not stored"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn reuses_models_kept_on_disk_by_an_earlier_session() {
+    let fx = Fixture::new();
+    fx.write(
+        "src/lib.rs",
+        "mod shapes;
+pub struct Canvas {
+    items: Vec<shapes::Shape>,
+}
+",
+    );
+    fx.write(
+        "src/shapes.rs",
+        "pub struct Shape;
+",
+    );
+    fx.commit_all("init");
+    let (head, _, store) = capture(&fx);
+    let dir = tempfile::tempdir().unwrap();
+    let models = dir.path().join("models");
+    let session = || {
+        let cache = Arc::new(AnalysisCache::new(AnalysisLimits::default()));
+        cache.set_disk(Some(Arc::new(DiskCache::new(models.clone(), 64 << 20))));
+        cache
+    };
+
+    let first = analyze(&session(), &head, &store);
+    assert_eq!((first.parsed, first.reused), (2, 0));
+    wait_for_entries(&models, 2);
+
+    let second = analyze(&session(), &head, &store);
+    assert_eq!((second.parsed, second.reused), (0, 2));
+    assert_eq!(second.fingerprint, first.fingerprint);
+    assert_eq!(second.architecture, first.architecture);
+
+    // Without the disk cache, a new session extracts every file again.
+    let plain = Arc::new(AnalysisCache::new(AnalysisLimits::default()));
+    let third = analyze(&plain, &head, &store);
+    assert_eq!((third.parsed, third.reused), (2, 0));
+}
+
 #[test]
 fn reports_files_over_limits_and_undecodable_files() {
     let fx = Fixture::new();

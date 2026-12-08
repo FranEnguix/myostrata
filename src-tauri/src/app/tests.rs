@@ -592,3 +592,27 @@ fn symbol_windows_show_paired_excerpts_with_original_lines() {
         assert!(SymbolSubject::new(&compared, None, Some("nothing".into()), None).is_err());
     });
 }
+
+#[test]
+fn disk_cache_follows_the_settings_and_is_shared_while_unchanged() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = super::AppState::new(super::AppPaths {
+        config_dir: dir.path().join("config"),
+        data_dir: dir.path().join("data"),
+    });
+    let mut settings = crate::settings::Settings::default();
+    let first = state.disk_cache(&settings).unwrap();
+    assert_eq!(first.limit(), 512 << 20);
+    assert!(std::sync::Arc::ptr_eq(
+        &first,
+        &state.disk_cache(&settings).unwrap()
+    ));
+
+    settings.disk_cache_mib = 64;
+    let smaller = state.disk_cache(&settings).unwrap();
+    assert_eq!(smaller.limit(), 64 << 20);
+    assert!(!std::sync::Arc::ptr_eq(&first, &smaller));
+
+    settings.disk_cache_enabled = false;
+    assert!(state.disk_cache(&settings).is_none());
+}

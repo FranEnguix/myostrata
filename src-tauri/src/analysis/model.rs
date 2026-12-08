@@ -4,14 +4,14 @@
 //! references and imports are not resolved here: resolution runs later over a
 //! whole snapshot, so that a changed file can change how others resolve.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::parse::SourceLanguage;
 
 /// A byte range of one analyzed file (end exclusive) and the 1-based lines it
 /// covers. `file` indexes the snapshot's analyzed files.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct SourceSpan {
@@ -24,7 +24,7 @@ pub struct SourceSpan {
 
 /// What a declaration is. Language-specific flavors (a Python enum, a
 /// dataclass, a protocol) are stereotypes on top of the kind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum SymbolKind {
@@ -78,7 +78,7 @@ impl SymbolKind {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum MemberKind {
@@ -118,7 +118,7 @@ impl MemberKind {
 /// beside it, because languages do not map one to one onto UML: Rust
 /// `pub(crate)` is `Restricted`, and Python underscores are a convention,
 /// not access control.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum Visibility {
@@ -130,7 +130,7 @@ pub enum Visibility {
 }
 
 /// Whether a declaration was read from syntactically valid source.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum Completeness {
@@ -140,7 +140,7 @@ pub enum Completeness {
 }
 
 /// A declaration with its own identity: a type, module, function or value.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename = "CodeSymbol")]
 pub struct Symbol {
@@ -176,7 +176,7 @@ pub struct Symbol {
 }
 
 /// A field, variant, method or other member of a symbol.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Member {
@@ -202,7 +202,7 @@ pub struct Member {
 
 /// A Rust `impl` block. It is attached to its type during resolution, and
 /// only when the type resolves; otherwise it stays separate evidence.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ImplBlock {
@@ -225,7 +225,7 @@ pub struct ImplBlock {
 }
 
 /// A Rust `mod name;` declaration: the module's items are in another file.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Submodule {
@@ -246,7 +246,7 @@ pub struct Submodule {
 }
 
 /// Why a declaration mentions another name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum ReferenceKind {
@@ -272,7 +272,7 @@ pub enum ReferenceKind {
 }
 
 /// A name a declaration mentions, unresolved.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Reference {
@@ -288,7 +288,7 @@ pub struct Reference {
 }
 
 /// Where an import reads from.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", tag = "type")]
 #[ts(export)]
 pub enum ImportSource {
@@ -302,7 +302,7 @@ pub enum ImportSource {
 }
 
 /// What an import binds.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", tag = "type")]
 #[ts(export)]
 pub enum ImportName {
@@ -319,7 +319,7 @@ pub enum ImportName {
     Namespace,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Import {
@@ -337,7 +337,7 @@ pub struct Import {
 }
 
 /// A JavaScript or TypeScript export of a local binding under a name.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Export {
@@ -351,7 +351,7 @@ pub struct Export {
     pub span: SourceSpan,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum DiagnosticCode {
@@ -370,7 +370,7 @@ pub enum DiagnosticCode {
     NotAnalyzed,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Diagnostic {
@@ -381,7 +381,7 @@ pub struct Diagnostic {
 }
 
 /// Why a supported file has no (or only a partial) model.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum AnalysisStatus {
@@ -402,7 +402,7 @@ pub enum AnalysisStatus {
 }
 
 /// Everything extracted from one file.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct FileModel {

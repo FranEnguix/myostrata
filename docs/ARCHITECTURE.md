@@ -182,6 +182,21 @@ identities, limits and the analyzer version), so an unchanged snapshot costs a
 lookup, and concurrent requests for the same inputs share one computation.
 A cancelled analysis caches nothing.
 
+Extracted models can also persist between sessions (`analysis::disk_cache`,
+on by default, 512 MiB). Each model is one JSON file in the application data
+folder (`cache/models`, readable only by the current user where permissions
+exist), named by a SHA-256 digest of the application and analyzer versions,
+content identity, path and grammar. Every entry starts with a header line
+that repeats its key and holds a SHA-256 digest of the model's JSON, and both
+are checked on read: a damaged, foreign or outdated entry is deleted and
+treated as a miss. Only declarations, names and spans are stored, never source text,
+diffs, resolved analyses or frozen views. Memory misses are looked up in one
+batch before extraction, and new models are written atomically on a blocking
+thread after it, so the disk never delays an analysis. When the cache passes
+its limit, the least recently used entries (by modification time, touched on
+read) are removed down to 90%. Disabling the cache stops reads and writes;
+clearing it deletes the folder and leaves analyses in memory untouched.
+
 ## Symbol comparison
 
 `comparison::architecture` pairs the declarations of two analyses one-to-one,

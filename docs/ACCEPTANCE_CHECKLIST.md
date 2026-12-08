@@ -10,7 +10,7 @@ Status legend: `todo`, `partial` (some evidence, gaps listed), `pass`, `blocked`
 | APP-01 | First launch, no account: open local repository, initial `HEAD → Working tree`, no network | todo | |
 | APP-02 | Open a subdirectory or linked worktree: correct root and per-worktree HEAD/index | partial | `revisions::tests::discovers_root_from_subdirectory`, `linked_worktree_has_its_own_head`, `rejects_bare_repository_and_git_dir`; manual UI check pending |
 | APP-03 | Repository switch with open comparison windows: cancel preserves, confirm closes and isolates | todo | |
-| APP-04 | Corrupt settings or cache recover safely without touching source or worktrees | partial | `settings::tests::corrupt_file_is_backed_up_and_defaults_used`; disk cache not implemented yet |
+| APP-04 | Corrupt settings or cache recover safely without touching source or worktrees | partial | `settings::tests::corrupt_file_is_backed_up_and_defaults_used`, `analysis::disk_cache::tests::drops_damaged_entries_and_entries_of_other_versions`; worktree recovery pending |
 | GIT-01 | Primary/secondary click on divergent points compares exact A→B (no merge-base, no checkout) | partial | `app::tests::divergent_branches_compare_exact_endpoints_without_merge_base`; manual UI check pending |
 | GIT-02 | Same point chosen for A and B compares A → Working tree with explicit labels | partial | `app::tests::same_point_compares_against_working_tree`, `revisions::endpoint::tests::same_point_compares_to_working_tree` |
 | GIT-03 | Different refs at an identical hash show no differences | partial | `app::tests::different_refs_at_same_commit_show_no_differences` |

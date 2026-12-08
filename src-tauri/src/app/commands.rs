@@ -11,6 +11,7 @@ use super::dto::*;
 use super::file_diff::file_diff;
 use super::session::{ArchitectureProgress, RepoSession};
 use super::AppState;
+use crate::analysis::disk_cache::{self, DiskCache};
 use crate::comparison::diagram::{ArchitectureDiagram, Perspective};
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::git::ObjectId;
@@ -75,7 +76,44 @@ pub async fn save_settings(
             .live
             .set_paused(window.app_handle(), !settings.automatic_updates);
     }
+    if (previous.disk_cache_enabled, previous.disk_cache_mib)
+        != (settings.disk_cache_enabled, settings.disk_cache_mib)
+    {
+        let session = state.active_session().await;
+        use_disk_cache(session.as_deref(), state.disk_cache(&settings));
+    }
     Ok(settings)
+}
+
+/// Points `session` at `disk` (none disables it) and trims the cache to its
+/// limit in the background.
+fn use_disk_cache(session: Option<&RepoSession>, disk: Option<Arc<DiskCache>>) {
+    if let Some(session) = session {
+        session.analysis.set_disk(disk.clone());
+    }
+    if let Some(disk) = disk {
+        tauri::async_runtime::spawn_blocking(move || disk.evict());
+    }
+}
+
+/// Bytes used by the disk cache of extracted models.
+#[tauri::command]
+pub async fn get_disk_cache_usage(window: Window, state: State<'_, AppState>) -> AppResult<u64> {
+    require_main(&window)?;
+    let dir = state.paths.models_cache_dir();
+    tauri::async_runtime::spawn_blocking(move || disk_cache::usage(&dir))
+        .await
+        .map_err(|_| AppError::internal("Measuring the cache stopped unexpectedly."))
+}
+
+/// Deletes the disk cache. Analyses in memory and frozen windows are kept.
+#[tauri::command]
+pub async fn clear_disk_cache(window: Window, state: State<'_, AppState>) -> AppResult<()> {
+    require_main(&window)?;
+    let dir = state.paths.models_cache_dir();
+    tauri::async_runtime::spawn_blocking(move || disk_cache::clear(&dir))
+        .await
+        .map_err(|_| AppError::internal("Clearing the cache stopped unexpectedly."))?
 }
 
 #[tauri::command]
@@ -114,12 +152,14 @@ pub async fn open_repository(
     let refs = session.refs().await;
     let selection = session.selection().await;
 
-    {
+    let disk = {
         let mut settings = state.settings.lock().await;
         settings.remember_repository(&session.location.worktree_root.to_string_lossy());
         // Failing to persist the recent list must not block opening.
         let _ = crate::settings::save(&state.paths.config_dir, &settings);
-    }
+        state.disk_cache(&settings)
+    };
+    use_disk_cache(Some(&session), disk);
     let dto = OpenedRepositoryDto {
         session_id: session.id.clone(),
         repository: (&session.location).into(),

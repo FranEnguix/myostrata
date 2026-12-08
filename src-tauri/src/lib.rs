@@ -70,6 +70,8 @@ pub fn run() {
             app::commands::get_architecture,
             app::commands::get_arrangement,
             app::commands::save_arrangement,
+            app::commands::get_disk_cache_usage,
+            app::commands::clear_disk_cache,
             app::live::get_live_state,
             app::live::set_updates_paused,
             app::live::check_repository,

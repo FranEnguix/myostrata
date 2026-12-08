@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 use tokio::sync::{Mutex, RwLock};
 
+use crate::analysis::disk_cache::DiskCache;
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::git::executable::{detect_git, GitInstallation};
 use crate::git::GitRuntime;
@@ -35,6 +36,11 @@ impl AppPaths {
     pub fn empty_hooks_dir(&self) -> PathBuf {
         self.data_dir.join("empty-hooks")
     }
+
+    /// Extracted file models kept between sessions (never source text).
+    pub fn models_cache_dir(&self) -> PathBuf {
+        self.data_dir.join("cache").join("models")
+    }
 }
 
 type GitDetection = Result<(Arc<GitRuntime>, GitInstallation), AppError>;
@@ -49,6 +55,8 @@ pub struct AppState {
     pub settings_notice: Mutex<Option<String>>,
     pub windows: WindowRegistry,
     pub live: live::LiveHub,
+    /// The disk cache the settings ask for, shared by successive sessions.
+    disk_cache: std::sync::Mutex<Option<Arc<DiskCache>>>,
 }
 
 impl AppState {
@@ -63,6 +71,7 @@ impl AppState {
             settings_notice: Mutex::new(loaded.recovery_notice),
             windows: WindowRegistry::default(),
             live,
+            disk_cache: std::sync::Mutex::new(None),
         }
     }
 
@@ -94,6 +103,31 @@ impl AppState {
                 "This view belongs to a repository that is no longer open.",
             )),
         }
+    }
+
+    /// The open session, if any.
+    pub async fn active_session(&self) -> Option<Arc<RepoSession>> {
+        self.session.read().await.clone()
+    }
+
+    /// The disk cache `settings` ask for: none when disabled, and the same
+    /// instance while its size limit is unchanged.
+    pub fn disk_cache(&self, settings: &Settings) -> Option<Arc<DiskCache>> {
+        let mut slot = self
+            .disk_cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !settings.disk_cache_enabled {
+            *slot = None;
+            return None;
+        }
+        let limit = u64::from(settings.disk_cache_mib) << 20;
+        if let Some(cache) = slot.as_ref().filter(|c| c.limit() == limit) {
+            return Some(cache.clone());
+        }
+        let cache = Arc::new(DiskCache::new(self.paths.models_cache_dir(), limit));
+        *slot = Some(cache.clone());
+        Some(cache)
     }
 
     /// Replaces the active session, cancelling all work of the previous one.

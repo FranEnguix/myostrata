@@ -23,6 +23,7 @@ use tokio_util::sync::CancellationToken;
 use ts_rs::TS;
 
 use super::architecture::{build, is_manifest, Architecture, InputFile, ProjectInput};
+use super::disk_cache::{DiskCache, EntryKey};
 use super::model::{AnalysisStatus, Diagnostic, DiagnosticCode, FileModel};
 use super::parse::{Grammar, EXTRACTION_STACK_BYTES};
 use super::{extract_file, file_start};
@@ -101,6 +102,16 @@ struct ModelKey {
     grammar: Grammar,
 }
 
+impl ModelKey {
+    fn entry(&self) -> EntryKey<'_> {
+        EntryKey {
+            content: &self.content,
+            path: &self.path,
+            grammar: self.grammar,
+        }
+    }
+}
+
 /// One file the analysis reads.
 struct Item {
     path: String,
@@ -126,6 +137,8 @@ pub struct AnalysisCache {
     models: Mutex<WeightedLru<ModelKey, Arc<FileModel>>>,
     analyses: Mutex<WeightedLru<Fingerprint, Arc<SnapshotAnalysis>>>,
     in_flight: Mutex<HashMap<Fingerprint, Arc<OnceCell<Arc<SnapshotAnalysis>>>>>,
+    /// Models kept across sessions, when the disk cache is enabled.
+    disk: Mutex<Option<Arc<DiskCache>>>,
 }
 
 impl AnalysisCache {
@@ -136,7 +149,55 @@ impl AnalysisCache {
             models: Mutex::new(WeightedLru::new(MODEL_CACHE_BYTES, usize::MAX)),
             analyses: Mutex::new(WeightedLru::new(ANALYSIS_CACHE_BYTES, RETAINED_ANALYSES)),
             in_flight: Mutex::new(HashMap::new()),
+            disk: Mutex::new(None),
         }
+    }
+
+    /// Uses `disk` for models from now on; none disables it.
+    pub fn set_disk(&self, disk: Option<Arc<DiskCache>>) {
+        *lock(&self.disk) = disk;
+    }
+
+    /// Models of `items` found on disk and not in memory.
+    async fn stored_models(&self, items: &[Item]) -> HashMap<ModelKey, FileModel> {
+        let Some(disk) = lock(&self.disk).clone() else {
+            return HashMap::new();
+        };
+        let wanted: Vec<ModelKey> = {
+            let mut models = lock(&self.models);
+            items
+                .iter()
+                .filter(|item| {
+                    item.path_is_utf8
+                        && !item
+                            .content
+                            .size()
+                            .is_some_and(|size| size > self.limits.parse_bytes)
+                })
+                .filter_map(|item| {
+                    Some(ModelKey {
+                        content: item.content.id()?.clone(),
+                        path: item.path.clone(),
+                        grammar: item.grammar?,
+                    })
+                })
+                .filter(|key| models.get(key).is_none())
+                .collect()
+        };
+        if wanted.is_empty() {
+            return HashMap::new();
+        }
+        tokio::task::spawn_blocking(move || {
+            wanted
+                .into_iter()
+                .filter_map(|key| {
+                    let model = disk.get(key.entry())?;
+                    Some((key, model))
+                })
+                .collect()
+        })
+        .await
+        .unwrap_or_default()
     }
 
     /// Analyzes a snapshot, reusing a cached or in-flight analysis of the
@@ -198,6 +259,7 @@ impl AnalysisCache {
         };
 
         // Read: reuse cached models, load the bytes of everything else.
+        let mut stored = self.stored_models(&items).await;
         let mut input = ProjectInput::default();
         let mut models: Vec<Option<FileModel>> = Vec::new();
         let mut paths: Vec<String> = Vec::new();
@@ -225,6 +287,17 @@ impl AnalysisCache {
             });
             if let Some(cached) = key.as_ref().and_then(|k| lock(&self.models).get(k)) {
                 let mut model = (*cached).clone();
+                model.renumber(file);
+                models.push(Some(model));
+                paths.push(item.path);
+                reused += 1;
+                continue;
+            }
+            if let Some((key, mut model)) =
+                key.as_ref().and_then(|k| stored.remove(k).map(|m| (k, m)))
+            {
+                let weight = model_weight(&model);
+                lock(&self.models).insert(key.clone(), Arc::new(model.clone()), weight);
                 model.renumber(file);
                 models.push(Some(model));
                 paths.push(item.path);
@@ -288,6 +361,8 @@ impl AnalysisCache {
         let cache = Arc::clone(self);
         let worker_cancel = cancel.clone();
         let worker_progress = progress.clone();
+        let disk = lock(&self.disk).clone();
+        let runtime = tokio::runtime::Handle::current();
         let architecture = tokio::task::spawn_blocking(move || -> AppResult<Architecture> {
             let extracted = extract_all(
                 &jobs,
@@ -300,6 +375,7 @@ impl AnalysisCache {
             }
             {
                 let mut cached = lock(&cache.models);
+                let mut keep = Vec::new();
                 for (job, model) in jobs.iter().zip(&extracted) {
                     if let (
                         Some(key),
@@ -310,8 +386,19 @@ impl AnalysisCache {
                     ) = (&job.key, model.status)
                     {
                         let weight = model_weight(model);
-                        cached.insert(key.clone(), Arc::new(model.clone()), weight);
+                        let shared = Arc::new(model.clone());
+                        cached.insert(key.clone(), Arc::clone(&shared), weight);
+                        keep.push((key.clone(), shared));
                     }
+                }
+                // Written in the background: the analysis does not wait.
+                if let Some(disk) = disk.filter(|_| !keep.is_empty()) {
+                    runtime.spawn_blocking(move || {
+                        for (key, model) in keep {
+                            disk.put(key.entry(), &model);
+                        }
+                        disk.evict_if_due();
+                    });
                 }
             }
             for (job, model) in jobs.iter().zip(extracted) {
