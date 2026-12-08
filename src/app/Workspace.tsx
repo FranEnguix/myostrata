@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { SidePanel } from "../components/SidePanel";
 import { ArchitectureDetails } from "../features/architecture/ArchitectureDetails";
 import { AnalysisProgressText, ArchitectureView } from "../features/architecture/ArchitectureView";
+import { SEARCH_INPUT_ID } from "../features/architecture/SearchBox";
 import { listenForArchitectureProgress, useArchitectureStore } from "../features/architecture/store";
 import { ChangedFilesView } from "../features/comparison/ChangedFilesView";
 import { ComparisonDetails } from "../features/comparison/ComparisonDetails";
@@ -82,11 +83,16 @@ export function Workspace() {
       } else if (event.key.toLowerCase() === "o" && !event.shiftKey) {
         event.preventDefault();
         void pickAndOpenRepository();
+      } else if (event.key.toLowerCase() === "k" && !event.shiftKey) {
+        event.preventDefault();
+        setView("architecture");
+        // The search box exists once the Architecture view has rendered.
+        requestAnimationFrame(() => document.getElementById(SEARCH_INPUT_ID)?.focus());
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [refresh, swap]);
+  }, [refresh, swap, setView]);
 
   if (!session || !settings || !panels) return null;
   const result = currentResult(comparison);

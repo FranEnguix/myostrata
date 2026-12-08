@@ -83,7 +83,7 @@ export interface LayersProps {
   rows: boolean;
   highlight: Highlight | null;
   pinned: string | null;
-  pinnedRow: string | null;
+  pinnedRow: { node: string; row: string } | null;
   measure: TextMeasure;
 }
 
@@ -116,8 +116,8 @@ export const DiagramLayers = memo(function DiagramLayers(props: LayersProps) {
             rows={rows}
             faded={highlight !== null && !highlight.nodes.has(placed.visual.id)}
             pinned={pinned === placed.visual.id}
-            highlightedRow={highlight?.row ?? null}
-            pinnedRow={pinnedRow}
+            highlightedRow={highlight?.row?.node === placed.visual.id ? highlight.row.row : null}
+            pinnedRow={pinnedRow?.node === placed.visual.id ? pinnedRow.row : null}
             measure={measure}
           />
         ))}

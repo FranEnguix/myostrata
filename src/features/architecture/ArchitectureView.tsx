@@ -12,6 +12,7 @@ import type { ChangeStatus } from "../../types/generated/ChangeStatus";
 import type { RelationshipKind } from "../../types/generated/RelationshipKind";
 import type { SourceLanguage } from "../../types/generated/SourceLanguage";
 import { DiagramLayers, DiagramMarkers } from "./DiagramLayers";
+import { GoToGroup, SearchBox } from "./SearchBox";
 import {
   describe,
   highlightOf,
@@ -24,7 +25,7 @@ import {
 import { LayoutSuperseded, layoutDiagram, type DiagramLayout } from "./layout";
 import { createMeasure } from "./measure";
 import { visibleGraph, type DiagramView, type VisibleGraph } from "./model";
-import { useArchitectureStore, type ArchitectureLoad } from "./store";
+import { useArchitectureStore, type ArchitectureLoad, type RevealRequest } from "./store";
 import {
   IDENTITY,
   PAN_THRESHOLD,
@@ -44,6 +45,11 @@ const VIEWS: DiagramView[] = ["combined", "base", "target", "changed"];
 const STATUSES: ChangeStatus[] = ["added", "deleted", "modified", "relocated", "unchanged", "unknown"];
 const RELATIONS: RelationshipKind[] = ["generalization", "realization", "association", "dependency", "composition", "aggregation"];
 const PAN_KEY_STEP = 48;
+
+function afterFrame(callback: () => void) {
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => callback());
+  else setTimeout(callback, 16);
+}
 
 let sharedMeasure: ReturnType<typeof createMeasure> | null = null;
 function measureText() {
@@ -105,10 +111,12 @@ export function ArchitectureView() {
   });
   const viewRef = useRef(view);
   const fitPending = useRef(useArchitectureStore.getState().viewport === null);
-  /** The last layout drawn, for handlers outside React's render. */
+  /** The last layout drawn and the graph it is for, for handlers outside React's render. */
   const layoutRef = useRef<DiagramLayout | null>(null);
-  /** A declaration to center once a layout places it. */
-  const pendingReveal = useRef<string | null>(null);
+  const arrangedFor = useRef<VisibleGraph | null>(null);
+  const graphRef = useRef<VisibleGraph | null>(null);
+  /** A declaration or group to show once the layout reflecting the reveal is drawn. */
+  const pendingReveal = useRef<RevealRequest | null>(null);
 
   const apply = useCallback((next: Transform) => {
     const previous = viewRef.current;
@@ -129,22 +137,30 @@ export function ArchitectureView() {
     setViewState(state);
   }, []);
 
-  /** Centers a declaration's box (or the box holding its row) if it is out of view. */
-  const centerOn = useCallback(
-    (placedLayout: DiagramLayout, id: string): boolean => {
-      const target = pinnedTarget(placedLayout, id);
+  /**
+   * Fits the view to a revealed group, or centers a revealed declaration's
+   * box (or the box holding its row) when it is out of view.
+   */
+  const showRevealed = useCallback(
+    (placedLayout: DiagramLayout, reveal: RevealRequest) => {
+      const { width, height } = sizeRef.current;
+      if (width === 0 || height === 0) return;
+      if (reveal.kind === "group") {
+        const frame = placedLayout.groups.find((g) => g.group.id === reveal.id);
+        if (frame) apply(fitTransform(expand(frame, 0.04), width, height));
+        return;
+      }
+      const target = pinnedTarget(placedLayout, reveal.id);
       const visual = target?.type === "node" ? target.id : target?.type === "row" ? target.node : null;
       const placed = visual ? placedLayout.nodes.find((n) => n.visual.id === visual) : undefined;
-      const { width, height } = sizeRef.current;
-      if (!placed || width === 0 || height === 0) return false;
+      if (!placed) return;
       const current = viewRef.current.t;
-      if (contains(visibleWorld(current, width, height), placed)) return true;
+      if (contains(visibleWorld(current, width, height), placed)) return;
       apply({
         k: current.k,
         x: width / 2 - (placed.x + placed.width / 2) * current.k,
         y: height / 2 - (placed.y + placed.height / 2) * current.k,
       });
-      return true;
     },
     [apply],
   );
@@ -152,6 +168,10 @@ export function ArchitectureView() {
   const [arranged, setArranged] = useState<Arranged | null>(null);
   const layout = arranged?.layout ?? null;
   const arranging = graph !== null && graph.nodes.length > 0 && arranged?.graph !== graph;
+
+  useEffect(() => {
+    graphRef.current = graph;
+  }, [graph]);
 
   const previousSession = useRef(sessionId);
   useEffect(() => {
@@ -180,8 +200,11 @@ export function ArchitectureView() {
         if (!live) return;
         setArranged({ graph, layout: next, error: null });
         layoutRef.current = next;
+        arrangedFor.current = graph;
         fitIfPending();
-        if (pendingReveal.current !== null && centerOn(next, pendingReveal.current)) pendingReveal.current = null;
+        const reveal = pendingReveal.current;
+        pendingReveal.current = null;
+        if (reveal) showRevealed(next, reveal);
       },
       (error: unknown) => {
         if (!live || error instanceof LayoutSuperseded) return;
@@ -192,7 +215,7 @@ export function ArchitectureView() {
     return () => {
       live = false;
     };
-  }, [graph, measure, centerOn, fitIfPending]);
+  }, [graph, measure, showRevealed, fitIfPending]);
 
   // Keep the diagram's center when the panels or the window resize.
   useEffect(() => {
@@ -248,18 +271,21 @@ export function ArchitectureView() {
     apply(fitTransform({ x: 0, y: 0, width: layout.width, height: layout.height }, width, height));
   }, [apply, layout]);
 
-  // Center a declaration revealed from the details panel, now or after the
-  // layout that expands its groups.
+  // Show a revealed declaration or group: after the next frame, either the
+  // drawn layout already reflects the reveal, or a new layout will show it.
   useEffect(() => {
     return useArchitectureStore.subscribe((state, previous) => {
       const reveal = state.revealRequest;
       if (!reveal || reveal === previous.revealRequest) return;
-      pendingReveal.current = reveal.id;
-      if (layout && state.collapsed === previous.collapsed && centerOn(layout, reveal.id)) {
+      pendingReveal.current = reveal;
+      afterFrame(() => {
+        const placed = layoutRef.current;
+        if (pendingReveal.current !== reveal || !placed || arrangedFor.current !== graphRef.current) return;
         pendingReveal.current = null;
-      }
+        showRevealed(placed, reveal);
+      });
     });
-  }, [centerOn, layout]);
+  }, [showRevealed]);
 
   // Pointer: a press becomes a pan only past the threshold, so clicks still pin.
   const drag = useRef<{ pointer: number; x: number; y: number; from: Transform; panning: boolean } | null>(null);
@@ -402,6 +428,16 @@ export function ArchitectureView() {
   };
 
   const pinnedOn = useMemo(() => pinnedTarget(layout, pinned), [layout, pinned]);
+  const pinnedMember = useArchitectureStore((s) => s.pinnedMember);
+  const pinnedRow = useMemo(
+    () =>
+      pinnedOn?.type === "row"
+        ? { node: pinnedOn.node, row: pinnedOn.row }
+        : pinnedOn?.type === "node" && pinnedMember
+          ? { node: pinnedOn.id, row: pinnedMember }
+          : null,
+    [pinnedOn, pinnedMember],
+  );
   const focusTarget = hover ?? pinnedOn;
   const highlight = useMemo(() => highlightOf(layout, focusTarget), [layout, focusTarget]);
   const tooltip: TooltipContent | null = useMemo(
@@ -468,7 +504,7 @@ export function ArchitectureView() {
                 rows={view.rows}
                 highlight={highlight}
                 pinned={pinnedOn?.type === "node" ? pinnedOn.id : null}
-                pinnedRow={pinnedOn?.type === "row" ? pinnedOn.row : null}
+                pinnedRow={pinnedRow}
                 measure={measure}
               />
             </g>
@@ -571,6 +607,8 @@ function ArchitectureToolbar({
 
   return (
     <div className="diagram-toolbar" role="toolbar" aria-label={t.architecture.diagramLabel}>
+      <SearchBox />
+      <GoToGroup />
       <div className="segmented" role="radiogroup" aria-label={t.architecture.viewLabel}>
         {VIEWS.map((v) => (
           <button
@@ -682,6 +720,8 @@ function ArchitectureBanners({
   arrangedError: string | null;
 }) {
   const load = useArchitectureStore((s) => s.load);
+  const revealNotice = useArchitectureStore((s) => s.revealNotice);
+  const dismissRevealNotice = useArchitectureStore((s) => s.dismissRevealNotice);
   if (!diagram) return null;
   const incomplete =
     diagram.baseCoverage.partial +
@@ -690,6 +730,14 @@ function ArchitectureBanners({
     diagram.targetCoverage.notAnalyzed;
   return (
     <>
+      {revealNotice ? (
+        <div className="banner info" role="status">
+          <span>{t.architecture.search.revealed(revealNotice.join(", "))}</span>
+          <button type="button" onClick={dismissRevealNotice}>
+            {t.common.close}
+          </button>
+        </div>
+      ) : null}
       {load.status === "error" ? (
         <div className="banner error" role="alert">
           <span>{load.error.message}</span>

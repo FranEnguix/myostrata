@@ -241,7 +241,10 @@ newer request stops the running one, and validates the geometry (placement,
 overlaps, containment, edge endpoints). The result is drawn as SVG by
 `DiagramLayers.tsx`, which delegates interaction through `data-target`
 attributes; `viewport.ts` holds the pan, zoom, fit and culling math, and
-`interaction.ts` the hover highlight and tooltips. Layout runs only when the
+`interaction.ts` the hover highlight and tooltips, and `search.ts` the
+global search (exact names first, then prefixes, qualified and former
+names, members, paths, kinds and states, in a stable order). Choosing a
+result changes only the filters that hid it, and says so. Layout runs only when the
 drawn graph changes: hover, pin and zoom never trigger it. The canvas
 exposes the validation result as `data-layout` (`pending`, `ok`, `invalid`,
 `error` or `empty`).

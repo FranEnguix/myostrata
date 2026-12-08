@@ -1871,3 +1871,66 @@ input[type="text"] {
 .notation-sample .solid {
   fill: var(--uml-line);
 }
+
+/* Diagram search */
+.search-box {
+  position: relative;
+}
+
+.search-box input[type="search"] {
+  width: 220px;
+}
+
+.search-results {
+  position: absolute;
+  z-index: 25;
+  top: calc(100% + 4px);
+  left: 0;
+  width: min(520px, 70vw);
+  max-height: 60vh;
+  overflow: auto;
+  background: var(--bg-surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 18%);
+}
+
+.search-results ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.search-results li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.search-results li.active {
+  background: var(--bg-hover);
+  box-shadow: inset 3px 0 0 var(--focus);
+}
+
+.search-label {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+}
+
+.search-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.search-count {
+  padding: 4px 10px;
+}
+
+.go-to-group {
+  max-width: 200px;
+}

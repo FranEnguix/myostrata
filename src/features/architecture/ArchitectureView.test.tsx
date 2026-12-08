@@ -147,6 +147,46 @@ describe("ArchitectureView", () => {
   });
 });
 
+describe("search", () => {
+  it("reveals a hidden result, pins it and says which filter changed", async () => {
+    await renderReady();
+    fireEvent.click(screen.getByRole("radio", { name: "Changed only" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Audit/ })).toBeNull());
+
+    const search = screen.getByRole("combobox", { name: "Search components" });
+    fireEvent.change(search, { target: { value: "aud" } });
+    expect(screen.getByRole("option", { name: /Audit/ })).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(search, { key: "Enter" });
+
+    expect(useArchitectureStore.getState().pinned).toBe("b.py#class:Audit");
+    expect(useArchitectureStore.getState().filters.view).toBe("combined");
+    expect(screen.getByText("To show the result: Switched to Combined.")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Audit/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("marks a member found by search in its pinned box", async () => {
+    await renderReady();
+    const search = screen.getByRole("combobox", { name: "Search components" });
+    fireEvent.change(search, { target: { value: "rename" } });
+    fireEvent.mouseDown(screen.getByRole("option", { name: /User\.rename/ }));
+    expect(useArchitectureStore.getState().pinned).toBe("a.py#class:User");
+    await waitFor(() =>
+      expect(document.querySelector('[data-target="row"][data-id="method:rename"]')).toHaveClass("pinned"),
+    );
+  });
+
+  it("goes to a collapsed group by expanding it", async () => {
+    await renderReady();
+    act(() => useArchitectureStore.getState().setCollapsed(new Set(["module:b.py#"])));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Audit/ })).toBeNull());
+    fireEvent.change(screen.getByRole("combobox", { name: "Go to a group and fit the view to it" }), {
+      target: { value: "module:b.py#" },
+    });
+    expect(useArchitectureStore.getState().collapsed?.has("module:b.py#")).toBe(false);
+    expect(await screen.findByRole("button", { name: /^Audit/ })).toBeInTheDocument();
+  });
+});
+
 describe("ArchitectureDetails", () => {
   it("lists the pinned declaration's members and relationships, and reveals a related one", async () => {
     getArchitecture.mockResolvedValue(model);

@@ -23,7 +23,8 @@ export type DiagramTarget =
 export interface Highlight {
   nodes: ReadonlySet<string>;
   edges: ReadonlySet<string>;
-  row: string | null;
+  /** A highlighted row; row identifiers are unique only within their box. */
+  row: { node: string; row: string } | null;
 }
 
 /** Reads the target from the `data-target` attributes of the drawing. */
@@ -85,7 +86,7 @@ export function highlightOf(layout: DiagramLayout | null, target: DiagramTarget 
       nodes.add(edge.target);
     }
   }
-  return { nodes, edges, row: target.type === "row" ? target.row : null };
+  return { nodes, edges, row: target.type === "row" ? { node: target.node, row: target.row } : null };
 }
 
 export interface TooltipContent {

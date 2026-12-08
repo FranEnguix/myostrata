@@ -69,6 +69,31 @@ describe("architecture store", () => {
     const state = useArchitectureStore.getState();
     expect(state.pinned).toBe("a.py#class:User");
     expect([...(state.collapsed ?? [])]).toEqual([]);
-    expect(state.revealRequest).toEqual({ id: "a.py#class:User", sequence: 1 });
+    expect(state.revealRequest).toEqual({ kind: "node", id: "a.py#class:User", sequence: 1 });
+  });
+
+  it("reveals a search result's member and clears it with the next pin", async () => {
+    getArchitecture.mockResolvedValueOnce(model);
+    await useArchitectureStore.getState().request("s", 1);
+    useArchitectureStore.getState().setFilters({ hiddenLanguages: ["python"] });
+    useArchitectureStore.getState().revealResult("a.py#class:User", "field:name");
+    let state = useArchitectureStore.getState();
+    expect(state.filters.hiddenLanguages).toEqual([]);
+    expect(state.revealNotice).toEqual(["Showing Python"]);
+    expect(state.pinnedMember).toBe("field:name");
+    useArchitectureStore.getState().pin("a.py#class:User");
+    state = useArchitectureStore.getState();
+    expect(state.pinnedMember).toBeNull();
+  });
+
+  it("goes to a group by expanding it and its ancestors", async () => {
+    getArchitecture.mockResolvedValueOnce(model);
+    await useArchitectureStore.getState().request("s", 1);
+    useArchitectureStore.getState().setCollapsed(new Set(["pkg", "module:a.py#", "other"]));
+    useArchitectureStore.getState().revealGroup("module:a.py#");
+    const state = useArchitectureStore.getState();
+    expect([...(state.collapsed ?? [])]).toEqual(["other"]);
+    expect(state.revealRequest).toEqual({ kind: "group", id: "module:a.py#", sequence: 1 });
+    expect(state.pinned).toBeNull();
   });
 });

@@ -50,9 +50,9 @@ recorded manual evidence), `blocked` (with the reason).
 
 | Item | Status | Notes |
 |---|---|---|
-| Combined/base/target/changed views and filters | done | language, status, relationship-kind and external filters; group/path filter arrives with group navigation |
+| Combined/base/target/changed views and filters | in progress | views and language, status, relationship-kind and external filters done; group/path filter pending |
 | ELK layout in a worker, layout validation | in progress | worker, superseding, validation exposed as `data-layout`; preferred positions and manual arrangement pending |
-| Hover, pin, details panel, search, group navigation | in progress | hover highlight, tooltips, pin, details with related-symbol links done; search and group navigation pending |
+| Hover, pin, details panel, search, group navigation | in progress | hover highlight, tooltips, pin, details with related-symbol links, search (Ctrl+K) with filter changes reported, Go to group done; right-click comparison pending symbol windows |
 | Semantic zoom, group collapse, visible-node budget | in progress | member rows hidden below 0.85× with hysteresis, collapse/expand, initial collapse by budget, offscreen culling; aggregate level below 0.4× pending |
 | Dependency neighborhood focus | todo | |
 | Heat map and legends | todo | |

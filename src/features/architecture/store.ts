@@ -14,6 +14,7 @@ import type { ArchitectureDiagram } from "../../types/generated/ArchitectureDiag
 import type { ArchitectureProgressEvent } from "../../types/generated/ArchitectureProgressEvent";
 import type { ComparisonSide } from "../../types/generated/ComparisonSide";
 import { DEFAULT_FILTERS, initialCollapsed, perspectiveOf, type DiagramFilters, type DiagramView } from "./model";
+import { filtersRevealing } from "./search";
 import type { Transform } from "./viewport";
 
 export type ArchitectureLoad =
@@ -23,6 +24,12 @@ export type ArchitectureLoad =
   | { status: "error"; comparisonId: number; error: AppError };
 
 export type HeatMetric = "lines" | "members" | "relations";
+
+export interface RevealRequest {
+  kind: "node" | "group";
+  id: string;
+  sequence: number;
+}
 
 interface ArchitectureState {
   sessionId: string | null;
@@ -34,8 +41,12 @@ interface ArchitectureState {
   /** Collapsed groups; `null` until a diagram chooses the initial set. */
   collapsed: ReadonlySet<string> | null;
   pinned: string | null;
-  /** The last declaration to bring into view, e.g. from a link in the details. */
-  revealRequest: { id: string; sequence: number } | null;
+  /** A member of the pinned declaration to mark, e.g. a search result. */
+  pinnedMember: string | null;
+  /** The last declaration or group to bring into view, e.g. from search or a link in the details. */
+  revealRequest: RevealRequest | null;
+  /** Filter changes made to reveal a search result, until dismissed. */
+  revealNotice: string[] | null;
   /** Pan and zoom kept while the view is hidden, e.g. in Changed files. */
   viewport: Transform | null;
   heat: boolean;
@@ -50,6 +61,11 @@ interface ArchitectureState {
   pin: (nodeId: string | null) => void;
   /** Pins a declaration and brings it into view, expanding its collapsed groups. */
   reveal: (nodeId: string) => void;
+  /** Like `reveal`, also changing the filters that hide the declaration, and saying so. */
+  revealResult: (nodeId: string, memberId?: string | null) => void;
+  /** Expands a group and its ancestors and fits the view to it. */
+  revealGroup: (groupId: string) => void;
+  dismissRevealNotice: () => void;
   saveViewport: (viewport: Transform) => void;
   setHeat: (on: boolean, metric?: HeatMetric) => void;
 }
@@ -64,7 +80,9 @@ export const useArchitectureStore = create<ArchitectureState>((set, get) => ({
   filters: DEFAULT_FILTERS,
   collapsed: null,
   pinned: null,
+  pinnedMember: null,
   revealRequest: null,
+  revealNotice: null,
   viewport: null,
   heat: false,
   heatMetric: "lines",
@@ -108,7 +126,9 @@ export const useArchitectureStore = create<ArchitectureState>((set, get) => ({
       shown: null,
       collapsed: null,
       pinned: null,
+      pinnedMember: null,
       revealRequest: null,
+      revealNotice: null,
       viewport: null,
     });
   },
@@ -142,29 +162,64 @@ export const useArchitectureStore = create<ArchitectureState>((set, get) => ({
   },
 
   pin(nodeId) {
-    set({ pinned: nodeId });
+    set({ pinned: nodeId, pinnedMember: null });
   },
 
   reveal(nodeId) {
-    const { shown, collapsed, revealRequest } = get();
+    const { shown, revealRequest } = get();
     const node = shown?.nodes.find((n) => n.id === nodeId);
     if (!shown || !node) return;
-    const parents = new Map(shown.groups.map((g) => [g.id, g.parent ?? null]));
-    const open = new Set(collapsed ?? []);
-    for (let group: string | null = node.group; group !== null && open.size > 0; group = parents.get(group) ?? null) {
-      open.delete(group);
-    }
     set({
       pinned: nodeId,
-      collapsed: open,
-      revealRequest: { id: nodeId, sequence: (revealRequest?.sequence ?? 0) + 1 },
+      pinnedMember: null,
+      collapsed: expandAround(shown, get().collapsed, node.group),
+      revealRequest: { kind: "node", id: nodeId, sequence: (revealRequest?.sequence ?? 0) + 1 },
     });
+  },
+
+  revealResult(nodeId, memberId = null) {
+    const node = get().shown?.nodes.find((n) => n.id === nodeId);
+    if (!node) return;
+    const change = filtersRevealing(node, get().filters);
+    set({ revealNotice: change && change.changes.length > 0 ? change.changes : null });
+    if (change) get().setFilters(change.filters);
+    get().reveal(nodeId);
+    set({ pinnedMember: memberId });
+  },
+
+  revealGroup(groupId) {
+    const { shown, revealRequest } = get();
+    if (!shown?.groups.some((g) => g.id === groupId)) return;
+    set({
+      collapsed: expandAround(shown, get().collapsed, groupId),
+      revealRequest: { kind: "group", id: groupId, sequence: (revealRequest?.sequence ?? 0) + 1 },
+    });
+  },
+
+  dismissRevealNotice() {
+    set({ revealNotice: null });
   },
 
   setHeat(on, metric) {
     set({ heat: on, ...(metric ? { heatMetric: metric } : {}) });
   },
 }));
+
+/** The collapsed groups without `group` and its ancestors. */
+function expandAround(
+  diagram: ArchitectureDiagram,
+  collapsed: ReadonlySet<string> | null,
+  group: string | null,
+): Set<string> {
+  const parents = new Map(diagram.groups.map((g) => [g.id, g.parent ?? null]));
+  const open = new Set(collapsed ?? []);
+  const seen = new Set<string>();
+  for (let current = group; current !== null && !seen.has(current); current = parents.get(current) ?? null) {
+    seen.add(current);
+    open.delete(current);
+  }
+  return open;
+}
 
 /** Forwards analysis progress for the comparison being loaded. */
 export async function listenForArchitectureProgress(): Promise<() => void> {
