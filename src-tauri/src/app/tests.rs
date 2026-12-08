@@ -197,6 +197,18 @@ fn git_dir_state(fx: &Fixture) -> std::collections::BTreeMap<String, Vec<u8>> {
     out
 }
 
+/// Canary scripts must be executable: Git on Unix skips scripts that are not,
+/// and the test would then prove nothing.
+fn make_executable(path: &std::path::Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+}
+
 /// Passive analysis must never run repository-controlled programs (hooks,
 /// filters, textconv, fsmonitor, external diff, pager, signature tools) and
 /// must never write to the repository.
@@ -218,6 +230,7 @@ fn passive_analysis_runs_no_repository_programs_and_writes_nothing() {
     let script = |name: &str| {
         let path = markers.path().join(format!("{name}.sh"));
         std::fs::write(&path, format!("#!/bin/sh\ntouch \"{marker_dir}/{name}\"\n")).unwrap();
+        make_executable(&path);
         path.to_string_lossy().replace('\\', "/")
     };
     fx.write(
@@ -249,6 +262,7 @@ fn passive_analysis_runs_no_repository_programs_and_writes_nothing() {
             format!("#!/bin/sh\ntouch \"{marker_dir}/hook-{hook}\"\n"),
         )
         .unwrap();
+        make_executable(&path);
     }
     fx.git(&[
         "config",
