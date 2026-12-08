@@ -25,3 +25,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Continuous integration on Linux, Windows and macOS, and a version-consistency check.
 - Offline syntax highlighting in diffs for Rust, Python, JavaScript, TypeScript, JSON, YAML and
   shell scripts; large diffs render only the rows near the viewport.
+- Myostrata emblem: a symmetrical bat built from stacked strata, used as the application icon.

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1248 1248" width="1024" height="1024" role="img" aria-labelledby="title desc">
+  <title id="title">Myostrata</title>
+  <desc id="desc">A symmetrical geometric bat emblem with three overlapping strata, dark navy interiors and ice-blue outlines.</desc>
+  <!-- Back-to-front layering preserves the continuous edges of the original emblem. -->
+  <g fill="#121A28" stroke="#8BDCF7" stroke-width="28" stroke-linejoin="miter" stroke-miterlimit="4">
+    <path d="M134 776 340 683 624 858 908 683 1114 776 624 1056Z"/>
+    <path d="M112 610 340 512 624 688 908 512 1136 610 970 711 908 683 624 858 340 683 278 711Z"/>
+    <path d="M74 449 340 339 624 513 908 339 1174 449 994 551 908 512 624 688 340 512 254 551Z"/>
+    <path d="M510 234 624 338 738 234 738 443 624 513 510 443Z"/>
+  </g>
+</svg>

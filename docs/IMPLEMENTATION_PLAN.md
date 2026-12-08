@@ -94,7 +94,7 @@ recorded manual evidence), `blocked` (with the reason).
 | SVG, PNG, PDF export with preview and limits | todo | |
 | Localization resource for all UI strings | todo | |
 | Diagnostics report with redaction | todo | |
-| Icon and branding assets | todo | |
+| Icon and branding assets | done | vector master `assets/brand/myostrata.svg`, PNG renders and the Tauri icon set (ICO, ICNS, PNG) |
 | Optional update checks and About/Sponsor links | todo | |
 
 ## Phase 9 — Hardening and release
