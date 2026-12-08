@@ -484,6 +484,7 @@ fn class<'t>(
     let (parameters, generics) = type_parameters(cx, node, &scope.generics);
     symbol.type_parameters = parameters;
     let id = symbol.id.clone();
+    bound_refs(cx, node, &id, None, &generics);
     let locals = HashSet::new();
     for decorator in decorators(node, wrapper.outer) {
         symbol.attributes.push(cx.src.collapsed(decorator));
@@ -1077,6 +1078,7 @@ fn interface<'t>(cx: &mut Context<'_>, node: Node<'t>, scope: &Scope, wrapper: W
     let (parameters, generics) = type_parameters(cx, node, &scope.generics);
     symbol.type_parameters = parameters;
     let id = symbol.id.clone();
+    bound_refs(cx, node, &id, None, &generics);
     if let Some(clause) = named_children(node)
         .into_iter()
         .find(|c| c.kind() == "extends_type_clause")
@@ -1298,6 +1300,7 @@ fn type_alias<'t>(cx: &mut Context<'_>, node: Node<'t>, scope: &Scope, wrapper: 
     let (parameters, generics) = type_parameters(cx, node, &scope.generics);
     symbol.type_parameters = parameters;
     let id = symbol.id.clone();
+    bound_refs(cx, node, &id, None, &generics);
     if let Some(value) = node.child_by_field_name("value") {
         type_refs(cx, value, &id, None, ReferenceKind::Alias, &generics);
     }
@@ -1400,6 +1403,17 @@ fn signature_refs(
             generics,
         );
     }
+    bound_refs(cx, node, from, member, generics);
+}
+
+/// Constraints and defaults of a declaration's type parameters.
+fn bound_refs(
+    cx: &mut Context<'_>,
+    node: Node<'_>,
+    from: &str,
+    member: Option<&str>,
+    generics: &[String],
+) {
     if let Some(parameters) = node.child_by_field_name("type_parameters") {
         for parameter in named_children(parameters) {
             for field in ["constraint", "value"] {

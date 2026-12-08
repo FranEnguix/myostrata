@@ -75,6 +75,7 @@ import module "../core/base" item Unit L7
 import module "../core/units" namespace as units L8
 import module "fs" namespace as fs L9
 import module "../core/base" item Unit reexport L11
+ref interface:Drawable Bound Canvas L14
 ref interface:Drawable Extends Base::Renderable L14
 ref interface:Drawable Extends Sized L14
 ref interface:Drawable call:() Signature S L19
@@ -83,6 +84,8 @@ ref interface:Drawable constructor:new Signature Drawable L20
 ref type:ShapeMap Alias Map L31
 ref type:ShapeMap Alias Shape L31
 ref type:ShapeMap Alias units::Meters L31
+ref class:Shape Bound Unit L34
+ref class:Shape Bound units::Meters L34
 ref class:Shape Extends Base L34
 ref class:Shape Implements Drawable L34
 ref class:Shape Implements Comparable L34
