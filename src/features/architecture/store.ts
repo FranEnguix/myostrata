@@ -7,6 +7,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 
+import { t } from "../../i18n/en-US";
 import { events, ipc } from "../../services/ipc";
 import type { AnalysisProgress } from "../../types/generated/AnalysisProgress";
 import type { AppError } from "../../types/generated/AppError";
@@ -17,6 +18,7 @@ import {
   DEFAULT_FILTERS,
   DEFAULT_VISIBLE_BUDGET,
   chain,
+  groupsOf,
   initialCollapsed,
   perspectiveOf,
   withinBudget,
@@ -141,14 +143,26 @@ export const useArchitectureStore = create<ArchitectureState>((set, get) => {
         if (current !== request) return;
         const state = get();
         const groups = new Set(diagram.groups.map((g) => g.id));
+        // A group filter survives only if its group still exists.
+        const filters =
+          state.filters.scopeGroup !== null && !groups.has(state.filters.scopeGroup)
+            ? { ...state.filters, scopeGroup: null }
+            : state.filters;
         const collapsed =
           state.collapsed === null
-            ? initialCollapsed(diagram, state.filters, state.budget)
+            ? initialCollapsed(diagram, filters, state.budget)
             : new Set([...state.collapsed].filter((id) => groups.has(id)));
         // A pin survives only if its component still exists.
         const pinned = state.pinned && diagram.nodes.some((n) => n.id === state.pinned) ? state.pinned : null;
         const focus = state.focus && diagram.nodes.some((n) => n.id === state.focus?.nodeId) ? state.focus : null;
-        set({ load: { status: "ready", comparisonId, diagram }, shown: diagram, shownComparisonId: comparisonId, pinned, focus });
+        set({
+          load: { status: "ready", comparisonId, diagram },
+          shown: diagram,
+          shownComparisonId: comparisonId,
+          pinned,
+          focus,
+          filters,
+        });
         collapse(collapsed, openAround(diagram, pinned ? diagram.nodes.find((n) => n.id === pinned)?.group : null));
       } catch (error) {
         if (current !== request) return;
@@ -233,7 +247,8 @@ export const useArchitectureStore = create<ArchitectureState>((set, get) => {
     revealResult(nodeId, memberId = null) {
       const node = get().shown?.nodes.find((n) => n.id === nodeId);
       if (!node) return;
-      const change = filtersRevealing(node, get().filters);
+      const shown = get().shown;
+      const change = shown ? filtersRevealing(node, get().filters, groupsOf(shown)) : null;
       set({ revealNotice: change && change.changes.length > 0 ? change.changes : null });
       if (change) get().setFilters(change.filters);
       get().reveal(nodeId);
@@ -241,8 +256,17 @@ export const useArchitectureStore = create<ArchitectureState>((set, get) => {
     },
 
     revealGroup(groupId) {
-      const { shown, revealRequest } = get();
+      const { shown, revealRequest, filters } = get();
       if (!shown?.groups.some((g) => g.id === groupId)) return;
+      // A group outside the group filter would show nothing: clear the filter, and say so.
+      if (filters.scopeGroup !== null) {
+        const groups = groupsOf(shown);
+        const scope = filters.scopeGroup;
+        if (!chain(groups, groupId).includes(scope) && !chain(groups, scope).includes(groupId)) {
+          set({ revealNotice: [t.architecture.search.clearedGroup(groups.get(scope)?.label ?? scope)] });
+          get().setFilters({ scopeGroup: null });
+        }
+      }
       collapse(expandAround(shown, get().collapsed, groupId), openAround(shown, groupId));
       set({ revealRequest: { kind: "group", id: groupId, sequence: (revealRequest?.sequence ?? 0) + 1 } });
     },

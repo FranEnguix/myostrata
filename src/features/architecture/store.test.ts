@@ -120,4 +120,26 @@ describe("architecture store", () => {
     expect(state.revealRequest).toEqual({ kind: "group", id: "module:a.py#", sequence: 1 });
     expect(state.pinned).toBeNull();
   });
+
+  it("clears a group filter that excludes the group to go to, or that no longer exists", async () => {
+    const two = diagram({
+      groups: [...model.groups, group("lib", { kind: "package" })],
+      nodes: [...model.nodes, node("lib.py#class:Io", { group: "lib" })],
+    });
+    getArchitecture.mockResolvedValueOnce(two);
+    await useArchitectureStore.getState().request("s", 1);
+    useArchitectureStore.getState().setFilters({ scopeGroup: "pkg" });
+    // Inside the scope (or around it): kept.
+    useArchitectureStore.getState().revealGroup("module:a.py#");
+    expect(useArchitectureStore.getState().filters.scopeGroup).toBe("pkg");
+    // Outside: cleared, with a notice.
+    useArchitectureStore.getState().revealGroup("lib");
+    expect(useArchitectureStore.getState().filters.scopeGroup).toBeNull();
+    expect(useArchitectureStore.getState().revealNotice).toEqual(["Cleared the group filter “pkg”"]);
+
+    useArchitectureStore.getState().setFilters({ scopeGroup: "lib" });
+    getArchitecture.mockResolvedValueOnce(model);
+    await useArchitectureStore.getState().request("s", 2);
+    expect(useArchitectureStore.getState().filters.scopeGroup).toBeNull();
+  });
 });

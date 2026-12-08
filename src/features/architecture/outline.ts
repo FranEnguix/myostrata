@@ -7,7 +7,7 @@ import type { ArchitectureDiagram } from "../../types/generated/ArchitectureDiag
 import type { DiagramGroup } from "../../types/generated/DiagramGroup";
 import type { DiagramMember } from "../../types/generated/DiagramMember";
 import type { DiagramNode } from "../../types/generated/DiagramNode";
-import { chain, passes, type DiagramFilters } from "./model";
+import { chain, groupsOf, passes, type DiagramFilters } from "./model";
 
 export type OutlineItem =
   | { type: "group"; key: string; group: DiagramGroup }
@@ -40,8 +40,8 @@ export function outlineTree(
   filters: DiagramFilters,
   only?: ReadonlySet<string>,
 ): OutlineTree {
-  const shown = diagram.nodes.filter((n) => passes(n, filters) && (!only || only.has(n.id)));
-  const groups = new Map(diagram.groups.map((g) => [g.id, g]));
+  const groups = groupsOf(diagram);
+  const shown = diagram.nodes.filter((n) => passes(n, filters, groups) && (!only || only.has(n.id)));
   // Groups holding something shown, with their ancestors.
   const needed = new Set<string>();
   for (const node of shown) for (const id of chain(groups, node.group)) needed.add(id);

@@ -50,7 +50,7 @@ recorded manual evidence), `blocked` (with the reason).
 
 | Item | Status | Notes |
 |---|---|---|
-| Combined/base/target/changed views and filters | in progress | views and language, status, relationship-kind and external filters done; group/path filter pending |
+| Combined/base/target/changed views and filters | done | views; language, status, relationship-kind, external, group (subtree) and path (case-insensitive, A or B path) filters; counts show what is hidden; revealing a result or following a link clears only the filters that hide it, and says so |
 | ELK layout in a worker, layout validation | in progress | worker, superseding, validation exposed as `data-layout`; preferred positions and manual arrangement pending |
 | Hover, pin, details panel, search, group navigation | done | hover highlight, tooltips, pin, details with related-symbol links, search (Ctrl+K) with filter changes reported, Go to group; right-click, Shift+Enter, the context-menu key and `Compare code` open symbol and member comparisons (also from the outline); externals explain that they have no source |
 | Semantic zoom, group collapse, visible-node budget | in progress | overview below 0.4×, member rows from 0.85×, both with hysteresis; level lock; collapse/expand; budget enforced by collapsing with a notice; offscreen culling; budget setting arrives with the Settings UI |
@@ -120,6 +120,7 @@ their reason.
 | 2026-12-08 | Comparison windows track a file subject by exact path identity (same pair, then same side, then other side) | Paths are unique per side, so the match is never ambiguous |
 | 2026-12-08 | Symbol windows track their subject by exact identifiers (same pair, then B's, then A's, then either on the other side), and members by identifier paired as the comparison pairs them | Identifiers are unique per side; a name match could silently substitute a different declaration |
 | 2026-12-08 | Symbol excerpts show the whole original lines around each span, each excerpt diffed on its own and labeled with its path and line range | Partial first lines would lose indentation, and diffing joined excerpts would present separate blocks as contiguous source |
+| 2026-12-08 | The path filter is a case-insensitive substring of a declaration's B or A path, applied on Enter | Covers prefixes and file names without a glob syntax, finds moved files by their old location, and avoids a re-layout per keystroke |
 | 2026-12-08 | A symbol view keeps its comparison generation (immutable snapshots) so `Full file` works in frozen windows too | Content is captured or addressed by object ID, so the retained generation shows exactly what was frozen |
 | 2026-12-08 | Files nested deeper than 1,024 syntax levels are not analyzed, and extraction runs on threads with a 64 MiB stack | Extraction walks declarations recursively; the bound makes stack use independent of untrusted input |
 | 2026-12-08 | Extracted models are cached by content, path and grammar rather than content alone | Identifiers embed the path; a renamed file is parsed again, which is rare and always correct |

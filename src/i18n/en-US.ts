@@ -198,6 +198,8 @@ export const enUS = {
       switchedView: (view: string) => `Switched to ${view}`,
       shownLanguage: (language: string) => `Showing ${language}`,
       shownStatus: (status: string) => `Showing ${status}`,
+      clearedGroup: (group: string) => `Cleared the group filter “${group}”`,
+      clearedPath: (path: string) => `Cleared the path filter “${path}”`,
       revealed: (changes: string) => `To show the result: ${changes}.`,
       member: "member",
     },
@@ -210,6 +212,13 @@ export const enUS = {
     },
     display: "Display",
     reduceDimming: "Reduce dimming",
+    scope: {
+      legend: "Scope",
+      group: "Group",
+      allGroups: "All groups",
+      path: "Path contains",
+      pathHint: "Shows declarations whose file path (in A or B) contains this text. Press Enter to apply.",
+    },
     heat: {
       toggle: "Heat map",
       metricLabel: "Heat-map metric",

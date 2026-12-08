@@ -1350,6 +1350,18 @@ input[type="text"] {
   margin-bottom: 4px;
 }
 
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--font-size-small);
+}
+
+.filter-field select,
+.filter-field input {
+  width: 16em;
+}
+
 .diagram-canvas {
   position: relative;
   flex: 1;

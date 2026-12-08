@@ -29,6 +29,10 @@ export interface DiagramFilters {
   hiddenStatuses: ChangeStatus[];
   hiddenRelations: RelationshipKind[];
   showExternals: boolean;
+  /** Only declarations inside this group (at any depth), when set. */
+  scopeGroup: string | null;
+  /** Only declarations whose path (or former path) contains this text, ignoring case. */
+  path: string;
 }
 
 export const DEFAULT_FILTERS: DiagramFilters = {
@@ -37,6 +41,8 @@ export const DEFAULT_FILTERS: DiagramFilters = {
   hiddenStatuses: [],
   hiddenRelations: [],
   showExternals: true,
+  scopeGroup: null,
+  path: "",
 };
 
 /** Components drawn at full detail before groups start collapsed. */
@@ -139,10 +145,28 @@ export function isChanged(status: ChangeStatus): boolean {
 }
 
 /** Whether the filters show a declaration. */
-export function passes(node: DiagramNode, filters: DiagramFilters): boolean {
+export function passes(node: DiagramNode, filters: DiagramFilters, groups: ReadonlyMap<string, DiagramGroup>): boolean {
   if (filters.view === "changed" && !isChanged(node.status)) return false;
   if (filters.hiddenLanguages.includes(node.language)) return false;
-  return !filters.hiddenStatuses.includes(node.status);
+  if (filters.hiddenStatuses.includes(node.status)) return false;
+  return inScope(node, filters, groups);
+}
+
+/** Whether a declaration lies inside the filters' group and path scope. */
+export function inScope(node: DiagramNode, filters: DiagramFilters, groups: ReadonlyMap<string, DiagramGroup>): boolean {
+  if (filters.scopeGroup !== null && !chain(groups, node.group).includes(filters.scopeGroup)) return false;
+  return pathMatches(node, filters.path);
+}
+
+export function pathMatches(node: DiagramNode, path: string): boolean {
+  const needle = path.trim().toLowerCase();
+  if (!needle) return true;
+  return node.path.toLowerCase().includes(needle) || (node.formerPath?.toLowerCase().includes(needle) ?? false);
+}
+
+/** The diagram's groups by identifier. */
+export function groupsOf(diagram: ArchitectureDiagram): Map<string, DiagramGroup> {
+  return new Map(diagram.groups.map((g) => [g.id, g]));
 }
 
 function memberRow(member: DiagramMember): Row {
@@ -192,7 +216,7 @@ function groupLevels(diagram: ArchitectureDiagram, filters: DiagramFilters) {
   const groups = new Map(diagram.groups.map((g) => [g.id, g]));
   const counted = new Set<string>();
   for (const node of diagram.nodes) {
-    if (!passes(node, filters)) continue;
+    if (!passes(node, filters, groups)) continue;
     for (const id of chain(groups, node.group)) counted.add(id);
   }
   const byDepth = new Map<number, string[]>();
@@ -215,7 +239,8 @@ export function initialCollapsed(
   filters: DiagramFilters,
   budget = DEFAULT_VISIBLE_BUDGET,
 ): Set<string> {
-  const shown = diagram.nodes.filter((n) => passes(n, filters));
+  const groups = groupsOf(diagram);
+  const shown = diagram.nodes.filter((n) => passes(n, filters, groups));
   if (shown.length <= OPEN_DETAIL_LIMIT) return new Set();
   const { byDepth, levels, splitting } = groupLevels(diagram, filters);
   const level = splitting ?? levels[0] ?? 0;
@@ -289,7 +314,7 @@ export function visibleGraph(
 ): VisibleGraph {
   const groups = new Map(diagram.groups.map((g) => [g.id, g]));
   const byId = new Map(diagram.nodes.map((n) => [n.id, n]));
-  const passing = diagram.nodes.filter((n) => passes(n, filters));
+  const passing = diagram.nodes.filter((n) => passes(n, filters, groups));
   const shown = only ? passing.filter((n) => only.has(n.id)) : passing;
   const shownIds = new Set(shown.map((n) => n.id));
 

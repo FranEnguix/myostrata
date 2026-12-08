@@ -40,7 +40,7 @@ function NodeDetails({ node, diagram }: { node: DiagramNode; diagram: Architectu
   const session = useMainStore((s) => s.session);
   const comparison = useMainStore((s) => s.comparison);
   const pin = useArchitectureStore((s) => s.pin);
-  const reveal = useArchitectureStore((s) => s.reveal);
+  const reveal = useArchitectureStore((s) => s.revealResult);
   const result = currentResult(comparison);
   const file = result?.files.find(
     (f) => f.new?.path === node.path || f.old?.path === node.path || (node.formerPath && f.old?.path === node.formerPath),

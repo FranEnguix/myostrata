@@ -9,7 +9,7 @@ import type { ArchitectureDiagram } from "../../types/generated/ArchitectureDiag
 import type { ChangeStatus } from "../../types/generated/ChangeStatus";
 import type { DiagramGroup } from "../../types/generated/DiagramGroup";
 import type { DiagramNode } from "../../types/generated/DiagramNode";
-import { passes, type DiagramFilters } from "./model";
+import { chain, passes, pathMatches, type DiagramFilters } from "./model";
 
 export interface SearchResult {
   nodeId: string;
@@ -116,8 +116,9 @@ export function searchDiagram(diagram: ArchitectureDiagram, text: string, limit 
 export function filtersRevealing(
   node: DiagramNode,
   filters: DiagramFilters,
+  groups: ReadonlyMap<string, DiagramGroup>,
 ): { filters: DiagramFilters; changes: string[] } | null {
-  if (passes(node, filters)) return null;
+  if (passes(node, filters, groups)) return null;
   const changes: string[] = [];
   const next: DiagramFilters = { ...filters };
   if (filters.view === "changed" && node.status === "unchanged") {
@@ -131,6 +132,14 @@ export function filtersRevealing(
   if (filters.hiddenStatuses.includes(node.status)) {
     next.hiddenStatuses = filters.hiddenStatuses.filter((s) => s !== node.status);
     changes.push(t.architecture.search.shownStatus(t.architecture.status[node.status]));
+  }
+  if (filters.scopeGroup !== null && !chain(groups, node.group).includes(filters.scopeGroup)) {
+    next.scopeGroup = null;
+    changes.push(t.architecture.search.clearedGroup(groups.get(filters.scopeGroup)?.label ?? filters.scopeGroup));
+  }
+  if (!pathMatches(node, filters.path)) {
+    next.path = "";
+    changes.push(t.architecture.search.clearedPath(filters.path.trim()));
   }
   return { filters: next, changes };
 }

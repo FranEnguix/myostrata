@@ -4,7 +4,7 @@
  * breadth-first search with a visited set, so cycles end it.
  */
 import type { ArchitectureDiagram } from "../../types/generated/ArchitectureDiagram";
-import { passes, type DiagramFilters } from "./model";
+import { groupsOf, passes, type DiagramFilters } from "./model";
 
 export type FocusDirection = "both" | "incoming" | "outgoing";
 export type FocusDepth = 1 | 2 | "all";
@@ -27,7 +27,8 @@ export function neighborhood(
   filters: DiagramFilters,
   focus: DependencyFocus,
 ): Neighborhood {
-  const shown = new Set(diagram.nodes.filter((n) => passes(n, filters)).map((n) => n.id));
+  const groups = groupsOf(diagram);
+  const shown = new Set(diagram.nodes.filter((n) => passes(n, filters, groups)).map((n) => n.id));
   const outgoing = new Map<string, string[]>();
   const incoming = new Map<string, string[]>();
   for (const edge of diagram.edges) {

@@ -16,6 +16,7 @@ import { DiagramLayers, DiagramMarkers } from "./DiagramLayers";
 import { compareNode, explainExternal } from "./compare";
 import { OutlineView } from "./OutlineView";
 import { GoToGroup, SearchBox } from "./SearchBox";
+import { groupTree } from "./search";
 import {
   describe,
   highlightOf,
@@ -807,8 +808,14 @@ function ArchitectureToolbar({
     [diagram],
   );
   const toggle = <T,>(list: T[], item: T): T[] => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
+  const tree = useMemo(() => groupTree(diagram?.groups ?? []), [diagram]);
   const activeFilters =
-    filters.hiddenLanguages.length + filters.hiddenStatuses.length + filters.hiddenRelations.length + (filters.showExternals ? 0 : 1);
+    filters.hiddenLanguages.length +
+    filters.hiddenStatuses.length +
+    filters.hiddenRelations.length +
+    (filters.showExternals ? 0 : 1) +
+    (filters.scopeGroup !== null ? 1 : 0) +
+    (filters.path.trim() ? 1 : 0);
 
   return (
     <div className="diagram-toolbar" role="toolbar" aria-label={t.architecture.diagramLabel}>
@@ -848,6 +855,26 @@ function ArchitectureToolbar({
           {activeFilters > 0 ? <span className="chip subtle">{activeFilters}</span> : null}
         </summary>
         <div className="filter-popover">
+          <fieldset>
+            <legend>{t.architecture.scope.legend}</legend>
+            <label className="filter-field">
+              {t.architecture.scope.group}
+              <select
+                value={filters.scopeGroup ?? ""}
+                disabled={tree.length === 0}
+                onChange={(event) => setFilters({ scopeGroup: event.target.value || null })}
+              >
+                <option value="">{t.architecture.scope.allGroups}</option>
+                {tree.map(({ group, depth }) => (
+                  <option key={group.id} value={group.id}>
+                    {`${"  ".repeat(depth)}${group.label}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {/* Remounted when the filter changes elsewhere (e.g. cleared by search). */}
+            <PathFilter key={filters.path} value={filters.path} onCommit={(path) => setFilters({ path })} />
+          </fieldset>
           {languages.length > 1 ? (
             <fieldset>
               <legend>{t.architecture.details.language}</legend>
@@ -971,6 +998,36 @@ function ArchitectureToolbar({
         {t.architecture.fitShort}
       </button>
     </div>
+  );
+}
+
+/** A path filter applied on Enter or when leaving the field, so typing does not re-lay out. */
+function PathFilter({ value, onCommit }: { value: string; onCommit: (path: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  const commit = (next: string) => {
+    if (next.trim() !== value.trim()) onCommit(next.trim());
+  };
+  return (
+    <label className="filter-field" title={t.architecture.scope.pathHint}>
+      {t.architecture.scope.path}
+      <input
+        type="search"
+        value={draft}
+        spellCheck={false}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          // Clearing applies at once.
+          if (!event.target.value) commit("");
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            commit(draft);
+          }
+        }}
+        onBlur={() => commit(draft)}
+      />
+    </label>
   );
 }
 

@@ -190,6 +190,26 @@ describe("search", () => {
   });
 });
 
+describe("scope filters", () => {
+  it("shows one group's declarations, or those whose path matches, and counts the rest as hidden", async () => {
+    await renderReady();
+    fireEvent.change(screen.getByRole("combobox", { name: "Group" }), { target: { value: "module:b.py#" } });
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^User/ })).toBeNull());
+    expect(box(/^Admin/)).toBeInTheDocument();
+    expect(screen.getByText(/2 components · 1 hidden/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Group" }), { target: { value: "" } });
+    const path = screen.getByRole("searchbox", { name: "Path contains" });
+    fireEvent.change(path, { target: { value: "a.py" } });
+    // Typing alone does not filter; Enter applies.
+    expect(useArchitectureStore.getState().filters.path).toBe("");
+    fireEvent.keyDown(path, { key: "Enter" });
+    expect(useArchitectureStore.getState().filters.path).toBe("a.py");
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Admin/ })).toBeNull());
+    expect(box(/^User/)).toBeInTheDocument();
+  });
+});
+
 describe("dependency focus and heat map", () => {
   it("shows only the neighborhood, and Escape clears the pin before the focus", async () => {
     const canvas = await renderReady();

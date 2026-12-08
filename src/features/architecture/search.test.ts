@@ -56,7 +56,7 @@ describe("searchDiagram", () => {
 
 describe("filtersRevealing", () => {
   it("leaves filters alone when the declaration is shown", () => {
-    expect(filtersRevealing(node("x"), DEFAULT_FILTERS)).toBeNull();
+    expect(filtersRevealing(node("x"), DEFAULT_FILTERS, new Map())).toBeNull();
   });
 
   it("changes exactly the filters that hide a declaration and describes them", () => {
@@ -66,7 +66,7 @@ describe("filtersRevealing", () => {
       view: "changed",
       hiddenLanguages: ["rust", "python"],
       hiddenStatuses: ["unchanged", "added"],
-    });
+    }, new Map());
     expect(change?.filters).toEqual({
       ...DEFAULT_FILTERS,
       view: "combined",
@@ -74,6 +74,19 @@ describe("filtersRevealing", () => {
       hiddenStatuses: ["added"],
     });
     expect(change?.changes).toEqual(["Switched to Combined", "Showing Rust", "Showing Unchanged"]);
+  });
+
+  it("clears a group or path scope that hides a declaration", () => {
+    const groups = new Map([
+      ["g:app", group("g:app", { label: "app" })],
+      ["g:lib", group("g:lib", { label: "lib" })],
+      ["g:lib/io", group("g:lib/io", { label: "io", parent: "g:lib" })],
+    ]);
+    const inside = node("x", { group: "g:lib/io", path: "lib/io/read.py" });
+    expect(filtersRevealing(inside, { ...DEFAULT_FILTERS, scopeGroup: "g:lib", path: "IO/" }, groups)).toBeNull();
+    const change = filtersRevealing(inside, { ...DEFAULT_FILTERS, scopeGroup: "g:app", path: "app/" }, groups);
+    expect(change?.filters).toEqual(DEFAULT_FILTERS);
+    expect(change?.changes).toEqual(["Cleared the group filter “app”", "Cleared the path filter “app/”"]);
   });
 });
 

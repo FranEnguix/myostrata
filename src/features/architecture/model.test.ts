@@ -104,6 +104,33 @@ describe("visibleGraph", () => {
     expect(none.nodes).toEqual([]);
     expect(none.groups).toEqual([]);
   });
+
+  it("limits the diagram to a group's subtree and to matching paths", () => {
+    const scoped = diagram({
+      groups: [
+        group("app", { kind: "package" }),
+        group("app/core", { kind: "package", parent: "app" }),
+        group("lib", { kind: "package" }),
+      ],
+      nodes: [
+        node("a#class:A", { group: "app/core", path: "app/core/a.py" }),
+        node("b#class:B", { group: "lib", path: "lib/b.py", formerPath: "app/old_b.py" }),
+        node("c#class:C", { group: "app", path: "app/c.py" }),
+      ],
+      edges: [edge("a#class:A", "b#class:B"), edge("a#class:A", "c#class:C")],
+    });
+    const inApp = visibleGraph(scoped, { ...DEFAULT_FILTERS, scopeGroup: "app" }, new Set());
+    expect(ids(inApp.nodes)).toEqual(["a#class:A", "c#class:C"]);
+    // Relationships to declarations outside the scope are hidden with them.
+    expect(inApp.edges.map((e) => e.target)).toEqual(["c#class:C"]);
+    expect(inApp.filteredNodes).toBe(1);
+    // Case-insensitive substring, trimmed.
+    const byPath = visibleGraph(scoped, { ...DEFAULT_FILTERS, path: " APP/C.py" }, new Set());
+    expect(ids(byPath.nodes)).toEqual(["c#class:C"]);
+    // A former path matches too, so a moved file stays findable by its old location.
+    const former = visibleGraph(scoped, { ...DEFAULT_FILTERS, path: "old_b" }, new Set());
+    expect(ids(former.nodes)).toEqual(["b#class:B"]);
+  });
 });
 
 describe("initialCollapsed", () => {
