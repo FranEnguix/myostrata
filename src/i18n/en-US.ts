@@ -202,6 +202,14 @@ export const enUS = {
       member: "member",
     },
     goToGroup: "Go to group",
+    outline: {
+      label: "Architecture outline",
+      presentation: "Presentation",
+      diagram: "Diagram",
+      outline: "Outline",
+    },
+    display: "Display",
+    reduceDimming: "Reduce dimming",
     heat: {
       toggle: "Heat map",
       metricLabel: "Heat-map metric",

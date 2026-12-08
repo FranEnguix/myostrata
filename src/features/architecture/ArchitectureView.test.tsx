@@ -67,7 +67,7 @@ beforeEach(() => {
   useMainStore.setState({ settings: null });
   getArchitecture.mockReset();
   useArchitectureStore.getState().reset();
-  useArchitectureStore.setState({ filters: DEFAULT_FILTERS });
+  useArchitectureStore.setState({ filters: DEFAULT_FILTERS, presentation: "diagram" });
 });
 
 describe("ArchitectureView", () => {
@@ -226,6 +226,25 @@ describe("dependency focus and heat map", () => {
     // Added declarations keep their state cues and stay off the scale.
     expect(box(/^Admin/).querySelector(".heat")).toBeNull();
     expect(box(/^Admin/)).not.toHaveClass("heat-faded");
+  });
+});
+
+describe("accessible alternatives", () => {
+  it("switches to the outline, keeping the diagram out of reach, and back", async () => {
+    const canvas = await renderReady();
+    fireEvent.click(screen.getByRole("radio", { name: "Outline" }));
+    expect(screen.getByRole("tree", { name: "Architecture outline" })).toBeInTheDocument();
+    expect(canvas).toHaveAttribute("aria-hidden", "true");
+    expect(canvas).toHaveAttribute("inert");
+    fireEvent.click(screen.getByRole("radio", { name: "Diagram" }));
+    expect(screen.queryByRole("tree")).toBeNull();
+    expect(canvas).not.toHaveAttribute("inert");
+  });
+
+  it("fades less with Reduce dimming", async () => {
+    useMainStore.setState({ settings: { reduceDimming: true, showExternalPlaceholders: true } as Settings });
+    const canvas = await renderReady();
+    expect(canvas).toHaveClass("reduce-dimming");
   });
 });
 

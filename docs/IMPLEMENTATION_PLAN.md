@@ -56,7 +56,7 @@ recorded manual evidence), `blocked` (with the reason).
 | Semantic zoom, group collapse, visible-node budget | in progress | overview below 0.4×, member rows from 0.85×, both with hysteresis; level lock; collapse/expand; budget enforced by collapsing with a notice; offscreen culling; budget setting arrives with the Settings UI |
 | Dependency neighborhood focus | done | both, incoming or outgoing; depth 1, 2 or all; breadth-first with a visited set over the view's shown relationships; large neighborhoods aggregate by the budget |
 | Heat map and legends | done | changed lines, members or relations; remembered in settings; linear tint with theme floors; legend with range and scope |
-| Themes, accessibility, keyboard support | todo | |
+| Themes, accessibility, keyboard support | in progress | outline tree alternative (WAI-ARIA tree, windowed) synchronized with the pin; Reduce dimming setting; diagram keys F, +, −, arrows, Enter/Space, Escape; named boxes and controls; manual contrast and screen-reader checks pending |
 
 ## Phase 5 — Native comparison windows
 

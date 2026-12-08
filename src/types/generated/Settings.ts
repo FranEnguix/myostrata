@@ -8,4 +8,9 @@ export type Settings = { version: number, theme: ThemePreference,
 /**
  * Multiplier applied to the UI font size (1.0 = default).
  */
-uiScale: number, recentRepositories: Array<string>, automaticUpdates: boolean, heatMapEnabled: boolean, heatMetric: HeatMetric, showExternalPlaceholders: boolean, highlightFrozenFrames: boolean, compareView: CompareViewMode, wordWrap: boolean, synchronizedScroll: boolean, codeFontSize: number, diskCacheEnabled: boolean, diskCacheMib: number, updateChecks: boolean, panels: PanelSettings, };
+uiScale: number, recentRepositories: Array<string>, automaticUpdates: boolean, heatMapEnabled: boolean, heatMetric: HeatMetric, showExternalPlaceholders: boolean, 
+/**
+ * Fades elements unrelated to the hovered, pinned or focused one less,
+ * keeping them readable.
+ */
+reduceDimming: boolean, highlightFrozenFrames: boolean, compareView: CompareViewMode, wordWrap: boolean, synchronizedScroll: boolean, codeFontSize: number, diskCacheEnabled: boolean, diskCacheMib: number, updateChecks: boolean, panels: PanelSettings, };

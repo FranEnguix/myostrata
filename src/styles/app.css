@@ -2012,3 +2012,80 @@ input[type="text"] {
   flex-direction: column;
   gap: 2px;
 }
+
+/* Diagram stage: the canvas, with the outline over it when chosen */
+.diagram-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.diagram-canvas.reduce-dimming .arch-node.faded,
+.diagram-canvas.reduce-dimming .arch-edge.faded {
+  opacity: 0.55;
+}
+
+.diagram-canvas.reduce-dimming .arch-node.heat-faded,
+.diagram-canvas.reduce-dimming .arch-edge.heat-faded {
+  opacity: 0.75;
+}
+
+.outline {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  overflow: auto;
+  background: var(--bg-surface);
+  outline: none;
+}
+
+.outline:focus-visible {
+  box-shadow: inset var(--focus-ring);
+}
+
+.outline-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 10px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.outline-row:hover {
+  background: var(--bg-hover);
+}
+
+.outline-row.active {
+  background: var(--bg-hover);
+}
+
+.outline:focus-visible .outline-row.active {
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+
+.outline-row.pinned {
+  background: var(--group-fill);
+}
+
+.outline-twisty {
+  display: inline-block;
+  width: 14px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.outline-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.outline-name.code {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+}

@@ -254,7 +254,9 @@ groups collapse, deepest first, and a notice says how many.
 `neighborhood.ts` limits the drawn graph to a declaration's dependencies
 (by direction and depth, over the relationships the view shows), and
 `heat.ts` computes the heat map over the drawn boxes; neither lays out
-anything that the filters and groups would not. The canvas
+anything that the filters and groups would not. `outline.ts` and
+`OutlineView.tsx` present the same view as an accessible tree of groups,
+declarations and members, windowed, sharing the pin with the diagram. The canvas
 exposes the validation result as `data-layout` (`pending`, `ok`, `invalid`,
 `error` or `empty`).
 

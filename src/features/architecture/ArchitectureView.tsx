@@ -13,6 +13,7 @@ import type { HeatMetric } from "../../types/generated/HeatMetric";
 import type { RelationshipKind } from "../../types/generated/RelationshipKind";
 import type { SourceLanguage } from "../../types/generated/SourceLanguage";
 import { DiagramLayers, DiagramMarkers } from "./DiagramLayers";
+import { OutlineView } from "./OutlineView";
 import { GoToGroup, SearchBox } from "./SearchBox";
 import {
   describe,
@@ -101,6 +102,9 @@ export function ArchitectureView() {
   const settings = useMainStore((s) => s.settings);
   const heatOn = settings?.heatMapEnabled ?? false;
   const heatMetric = settings?.heatMetric ?? "changedLines";
+  const reduceDimming = settings?.reduceDimming ?? false;
+  const presentation = useArchitectureStore((s) => s.presentation);
+  const outlined = presentation === "outline" && diagram !== null;
 
   // External placeholders follow the remembered setting.
   const showExternals = settings?.showExternalPlaceholders;
@@ -599,9 +603,12 @@ export function ArchitectureView() {
         arrangedError={arranged?.error ?? null}
         focusSize={hood?.nodes.size ?? 0}
       />
+      <div className="diagram-stage">
       <div
         ref={containerRef}
-        className="diagram-canvas"
+        className={`diagram-canvas${reduceDimming ? " reduce-dimming" : ""}`}
+        aria-hidden={outlined || undefined}
+        inert={outlined || undefined}
         tabIndex={0}
         role="group"
         aria-label={t.architecture.diagramLabel}
@@ -672,6 +679,8 @@ export function ArchitectureView() {
         {heat && layout && !empty ? <HeatLegend heat={heat} /> : null}
         {tooltip && pointer ? <DiagramTooltip content={tooltip} x={pointer.x} y={pointer.y} /> : null}
       </div>
+      {outlined ? <OutlineView diagram={diagram} filters={filters} only={hood?.nodes} /> : null}
+      </div>
     </div>
   );
 }
@@ -736,6 +745,8 @@ function ArchitectureToolbar({
   const setLevelLock = useArchitectureStore((s) => s.setLevelLock);
   const settings = useMainStore((s) => s.settings);
   const updateSettings = useMainStore((s) => s.updateSettings);
+  const presentation = useArchitectureStore((s) => s.presentation);
+  const setPresentation = useArchitectureStore((s) => s.setPresentation);
   const languages = useMemo(
     () => [...new Set<SourceLanguage>(diagram?.nodes.map((n) => n.language) ?? [])].sort(),
     [diagram],
@@ -746,6 +757,20 @@ function ArchitectureToolbar({
 
   return (
     <div className="diagram-toolbar" role="toolbar" aria-label={t.architecture.diagramLabel}>
+      <div className="segmented" role="radiogroup" aria-label={t.architecture.outline.presentation}>
+        {(["diagram", "outline"] as const).map((p) => (
+          <button
+            key={p}
+            type="button"
+            role="radio"
+            aria-checked={presentation === p}
+            className={presentation === p ? "active" : ""}
+            onClick={() => setPresentation(p)}
+          >
+            {t.architecture.outline[p]}
+          </button>
+        ))}
+      </div>
       <SearchBox />
       <GoToGroup />
       <div className="segmented" role="radiogroup" aria-label={t.architecture.viewLabel}>
@@ -818,6 +843,18 @@ function ArchitectureToolbar({
                 }}
               />
               {t.architecture.externals}
+            </label>
+          </fieldset>
+          <fieldset>
+            <legend>{t.architecture.display}</legend>
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={settings?.reduceDimming ?? false}
+                disabled={!settings}
+                onChange={() => void updateSettings({ reduceDimming: !settings?.reduceDimming })}
+              />
+              {t.architecture.reduceDimming}
             </label>
           </fieldset>
         </div>

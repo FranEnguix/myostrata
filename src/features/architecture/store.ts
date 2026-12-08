@@ -65,6 +65,8 @@ interface ArchitectureState {
   levelLock: boolean;
   /** Shows only a declaration's dependency neighborhood. */
   focus: DependencyFocus | null;
+  /** The diagram, or its accessible outline. */
+  presentation: "diagram" | "outline";
 
   request: (sessionId: string, comparisonId: number) => Promise<void>;
   reset: () => void;
@@ -86,6 +88,7 @@ interface ArchitectureState {
   /** Focuses a declaration's dependencies: pins it and expands the groups around it. */
   setFocus: (focus: DependencyFocus) => void;
   clearFocus: () => void;
+  setPresentation: (presentation: "diagram" | "outline") => void;
 }
 
 let request = 0;
@@ -119,6 +122,7 @@ export const useArchitectureStore = create<ArchitectureState>((set, get) => {
     budgetNotice: null,
     levelLock: false,
     focus: null,
+    presentation: "diagram",
 
     async request(sessionId, comparisonId) {
       const current = ++request;
@@ -258,6 +262,10 @@ export const useArchitectureStore = create<ArchitectureState>((set, get) => {
 
     clearFocus() {
       set({ focus: null });
+    },
+
+    setPresentation(presentation) {
+      set({ presentation });
     },
   };
 });

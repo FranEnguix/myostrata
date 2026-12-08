@@ -75,6 +75,9 @@ pub struct Settings {
     pub heat_map_enabled: bool,
     pub heat_metric: HeatMetric,
     pub show_external_placeholders: bool,
+    /// Fades elements unrelated to the hovered, pinned or focused one less,
+    /// keeping them readable.
+    pub reduce_dimming: bool,
     pub highlight_frozen_frames: bool,
     pub compare_view: CompareViewMode,
     pub word_wrap: bool,
@@ -97,6 +100,7 @@ impl Default for Settings {
             heat_map_enabled: false,
             heat_metric: HeatMetric::ChangedLines,
             show_external_placeholders: true,
+            reduce_dimming: false,
             highlight_frozen_frames: true,
             compare_view: CompareViewMode::Split,
             word_wrap: true,
