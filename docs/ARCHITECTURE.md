@@ -185,13 +185,18 @@ Name, fingerprint and similarity matches are labelled as inferred. Whatever
 remains is added or deleted, unless the counterpart file could not be fully
 analyzed (or the manifest is incomplete), in which case it is unknown.
 
-A paired declaration is modified when its own source differs, or
-structurally when only its members or outgoing relationships changed; it is
-also flagged as renamed (own name) and moved (file or owning module). Members
-pair by identifier, then by a unique kind and name. Line counts come from the
-same line diff as files. Only the bytes of changed files are loaded (within a
-256 MiB budget); a declaration in a file with identical content at the same
-offsets needs none. Modules and namespaces change through their rows (free
+A paired declaration is flagged as renamed (its own name changed) and moved
+(its file or owning module changed). It is modified when its source differs
+by more than its own and its owners' renames, or structurally when only its
+members or incident relationships changed; otherwise it is relocated if
+renamed or moved, and unchanged if not. Members pair by identifier, then by a
+unique kind, name and signature, then by a unique kind and name; overloads
+(repeated names) pair only by an unchanged signature. Declarations inside a
+declaration matched by structure are matched again through it. Line counts
+come from the same line diff as files and include rename-only lines.
+
+Only the bytes of changed files are loaded (within a 256 MiB budget); a
+declaration in a file with identical content at the same offsets needs none. Modules and namespaces change through their rows (free
 functions and values directly inside them) and their relationships, so a
 change is counted once, in the declaration that holds it. Relationships
 compare by kind, paired endpoints and label; evidence positions never make an

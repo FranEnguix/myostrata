@@ -18,8 +18,12 @@
 //! 4. Anything left is added or deleted, unless the other side's file could
 //!    not be fully analyzed, in which case it is unknown.
 //!
+//! Declarations inside one matched by structure are then matched through it.
 //! Relationships are compared through the symbol pairing by kind, endpoints
-//! and label; evidence positions never make an edge change.
+//! and label; evidence positions never make an edge change. A paired
+//! declaration is modified when its source differs by more than its own and
+//! its owners' renames, or when its members or incident relationships
+//! changed; a rename or move alone makes it relocated.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -31,7 +35,9 @@ use ts_rs::TS;
 use super::files::{FileChange, FileStatus, LineCounts};
 use super::tokens::{similarity, Fingerprint, Interner, MAX_SIMILARITY_TOKENS};
 use crate::analysis::architecture::{Architecture, ModelSymbol, RelationshipKind};
-use crate::analysis::model::{AnalysisStatus, Completeness, Member, SourceSpan, SymbolKind};
+use crate::analysis::model::{
+    AnalysisStatus, Completeness, Member, MemberKind, SourceSpan, SymbolKind,
+};
 use crate::analysis::parse::SourceLanguage;
 use crate::analysis::snapshot::SnapshotAnalysis;
 use crate::diff::count_changes;
@@ -60,6 +66,9 @@ pub enum ChangeStatus {
     Deleted,
     Modified,
     Unchanged,
+    /// Matched and otherwise unchanged, but renamed or moved: the change is
+    /// the declaration's name or place only.
+    Relocated,
     /// Not enough information to decide (an unanalyzable counterpart file,
     /// unavailable content).
     Unknown,
@@ -173,6 +182,7 @@ pub struct ComparisonTotals {
     pub deleted: u32,
     pub modified: u32,
     pub unchanged: u32,
+    pub relocated: u32,
     pub unknown: u32,
     pub renamed: u32,
     pub moved: u32,
@@ -333,8 +343,12 @@ pub fn compare(
     matcher.identity();
     matcher.relocation();
     matcher.qualified_names();
-    matcher.names();
+    matcher.owner_names();
+    matcher.global_names();
     matcher.structure();
+    // Declarations inside those matched by structure follow their owners.
+    matcher.relocation();
+    matcher.owner_names();
     matcher.finish()
 }
 
@@ -622,15 +636,17 @@ where
         );
     }
 
-    fn names(&mut self) {
-        let key = |s: &ModelSymbol| {
-            (
-                family(s.symbol.language),
-                s.symbol.kind,
-                s.symbol.name.clone(),
-            )
-        };
-        // The same owner: an A parent paired with the B parent.
+    fn name_key(s: &ModelSymbol) -> (u8, SymbolKind, String) {
+        (
+            family(s.symbol.language),
+            s.symbol.kind,
+            s.symbol.name.clone(),
+        )
+    }
+
+    /// A unique kind and name under the same (paired) owner.
+    fn owner_names(&mut self) {
+        let key = Self::name_key;
         self.unique_by(
             SymbolMatchStrategy::Name,
             |m, i| {
@@ -645,7 +661,11 @@ where
                     .map(|owner| (key(&m.b[j]), owner))
             },
         );
-        // The same name anywhere in the snapshot.
+    }
+
+    /// A unique kind and name in the whole snapshot.
+    fn global_names(&mut self) {
+        let key = Self::name_key;
         self.unique_by(
             SymbolMatchStrategy::Name,
             |m, i| Some(key(&m.a[i])),
@@ -666,7 +686,7 @@ where
             }
             let text = span_text(side, &symbol.symbol.spans)?;
             let print = interner.fingerprint(&text, symbol.symbol.language, &symbol.symbol.name);
-            (print.meaningful >= MIN_TOKENS).then_some(print)
+            (print.meaningful >= MIN_TOKENS && !print.anchors.is_empty()).then_some(print)
         };
         let a_prints: Vec<(usize, Fingerprint)> = (0..self.a.len())
             .filter(|&i| self.a_match[i].is_none())
@@ -940,9 +960,8 @@ where
         }
 
         // Per-symbol edge changes, keyed by the B identifier when the symbol
-        // exists in B and by the A identifier otherwise (`true` marks B):
-        // outgoing changes make a symbol structurally modified, and every
-        // touching change is counted.
+        // exists in B and by the A identifier otherwise (`true` marks B). An
+        // edge touching two symbols counts for each of them.
         let a_ends: HashMap<&str, (&str, &str)> = base
             .architecture
             .relationships
@@ -955,7 +974,6 @@ where
             .iter()
             .map(|r| (r.id.as_str(), (r.source.as_str(), r.target.as_str())))
             .collect();
-        let mut outgoing: HashSet<(bool, &str)> = HashSet::new();
         let mut touched: HashMap<(bool, &str), (u32, u32)> = HashMap::new();
         let from_a = |id: &'a str| match a_to_b.get(id) {
             Some(mapped) => (true, *mapped),
@@ -984,7 +1002,6 @@ where
             let Some((source, other)) = ends else {
                 continue;
             };
-            outgoing.insert(source);
             for end in [source, other] {
                 let counts = touched.entry(end).or_default();
                 if added {
@@ -1041,13 +1058,19 @@ where
             if let Some((added, removed)) = touched.get(&key) {
                 change.edges_added = *added;
                 change.edges_removed = *removed;
-            }
-            if change.status == ChangeStatus::Unchanged && outgoing.contains(&key) {
-                change.status = ChangeStatus::Modified;
-                change.structural = true;
+                // Changed incident relationships modify the structure.
+                if change.status == ChangeStatus::Unchanged {
+                    change.status = ChangeStatus::Modified;
+                    change.structural = true;
+                }
             }
         }
         roll_up_containers(&mut symbols, &self.a_index, a, &self.b_index, b, &a_to_b);
+        for change in &mut symbols {
+            if change.status == ChangeStatus::Unchanged && (change.renamed || change.moved) {
+                change.status = ChangeStatus::Relocated;
+            }
+        }
         symbols.sort_by(|x, y| {
             (x.target.as_deref().or(x.base.as_deref()), x.base.as_deref())
                 .cmp(&(y.target.as_deref().or(y.base.as_deref()), y.base.as_deref()))
@@ -1087,6 +1110,7 @@ where
                 ChangeStatus::Deleted => totals.deleted += 1,
                 ChangeStatus::Modified => totals.modified += 1,
                 ChangeStatus::Unchanged => totals.unchanged += 1,
+                ChangeStatus::Relocated => totals.relocated += 1,
                 ChangeStatus::Unknown => totals.unknown += 1,
             }
             totals.renamed += u32::from(change.renamed);
@@ -1146,8 +1170,10 @@ where
             // Settled from the container's rows afterwards.
             return change;
         }
-        change.members = self.compare_members(&x.symbol.members, &y.symbol.members, limited);
-        match self.same_source(&x.symbol.spans, &y.symbol.spans) {
+        let renames = self.renames(x, y, a_to_b);
+        change.members =
+            self.compare_members(&x.symbol.members, &y.symbol.members, &renames, limited);
+        match self.same_source(&x.symbol.spans, &y.symbol.spans, &renames) {
             Some((true, lines)) => {
                 change.lines = lines;
                 if !change.members.is_empty() {
@@ -1167,14 +1193,49 @@ where
         change
     }
 
-    /// Whether two span lists hold the same bytes, with line counts. Spans
-    /// pair by (renamed) file and then by position; a span whose file has
-    /// identical content on both sides at the same offsets needs no bytes.
-    /// `None` if bytes needed for the decision are not loaded.
+    /// The declaration's own rename and its owners' (outer classes,
+    /// modules), whose new names its source mentions without changing.
+    fn renames(
+        &self,
+        x: &'a ModelSymbol,
+        y: &'a ModelSymbol,
+        a_to_b: &HashMap<&str, &str>,
+    ) -> Vec<(&'a str, &'a str)> {
+        let mut out = Vec::new();
+        if x.symbol.name != y.symbol.name {
+            out.push((x.symbol.name.as_str(), y.symbol.name.as_str()));
+        }
+        let mut parent = x.symbol.parent.as_deref();
+        while let Some(id) = parent {
+            let Some(&i) = self.a_index.by_id.get(id) else {
+                break;
+            };
+            let owner = &self.a[i];
+            let counterpart = a_to_b
+                .get(id)
+                .and_then(|mapped| self.b_index.by_id.get(mapped))
+                .map(|&j| &self.b[j]);
+            if let Some(other) = counterpart {
+                if owner.symbol.name != other.symbol.name {
+                    out.push((owner.symbol.name.as_str(), other.symbol.name.as_str()));
+                }
+            }
+            parent = owner.symbol.parent.as_deref();
+        }
+        out
+    }
+
+    /// Whether two span lists hold the same bytes (apart from `renames`,
+    /// old and new names of the declaration and its owners), with line
+    /// counts. Spans pair by
+    /// (renamed) file and then by position; a span whose file has identical
+    /// content on both sides at the same offsets needs no bytes. `None` if
+    /// bytes needed for the decision are not loaded.
     fn same_source(
         &self,
         a: &[SourceSpan],
         b: &[SourceSpan],
+        renames: &[(&str, &str)],
     ) -> Option<(bool, Option<LineCounts>)> {
         let path_a = |span: &SourceSpan| {
             self.base
@@ -1238,7 +1299,8 @@ where
             if left_text == right_text {
                 continue;
             }
-            identical = false;
+            identical &=
+                !renames.is_empty() && rename_identifiers(&left_text, renames) == right_text;
             match count_changes(&left_text, &right_text) {
                 Ok((plus, minus)) => {
                     added = added.saturating_add(plus);
@@ -1250,50 +1312,56 @@ where
         Some((identical, counted.then_some(LineCounts { added, removed })))
     }
 
-    /// Members paired by identifier, then by unique kind and name (a changed
-    /// signature is a modification); the rest are added or removed. Only
-    /// changed members are returned.
-    fn compare_members(&self, a: &[Member], b: &[Member], limited: &mut bool) -> Vec<MemberChange> {
+    /// Members paired by identifier, then by a unique kind, name and
+    /// signature, then by a unique kind and name (a changed signature is a
+    /// modification). Members whose kind and name repeat (overloads) pair by
+    /// identifier only with an unchanged signature, since occurrence numbers
+    /// are positional, and never by name alone. The rest are added or
+    /// removed. Only changed members are returned.
+    fn compare_members(
+        &self,
+        a: &[Member],
+        b: &[Member],
+        renames: &[(&str, &str)],
+        limited: &mut bool,
+    ) -> Vec<MemberChange> {
+        fn count(members: &[Member]) -> HashMap<(MemberKind, &str), usize> {
+            let mut counts: HashMap<(MemberKind, &str), usize> = HashMap::new();
+            for member in members {
+                *counts
+                    .entry((member.kind, member.name.as_str()))
+                    .or_default() += 1;
+            }
+            counts
+        }
+        let (a_count, b_count) = (count(a), count(b));
+        let repeated = |m: &Member| {
+            let key = (m.kind, m.name.as_str());
+            a_count.get(&key).copied().unwrap_or(0) > 1
+                || b_count.get(&key).copied().unwrap_or(0) > 1
+        };
+        let mut a_pair: Vec<Option<usize>> = vec![None; a.len()];
         let mut b_taken = vec![false; b.len()];
         let b_ids: HashMap<&str, usize> = b
             .iter()
             .enumerate()
             .map(|(j, m)| (m.id.as_str(), j))
             .collect();
-        let mut pairs: Vec<(usize, Option<usize>)> = Vec::with_capacity(a.len());
         for (i, member) in a.iter().enumerate() {
-            match b_ids.get(member.id.as_str()) {
-                Some(&j) if !b_taken[j] => {
+            if let Some(&j) = b_ids.get(member.id.as_str()) {
+                if !b_taken[j] && (!repeated(member) || member.signature == b[j].signature) {
+                    a_pair[i] = Some(j);
                     b_taken[j] = true;
-                    pairs.push((i, Some(j)));
-                }
-                _ => pairs.push((i, None)),
-            }
-        }
-        let key = |m: &Member| (m.kind, m.name.clone());
-        let mut a_keys: HashMap<_, Vec<usize>> = HashMap::new();
-        for (i, _) in pairs.iter().filter(|(_, j)| j.is_none()) {
-            a_keys.entry(key(&a[*i])).or_default().push(*i);
-        }
-        let mut b_keys: HashMap<_, Vec<usize>> = HashMap::new();
-        for (j, member) in b.iter().enumerate().filter(|(j, _)| !b_taken[*j]) {
-            b_keys.entry(key(member)).or_default().push(j);
-        }
-        for pair in &mut pairs {
-            if pair.1.is_some() {
-                continue;
-            }
-            let k = key(&a[pair.0]);
-            if let (Some([only_a]), Some([only_b])) = (
-                a_keys.get(&k).map(Vec::as_slice),
-                b_keys.get(&k).map(Vec::as_slice),
-            ) {
-                if *only_a == pair.0 && !b_taken[*only_b] {
-                    b_taken[*only_b] = true;
-                    pair.1 = Some(*only_b);
                 }
             }
         }
+        pair_unique(a, b, &mut a_pair, &mut b_taken, |m| {
+            Some((m.kind, m.name.clone(), m.signature.clone()))
+        });
+        pair_unique(a, b, &mut a_pair, &mut b_taken, |m| {
+            (!repeated(m)).then(|| (m.kind, m.name.clone()))
+        });
+        let pairs: Vec<(usize, Option<usize>)> = a_pair.into_iter().enumerate().collect();
         let mut changes = Vec::new();
         for (i, j) in pairs {
             let x = &a[i];
@@ -1310,7 +1378,7 @@ where
                 continue;
             };
             let y = &b[j];
-            let (status, lines) = match self.same_source(&x.spans, &y.spans) {
+            let (status, lines) = match self.same_source(&x.spans, &y.spans, renames) {
                 Some((true, _)) => continue,
                 Some((false, lines)) => (ChangeStatus::Modified, lines),
                 None => {
@@ -1340,6 +1408,61 @@ where
         }
         changes
     }
+}
+
+/// Pairs members whose key is unique among the unpaired on both sides.
+fn pair_unique<K: std::hash::Hash + Eq>(
+    a: &[Member],
+    b: &[Member],
+    a_pair: &mut [Option<usize>],
+    b_taken: &mut [bool],
+    key: impl Fn(&Member) -> Option<K>,
+) {
+    let mut a_keys: HashMap<K, Vec<usize>> = HashMap::new();
+    for (i, member) in a.iter().enumerate().filter(|(i, _)| a_pair[*i].is_none()) {
+        if let Some(k) = key(member) {
+            a_keys.entry(k).or_default().push(i);
+        }
+    }
+    let mut b_keys: HashMap<K, Vec<usize>> = HashMap::new();
+    for (j, member) in b.iter().enumerate().filter(|(j, _)| !b_taken[*j]) {
+        if let Some(k) = key(member) {
+            b_keys.entry(k).or_default().push(j);
+        }
+    }
+    for (k, xs) in &a_keys {
+        if let ([i], Some([j])) = (xs.as_slice(), b_keys.get(k).map(Vec::as_slice)) {
+            a_pair[*i] = Some(*j);
+            b_taken[*j] = true;
+        }
+    }
+}
+
+/// `text` with each whole identifier named in `renames` (old, new)
+/// replaced by its new name, in one pass.
+fn rename_identifiers(text: &[u8], renames: &[(&str, &str)]) -> Vec<u8> {
+    fn part_of_identifier(byte: u8) -> bool {
+        byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'$' || byte >= 0x80
+    }
+    let mut out = Vec::with_capacity(text.len());
+    let mut i = 0;
+    while i < text.len() {
+        if !part_of_identifier(text[i]) {
+            out.push(text[i]);
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < text.len() && part_of_identifier(text[i]) {
+            i += 1;
+        }
+        let word = &text[start..i];
+        match renames.iter().find(|(old, _)| old.as_bytes() == word) {
+            Some((_, new)) => out.extend_from_slice(new.as_bytes()),
+            None => out.extend_from_slice(word),
+        }
+    }
+    out
 }
 
 /// The path of the file holding a symbol's first span.

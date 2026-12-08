@@ -141,8 +141,11 @@ fn reports_modified_added_and_deleted_symbols_with_members_and_lines() {
     )]);
     let comparison = run(&a, &b, &[]);
 
+    // A new incident relationship changes User's structure, not its source.
     let user = change(&comparison, "app/models.py#class:User");
-    assert_eq!(user.status, ChangeStatus::Unchanged);
+    assert_eq!(user.status, ChangeStatus::Modified);
+    assert!(user.structural);
+    assert_eq!(user.lines, lines(0, 0));
     assert_eq!(user.strategy, Some(SymbolMatchStrategy::Identity));
     assert_eq!(user.edges_added, 1, "the new call targets User");
 
@@ -191,7 +194,7 @@ fn reports_modified_added_and_deleted_symbols_with_members_and_lines() {
             comparison.totals.deleted,
             comparison.totals.modified
         ),
-        (1, 1, 2)
+        (1, 1, 3)
     );
     assert_eq!(comparison.totals.members_changed, 2);
     assert_eq!(comparison.totals.edges_added, 1);
@@ -213,13 +216,13 @@ fn renamed_files_relocate_their_declarations() {
     let circle = change(&comparison, "src/geometry/shapes.ts#class:Circle");
     assert_eq!(circle.base.as_deref(), Some("src/shapes.ts#class:Circle"));
     assert_eq!(circle.strategy, Some(SymbolMatchStrategy::Relocation));
-    assert_eq!(circle.status, ChangeStatus::Unchanged);
+    assert_eq!(circle.status, ChangeStatus::Relocated);
     assert!(circle.moved && !circle.renamed);
     assert!(circle.members.is_empty());
 
     let module = change(&comparison, "src/geometry/shapes.ts#");
     assert_eq!(module.base.as_deref(), Some("src/shapes.ts#"));
-    assert_eq!(module.status, ChangeStatus::Unchanged);
+    assert_eq!(module.status, ChangeStatus::Relocated);
 
     // The call into the relocated class is the same relationship.
     let run_fn = change(&comparison, "src/main.ts#fn:run");
@@ -232,7 +235,10 @@ fn renamed_files_relocate_their_declarations() {
         "{:#?}",
         comparison.edges
     );
-    assert_eq!(comparison.totals.moved, 2);
+    assert_eq!(
+        (comparison.totals.moved, comparison.totals.relocated),
+        (2, 2)
+    );
 }
 
 #[test]
@@ -258,7 +264,7 @@ fn declarations_moved_between_files_keep_their_identity_by_name() {
     assert_eq!(moved.base.as_deref(), Some("tools/a.py#fn:parse"));
     assert_eq!(moved.strategy, Some(SymbolMatchStrategy::Name));
     assert!(moved.strategy.unwrap().inferred());
-    assert_eq!(moved.status, ChangeStatus::Unchanged);
+    assert_eq!(moved.status, ChangeStatus::Relocated);
     assert!(moved.moved);
     assert_eq!(moved.lines, lines(0, 0));
 
@@ -293,7 +299,7 @@ fn renamed_declarations_match_by_exact_fingerprint() {
     assert_eq!(ledger.strategy, Some(SymbolMatchStrategy::Fingerprint));
     assert_eq!(ledger.similarity, Some(100));
     assert!(ledger.renamed && !ledger.moved);
-    assert_eq!(ledger.status, ChangeStatus::Modified);
+    assert_eq!(ledger.status, ChangeStatus::Relocated);
     assert_eq!(ledger.lines, lines(1, 1));
     assert_eq!(comparison.totals.renamed, 1);
 }
@@ -412,18 +418,20 @@ fn relationship_changes_make_the_source_structurally_modified() {
     assert_eq!(module.status, ChangeStatus::Modified);
     assert!(module.structural);
 
-    // Targets count the changes (supertype and import) but are not
-    // modified by them.
+    // Targets count the changes (supertype and import) and are structurally
+    // modified by them; their own module is not.
     let user = change(&comparison, "app/people.py#class:User");
     assert_eq!(
-        (user.status, user.edges_removed),
-        (ChangeStatus::Unchanged, 2)
+        (user.status, user.structural, user.edges_removed),
+        (ChangeStatus::Modified, true, 2)
     );
     let guest = change(&comparison, "app/people.py#class:Guest");
     assert_eq!(
-        (guest.status, guest.edges_added),
-        (ChangeStatus::Unchanged, 2)
+        (guest.status, guest.structural, guest.edges_added),
+        (ChangeStatus::Modified, true, 2)
     );
+    let people = change(&comparison, "app/people.py#");
+    assert_eq!(people.status, ChangeStatus::Unchanged);
 
     let kinds: Vec<(EdgeStatus, Option<&str>)> = comparison
         .edges
@@ -578,4 +586,109 @@ fn externals_are_compared_by_identifier() {
     assert!(statuses
         .iter()
         .any(|(id, s)| id.starts_with("external:python:os") && *s == ChangeStatus::Deleted));
+}
+
+#[test]
+fn overloaded_members_pair_by_signature() {
+    let a = project(&[(
+        "lib/api.py",
+        "from typing import overload\n\n\nclass Api:\n    @overload\n    \
+         def get(self, x: int) -> int: ...\n\n    @overload\n    \
+         def get(self, x: str) -> str: ...\n",
+    )]);
+    let b = project(&[(
+        "lib/api.py",
+        "from typing import overload\n\n\nclass Api:\n    @overload\n    \
+         def get(self, x: bytes) -> bytes: ...\n\n    @overload\n    \
+         def get(self, x: int) -> int: ...\n\n    @overload\n    \
+         def get(self, x: str) -> str: ...\n",
+    )]);
+    let comparison = run(&a, &b, &[]);
+    let api = change(&comparison, "lib/api.py#class:Api");
+    assert_eq!(api.status, ChangeStatus::Modified);
+    assert_eq!(
+        api.members,
+        [MemberChange {
+            base: None,
+            target: Some("fn:get".into()),
+            status: ChangeStatus::Added,
+            lines: api.members[0].lines,
+        }],
+        "only the new overload changed"
+    );
+
+    // A changed overload is not paired with a different one by name alone.
+    let c = project(&[(
+        "lib/api.py",
+        "from typing import overload\n\n\nclass Api:\n    @overload\n    \
+         def get(self, x: int) -> int: ...\n\n    @overload\n    \
+         def get(self, x: bytes) -> bytes: ...\n",
+    )]);
+    let comparison = run(&a, &c, &[]);
+    let statuses: Vec<(Option<&str>, Option<&str>, ChangeStatus)> =
+        change(&comparison, "lib/api.py#class:Api")
+            .members
+            .iter()
+            .map(|m| (m.base.as_deref(), m.target.as_deref(), m.status))
+            .collect();
+    assert_eq!(
+        statuses,
+        [
+            (Some("fn:get~2"), None, ChangeStatus::Deleted),
+            (None, Some("fn:get~2"), ChangeStatus::Added),
+        ]
+    );
+}
+
+#[test]
+fn a_rename_alone_is_a_relocation_but_an_edit_is_a_modification() {
+    let before =
+        "class Account:\n    def copy(self) -> \"Account\":\n        return Account()\n\n    \
+                  def describe(self, accounts):\n        return [a.owner for a in accounts]\n\n    \
+                  def total(self, accounts):\n        return sum(a.balance for a in accounts)\n\n    \
+                  class Entry:\n        def parent(self) -> \"Account\":\n            return None\n";
+    let a = project(&[("bank/core.py", before)]);
+    // Every whole-word use of the name changes with it; the `accounts`
+    // parameter is another identifier.
+    let b = project(&[("bank/core.py", &before.replace("Account", "Ledger"))]);
+    let comparison = run(&a, &b, &[]);
+    let ledger = change(&comparison, "bank/core.py#class:Ledger");
+    assert_eq!(ledger.base.as_deref(), Some("bank/core.py#class:Account"));
+    assert!(ledger.renamed);
+    assert_eq!(ledger.status, ChangeStatus::Relocated);
+    assert!(ledger.members.is_empty(), "{:?}", ledger.members);
+    assert_eq!(ledger.lines, lines(4, 4));
+
+    // A nested declaration is neither renamed nor modified by its owner's
+    // rename, even where it mentions the owner.
+    let entry = change(&comparison, "bank/core.py#class:Ledger/class:Entry");
+    assert_eq!(
+        entry.base.as_deref(),
+        Some("bank/core.py#class:Account/class:Entry")
+    );
+    assert!(!entry.renamed);
+    assert_eq!(entry.status, ChangeStatus::Unchanged);
+    assert_eq!(entry.lines, lines(1, 1));
+
+    let edited = before
+        .replace("Account", "Ledger")
+        .replace("a.owner", "a.holder");
+    let b = project(&[("bank/core.py", &edited)]);
+    let comparison = run(&a, &b, &[]);
+    let ledger = change(&comparison, "bank/core.py#class:Ledger");
+    assert!(ledger.renamed);
+    assert_eq!(ledger.status, ChangeStatus::Modified);
+    assert!(!ledger.structural);
+}
+
+#[test]
+fn replaces_whole_identifiers_only() {
+    let text = b"User UserId user_User $User User. (User) \xc3\xa9User Team User";
+    let renames = [("User", "Member"), ("Team", "User")];
+    assert_eq!(
+        String::from_utf8(rename_identifiers(text, &renames)).unwrap(),
+        "Member UserId user_User $User Member. (Member) \u{e9}User User Member",
+        "one pass: a new name is never renamed again"
+    );
+    assert_eq!(rename_identifiers(b"a b", &[]), b"a b");
 }
