@@ -16,6 +16,7 @@ import type { HistoryPageDto } from "../types/generated/HistoryPageDto";
 import type { ModeChange } from "../types/generated/ModeChange";
 import type { ObjectId } from "../types/generated/ObjectId";
 import type { OpenedRepositoryDto } from "../types/generated/OpenedRepositoryDto";
+import type { Perspective } from "../types/generated/Perspective";
 import type { RefSnapshot } from "../types/generated/RefSnapshot";
 import type { Selection } from "../types/generated/Selection";
 import type { SelectionDto } from "../types/generated/SelectionDto";
@@ -60,8 +61,8 @@ export const ipc = {
   getFileDiff: (sessionId: string, comparisonId: number, fileId: number) =>
     call<FileDiffDto>("get_file_diff", { sessionId, comparisonId, fileId }),
   /** Analyzes both snapshots once per generation; see `events.architectureProgress`. */
-  getArchitecture: (sessionId: string, comparisonId: number) =>
-    call<ArchitectureDiagram>("get_architecture", { sessionId, comparisonId }),
+  getArchitecture: (sessionId: string, comparisonId: number, perspective: Perspective) =>
+    call<ArchitectureDiagram>("get_architecture", { sessionId, comparisonId, perspective }),
 
   // Comparison windows (main window side).
   openFileComparison: (sessionId: string, comparisonId: number, fileId: number) =>

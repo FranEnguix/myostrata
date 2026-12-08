@@ -12,14 +12,14 @@
 
 use std::collections::{HashMap, HashSet};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::architecture::{ArchitectureComparison, ChangeStatus, EdgeStatus, SymbolChange};
 use super::architecture::{ComparisonTotals, SymbolMatchStrategy};
 use super::files::LineCounts;
 use crate::analysis::architecture::{
-    Architecture, GroupKind, ModelSymbol, Provenance, RelationshipKind,
+    Architecture, Group, GroupKind, ModelSymbol, Provenance, RelationshipKind,
 };
 use crate::analysis::model::{AnalysisStatus, Member, MemberKind, SymbolKind, Visibility};
 use crate::analysis::parse::SourceLanguage;
@@ -188,6 +188,7 @@ pub struct AnalysisCoverage {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ArchitectureDiagram {
+    pub perspective: Perspective,
     pub matching_version: u32,
     pub nodes: Vec<DiagramNode>,
     pub groups: Vec<DiagramGroup>,
@@ -202,11 +203,48 @@ pub struct ArchitectureDiagram {
     pub members_omitted: bool,
 }
 
-/// Builds the combined diagram of two analyses and their comparison.
+/// Which snapshot's definitions a diagram shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum Perspective {
+    /// The union: B's definitions where both exist, A's for A-only items.
+    Combined,
+    /// A's declarations, members, relationships and groups only.
+    Base,
+    /// B's declarations, members, relationships and groups only.
+    Target,
+}
+
+impl Perspective {
+    pub const ALL: [Perspective; 3] = [Self::Combined, Self::Base, Self::Target];
+
+    pub fn index(self) -> usize {
+        match self {
+            Self::Combined => 0,
+            Self::Base => 1,
+            Self::Target => 2,
+        }
+    }
+
+    /// Whether an item present in A (`in_a`) and/or B (`in_b`) is shown.
+    fn includes(self, in_a: bool, in_b: bool) -> bool {
+        match self {
+            Self::Combined => in_a || in_b,
+            Self::Base => in_a,
+            Self::Target => in_b,
+        }
+    }
+}
+
+/// Builds the diagram of two analyses and their comparison from one
+/// perspective. Node, edge and group identifiers are the same in every
+/// perspective.
 pub fn build_diagram(
     base: &Architecture,
     target: &Architecture,
     comparison: &ArchitectureComparison,
+    perspective: Perspective,
 ) -> ArchitectureDiagram {
     let a_symbols: HashMap<&str, &ModelSymbol> = base
         .symbols
@@ -233,14 +271,19 @@ pub fn build_diagram(
     }
 
     let groups = Groups::new(base, target, &a_node);
+    let sides = Sides {
+        base,
+        target,
+        a_symbols: &a_symbols,
+        b_symbols: &b_symbols,
+        a_node: &a_node,
+        groups: &groups,
+        perspective,
+    };
     let mut nodes: Vec<DiagramNode> = comparison
         .symbols
         .iter()
-        .filter_map(|change| {
-            node(
-                change, &a_symbols, &b_symbols, &a_node, &groups, base, target,
-            )
-        })
+        .filter_map(|change| sides.node(change))
         .collect();
     let members_omitted = bound_members(&mut nodes, MAX_DIAGRAM_MEMBERS);
 
@@ -259,7 +302,9 @@ pub fn build_diagram(
     let edges = comparison
         .edges
         .iter()
+        .filter(|change| perspective.includes(change.base.is_some(), change.target.is_some()))
         .filter_map(|change| {
+            // An edge on both sides joins the same nodes either way.
             if let Some(r) = change.target.as_deref().and_then(|id| b_edges.get(id)) {
                 return Some(DiagramEdge {
                     id: r.id.clone(),
@@ -306,9 +351,14 @@ pub fn build_diagram(
         .externals
         .iter()
         .filter_map(|change| {
-            let e = b_externals
-                .get(change.id.as_str())
-                .or_else(|| a_externals.get(change.id.as_str()))?;
+            let (in_a, in_b) = (
+                a_externals.get(change.id.as_str()),
+                b_externals.get(change.id.as_str()),
+            );
+            if !perspective.includes(in_a.is_some(), in_b.is_some()) {
+                return None;
+            }
+            let e = in_b.or(in_a)?;
             Some(DiagramExternal {
                 id: e.id.clone(),
                 language: e.language,
@@ -320,8 +370,9 @@ pub fn build_diagram(
         })
         .collect();
 
-    let groups = groups.finish(&nodes);
+    let groups = groups.finish(&nodes, perspective);
     ArchitectureDiagram {
+        perspective,
         matching_version: comparison.matching_version,
         nodes,
         groups,
@@ -358,21 +409,28 @@ fn coverage(architecture: &Architecture) -> AnalysisCoverage {
     out
 }
 
-/// The diagram's groups: B's, plus A's that B lacks, with A's identifiers
-/// translated through paired modules.
+/// A group of the diagram with its definition on each side.
+struct GroupEntry<'a> {
+    id: String,
+    a: Option<&'a Group>,
+    b: Option<&'a Group>,
+}
+
+/// The diagram's groups: B's and A's, with A's identifiers translated
+/// through paired modules so that a group on both sides is one group.
 struct Groups<'a> {
     /// A group identifier to its diagram identifier.
     a_to_diagram: HashMap<&'a str, String>,
-    groups: Vec<DiagramGroup>,
+    a_node: &'a HashMap<&'a str, String>,
+    entries: Vec<GroupEntry<'a>>,
 }
 
 impl<'a> Groups<'a> {
     fn new(
         base: &'a Architecture,
         target: &'a Architecture,
-        a_node: &HashMap<&str, String>,
+        a_node: &'a HashMap<&'a str, String>,
     ) -> Self {
-        let b_ids: HashSet<&str> = target.groups.iter().map(|g| g.id.as_str()).collect();
         let b_by_module: HashMap<&str, &str> = target
             .groups
             .iter()
@@ -391,51 +449,39 @@ impl<'a> Groups<'a> {
             };
             a_to_diagram.insert(group.id.as_str(), id);
         }
-        let mut groups: Vec<DiagramGroup> = target
+        let mut entries: Vec<GroupEntry<'a>> = target
             .groups
             .iter()
-            .map(|g| DiagramGroup {
+            .map(|g| GroupEntry {
                 id: g.id.clone(),
-                kind: g.kind,
-                label: g.label.clone(),
-                parent: g.parent.clone(),
-                module: g.module.clone(),
-                language: g.language,
-                status: ChangeStatus::Added,
-                summary: GroupSummary::default(),
+                a: None,
+                b: Some(g),
             })
             .collect();
-        let mut index: HashMap<String, usize> = groups
+        let mut index: HashMap<String, usize> = entries
             .iter()
             .enumerate()
-            .map(|(i, g)| (g.id.clone(), i))
+            .map(|(i, e)| (e.id.clone(), i))
             .collect();
         for group in &base.groups {
             let id = &a_to_diagram[group.id.as_str()];
-            if let Some(&i) = index.get(id) {
-                // Present on both sides.
-                groups[i].status = ChangeStatus::Unchanged;
-                continue;
+            match index.get(id) {
+                Some(&i) if entries[i].a.is_none() => entries[i].a = Some(group),
+                Some(_) => {}
+                None => {
+                    index.insert(id.clone(), entries.len());
+                    entries.push(GroupEntry {
+                        id: id.clone(),
+                        a: Some(group),
+                        b: None,
+                    });
+                }
             }
-            debug_assert!(!b_ids.contains(id.as_str()));
-            index.insert(id.clone(), groups.len());
-            groups.push(DiagramGroup {
-                id: id.clone(),
-                kind: group.kind,
-                label: group.label.clone(),
-                parent: group
-                    .parent
-                    .as_deref()
-                    .map(|p| a_to_diagram.get(p).cloned().unwrap_or_else(|| p.to_owned())),
-                module: group.module.as_deref().and_then(|m| a_node.get(m).cloned()),
-                language: group.language,
-                status: ChangeStatus::Deleted,
-                summary: GroupSummary::default(),
-            });
         }
         Self {
             a_to_diagram,
-            groups,
+            a_node,
+            entries,
         }
     }
 
@@ -446,180 +492,245 @@ impl<'a> Groups<'a> {
             .unwrap_or_else(|| group.to_owned())
     }
 
-    /// Fills in summaries and the status of groups on both sides.
-    fn finish(mut self, nodes: &[DiagramNode]) -> Vec<DiagramGroup> {
-        let index: HashMap<String, usize> = self
-            .groups
+    /// The groups the perspective shows, with summaries of the nodes shown.
+    fn finish(self, nodes: &[DiagramNode], perspective: Perspective) -> Vec<DiagramGroup> {
+        let mut groups: Vec<DiagramGroup> = self
+            .entries
             .iter()
-            .enumerate()
-            .map(|(i, g)| (g.id.clone(), i))
+            .filter(|e| perspective.includes(e.a.is_some(), e.b.is_some()))
+            .map(|e| {
+                let use_a = perspective == Perspective::Base || e.b.is_none();
+                let status = match (e.a.is_some(), e.b.is_some()) {
+                    (true, true) => ChangeStatus::Unchanged,
+                    (true, false) => ChangeStatus::Deleted,
+                    _ => ChangeStatus::Added,
+                };
+                match (use_a, e.a, e.b) {
+                    (true, Some(g), _) => DiagramGroup {
+                        id: e.id.clone(),
+                        kind: g.kind,
+                        label: g.label.clone(),
+                        parent: g.parent.as_deref().map(|p| self.of_a(p)),
+                        module: g
+                            .module
+                            .as_deref()
+                            .and_then(|m| self.a_node.get(m).cloned()),
+                        language: g.language,
+                        status,
+                        summary: GroupSummary::default(),
+                    },
+                    (_, _, Some(g)) | (_, Some(g), None) => DiagramGroup {
+                        id: e.id.clone(),
+                        kind: g.kind,
+                        label: g.label.clone(),
+                        parent: g.parent.clone(),
+                        module: g.module.clone(),
+                        language: g.language,
+                        status,
+                        summary: GroupSummary::default(),
+                    },
+                    (_, None, None) => unreachable!("a group exists on some side"),
+                }
+            })
             .collect();
-        let by_id: HashMap<&str, &DiagramNode> = nodes.iter().map(|n| (n.id.as_str(), n)).collect();
-        let mut unknown_lines: HashSet<usize> = HashSet::new();
-        let mut lines: Vec<LineCounts> = vec![
-            LineCounts {
-                added: 0,
-                removed: 0
-            };
-            self.groups.len()
-        ];
-        for node in nodes {
-            // Lines of a declaration nested in another (non-module) one are
-            // already part of its owner's; a module's are its rows'.
-            let counts_lines = !matches!(node.kind, SymbolKind::Module | SymbolKind::Namespace)
-                && node
-                    .parent
-                    .as_deref()
-                    .and_then(|p| by_id.get(p))
-                    .is_none_or(|p| matches!(p.kind, SymbolKind::Module | SymbolKind::Namespace));
-            let mut current = index.get(&node.group).copied();
-            let mut visited = HashSet::new();
-            while let Some(i) = current {
-                if !visited.insert(i) {
-                    break;
-                }
-                let summary = &mut self.groups[i].summary;
-                match node.status {
-                    ChangeStatus::Added => summary.added += 1,
-                    ChangeStatus::Deleted => summary.deleted += 1,
-                    ChangeStatus::Modified => summary.modified += 1,
-                    ChangeStatus::Relocated => summary.relocated += 1,
-                    ChangeStatus::Unchanged => summary.unchanged += 1,
-                    ChangeStatus::Unknown => summary.unknown += 1,
-                }
-                if counts_lines {
-                    match node.lines {
-                        Some(l) => {
-                            lines[i].added = lines[i].added.saturating_add(l.added);
-                            lines[i].removed = lines[i].removed.saturating_add(l.removed);
-                        }
-                        None => {
-                            unknown_lines.insert(i);
-                        }
-                    }
-                }
-                current = self.groups[i]
-                    .parent
-                    .as_deref()
-                    .and_then(|p| index.get(p))
-                    .copied();
-            }
-        }
-        for (i, group) in self.groups.iter_mut().enumerate() {
-            group.summary.lines = (!unknown_lines.contains(&i)).then_some(lines[i]);
-            let changed = group.summary.added
-                + group.summary.deleted
-                + group.summary.modified
-                + group.summary.relocated
-                + group.summary.unknown
-                > 0;
-            if group.status == ChangeStatus::Unchanged && changed {
-                group.status = ChangeStatus::Modified;
-            }
-        }
-        self.groups.sort_by(|x, y| x.id.cmp(&y.id));
-        self.groups
+        summarize(&mut groups, nodes);
+        groups.sort_by(|x, y| x.id.cmp(&y.id));
+        groups
     }
 }
 
-fn node(
-    change: &SymbolChange,
-    a_symbols: &HashMap<&str, &ModelSymbol>,
-    b_symbols: &HashMap<&str, &ModelSymbol>,
-    a_node: &HashMap<&str, String>,
-    groups: &Groups<'_>,
-    base: &Architecture,
-    target: &Architecture,
-) -> Option<DiagramNode> {
-    let x = change
-        .base
-        .as_deref()
-        .and_then(|id| a_symbols.get(id))
-        .copied();
-    let y = change
-        .target
-        .as_deref()
-        .and_then(|id| b_symbols.get(id))
-        .copied();
-    let path = |architecture: &Architecture, symbol: &ModelSymbol| {
-        symbol
-            .symbol
-            .spans
-            .first()
-            .and_then(|s| architecture.files.get(s.file as usize))
-            .map(|f| f.path.clone())
-            .unwrap_or_default()
-    };
-    let (shown, id, group, parent, shown_path) = match (x, y) {
-        (_, Some(y)) => (
-            y,
-            y.symbol.id.clone(),
-            y.group.clone(),
-            y.symbol.parent.clone(),
-            path(target, y),
-        ),
-        (Some(x), None) => (
-            x,
-            a_node.get(x.symbol.id.as_str())?.clone(),
-            groups.of_a(&x.group),
-            x.symbol
+/// Fills in group summaries from the nodes shown and marks groups on both
+/// sides with changes inside as modified.
+fn summarize(groups: &mut [DiagramGroup], nodes: &[DiagramNode]) {
+    let index: HashMap<String, usize> = groups
+        .iter()
+        .enumerate()
+        .map(|(i, g)| (g.id.clone(), i))
+        .collect();
+    let by_id: HashMap<&str, &DiagramNode> = nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+    let mut unknown_lines: HashSet<usize> = HashSet::new();
+    let mut lines: Vec<LineCounts> = vec![
+        LineCounts {
+            added: 0,
+            removed: 0
+        };
+        groups.len()
+    ];
+    for node in nodes {
+        // Lines of a declaration nested in another (non-module) one are
+        // already part of its owner's; a module's are its rows'.
+        let counts_lines = !matches!(node.kind, SymbolKind::Module | SymbolKind::Namespace)
+            && node
                 .parent
                 .as_deref()
-                .map(|p| a_node.get(p).cloned().unwrap_or_else(|| p.to_owned())),
-            path(base, x),
-        ),
-        (None, None) => return None,
-    };
-    let former = x.filter(|_| y.is_some());
-    let former_name = former
-        .filter(|x| x.symbol.name != shown.symbol.name)
-        .map(|x| x.symbol.name.clone());
-    let former_qualified_name = former
-        .filter(|x| x.qualified_name != shown.qualified_name)
-        .map(|x| x.qualified_name.clone());
-    let former_path = former.map(|x| path(base, x)).filter(|p| *p != shown_path);
-    Some(DiagramNode {
-        id,
-        base: change.base.clone(),
-        target: change.target.clone(),
-        language: shown.symbol.language,
-        kind: shown.symbol.kind,
-        name: shown.symbol.name.clone(),
-        qualified_name: shown.qualified_name.clone(),
-        signature: shown.symbol.signature.clone(),
-        visibility: shown.symbol.visibility,
-        stereotypes: shown.symbol.stereotypes.clone(),
-        is_abstract: shown.symbol.is_abstract,
-        type_parameters: shown.symbol.type_parameters.clone(),
-        group,
-        parent,
-        path: shown_path,
-        former_name,
-        former_qualified_name,
-        former_path,
-        has_documentation: shown.symbol.documentation.is_some(),
-        status: change.status,
-        renamed: change.renamed,
-        moved: change.moved,
-        structural: change.structural,
-        partial: change.partial,
-        strategy: change.strategy,
-        similarity: change.similarity,
-        lines: change.lines,
-        members_changed: count(change.members.len()),
-        edges_added: change.edges_added,
-        edges_removed: change.edges_removed,
-        members: members(change, x, y),
-        members_omitted: false,
-    })
+                .and_then(|p| by_id.get(p))
+                .is_none_or(|p| matches!(p.kind, SymbolKind::Module | SymbolKind::Namespace));
+        let mut current = index.get(&node.group).copied();
+        let mut visited = HashSet::new();
+        while let Some(i) = current {
+            if !visited.insert(i) {
+                break;
+            }
+            let summary = &mut groups[i].summary;
+            match node.status {
+                ChangeStatus::Added => summary.added += 1,
+                ChangeStatus::Deleted => summary.deleted += 1,
+                ChangeStatus::Modified => summary.modified += 1,
+                ChangeStatus::Relocated => summary.relocated += 1,
+                ChangeStatus::Unchanged => summary.unchanged += 1,
+                ChangeStatus::Unknown => summary.unknown += 1,
+            }
+            if counts_lines {
+                match node.lines {
+                    Some(l) => {
+                        lines[i].added = lines[i].added.saturating_add(l.added);
+                        lines[i].removed = lines[i].removed.saturating_add(l.removed);
+                    }
+                    None => {
+                        unknown_lines.insert(i);
+                    }
+                }
+            }
+            current = groups[i]
+                .parent
+                .as_deref()
+                .and_then(|p| index.get(p))
+                .copied();
+        }
+    }
+    for (i, group) in groups.iter_mut().enumerate() {
+        group.summary.lines = (!unknown_lines.contains(&i)).then_some(lines[i]);
+        let changed = group.summary.added
+            + group.summary.deleted
+            + group.summary.modified
+            + group.summary.relocated
+            + group.summary.unknown
+            > 0;
+        if group.status == ChangeStatus::Unchanged && changed {
+            group.status = ChangeStatus::Modified;
+        }
+    }
 }
 
-/// B's members with their changes, then A's removed members; a one-sided
+/// Everything a node needs from both sides.
+struct Sides<'s> {
+    base: &'s Architecture,
+    target: &'s Architecture,
+    a_symbols: &'s HashMap<&'s str, &'s ModelSymbol>,
+    b_symbols: &'s HashMap<&'s str, &'s ModelSymbol>,
+    a_node: &'s HashMap<&'s str, String>,
+    groups: &'s Groups<'s>,
+    perspective: Perspective,
+}
+
+impl Sides<'_> {
+    fn node(&self, change: &SymbolChange) -> Option<DiagramNode> {
+        let x = change
+            .base
+            .as_deref()
+            .and_then(|id| self.a_symbols.get(id))
+            .copied();
+        let y = change
+            .target
+            .as_deref()
+            .and_then(|id| self.b_symbols.get(id))
+            .copied();
+        if !self.perspective.includes(x.is_some(), y.is_some()) {
+            return None;
+        }
+        let path = |architecture: &Architecture, symbol: &ModelSymbol| {
+            symbol
+                .symbol
+                .spans
+                .first()
+                .and_then(|s| architecture.files.get(s.file as usize))
+                .map(|f| f.path.clone())
+                .unwrap_or_default()
+        };
+        let a_id = |id: &str| {
+            self.a_node
+                .get(id)
+                .cloned()
+                .unwrap_or_else(|| id.to_owned())
+        };
+        // A's definition in the base perspective and for A-only nodes.
+        let (shown, use_a) = match (x, y) {
+            (Some(x), _) if self.perspective == Perspective::Base => (x, true),
+            (_, Some(y)) => (y, false),
+            (Some(x), None) => (x, true),
+            (None, None) => return None,
+        };
+        let (id, group, parent, shown_path) = if use_a {
+            (
+                a_id(&shown.symbol.id),
+                self.groups.of_a(&shown.group),
+                shown.symbol.parent.as_deref().map(a_id),
+                path(self.base, shown),
+            )
+        } else {
+            (
+                shown.symbol.id.clone(),
+                shown.group.clone(),
+                shown.symbol.parent.clone(),
+                path(self.target, shown),
+            )
+        };
+        // What the declaration was called and where it was, next to B's.
+        let former = x.filter(|_| !use_a);
+        let former_name = former
+            .filter(|x| x.symbol.name != shown.symbol.name)
+            .map(|x| x.symbol.name.clone());
+        let former_qualified_name = former
+            .filter(|x| x.qualified_name != shown.qualified_name)
+            .map(|x| x.qualified_name.clone());
+        let former_path = former
+            .map(|x| path(self.base, x))
+            .filter(|p| *p != shown_path);
+        Some(DiagramNode {
+            id,
+            base: change.base.clone(),
+            target: change.target.clone(),
+            language: shown.symbol.language,
+            kind: shown.symbol.kind,
+            name: shown.symbol.name.clone(),
+            qualified_name: shown.qualified_name.clone(),
+            signature: shown.symbol.signature.clone(),
+            visibility: shown.symbol.visibility,
+            stereotypes: shown.symbol.stereotypes.clone(),
+            is_abstract: shown.symbol.is_abstract,
+            type_parameters: shown.symbol.type_parameters.clone(),
+            group,
+            parent,
+            path: shown_path,
+            former_name,
+            former_qualified_name,
+            former_path,
+            has_documentation: shown.symbol.documentation.is_some(),
+            status: change.status,
+            renamed: change.renamed,
+            moved: change.moved,
+            structural: change.structural,
+            partial: change.partial,
+            strategy: change.strategy,
+            similarity: change.similarity,
+            lines: change.lines,
+            members_changed: count(change.members.len()),
+            edges_added: change.edges_added,
+            edges_removed: change.edges_removed,
+            members: members(change, x, y, self.perspective),
+            members_omitted: false,
+        })
+    }
+}
+
+/// The member rows the perspective shows: B's with their changes and A's
+/// removed ones (combined), A's (base) or B's (target). A one-sided
 /// declaration's members share its status.
 fn members(
     change: &SymbolChange,
     x: Option<&ModelSymbol>,
     y: Option<&ModelSymbol>,
+    perspective: Perspective,
 ) -> Vec<DiagramMember> {
     let row = |m: &Member, status: ChangeStatus, lines: Option<LineCounts>| DiagramMember {
         id: m.id.clone(),
@@ -633,6 +744,21 @@ fn members(
         lines,
     };
     match (x, y) {
+        (Some(x), Some(_)) if perspective == Perspective::Base => {
+            let by_base: HashMap<&str, _> = change
+                .members
+                .iter()
+                .filter_map(|c| c.base.as_deref().map(|id| (id, c)))
+                .collect();
+            x.symbol
+                .members
+                .iter()
+                .map(|m| match by_base.get(m.id.as_str()) {
+                    Some(c) => row(m, c.status, c.lines),
+                    None => row(m, ChangeStatus::Unchanged, None),
+                })
+                .collect()
+        }
         (Some(x), Some(y)) => {
             let by_target: HashMap<&str, _> = change
                 .members
@@ -648,15 +774,17 @@ fn members(
                     None => row(m, ChangeStatus::Unchanged, None),
                 })
                 .collect();
-            let a_members: HashMap<&str, &Member> = x
-                .symbol
-                .members
-                .iter()
-                .map(|m| (m.id.as_str(), m))
-                .collect();
-            for removed in change.members.iter().filter(|c| c.target.is_none()) {
-                if let Some(m) = removed.base.as_deref().and_then(|id| a_members.get(id)) {
-                    out.push(row(m, removed.status, removed.lines));
+            if perspective == Perspective::Combined {
+                let a_members: HashMap<&str, &Member> = x
+                    .symbol
+                    .members
+                    .iter()
+                    .map(|m| (m.id.as_str(), m))
+                    .collect();
+                for removed in change.members.iter().filter(|c| c.target.is_none()) {
+                    if let Some(m) = removed.base.as_deref().and_then(|id| a_members.get(id)) {
+                        out.push(row(m, removed.status, removed.lines));
+                    }
                 }
             }
             out

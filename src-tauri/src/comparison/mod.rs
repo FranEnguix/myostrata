@@ -14,9 +14,11 @@ use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 use ts_rs::TS;
 
+use crate::analysis::snapshot::SnapshotAnalysis;
 use crate::git::ObjectId;
 use crate::revisions::{EffectivePair, Endpoint, Selection};
 use crate::snapshot::Snapshot;
+use architecture::ArchitectureComparison;
 use diagram::ArchitectureDiagram;
 use files::FileChange;
 
@@ -52,6 +54,17 @@ pub struct Comparison {
     /// Cancelled when the generation is superseded or its owner goes away;
     /// stops work derived from it, such as its architecture.
     pub cancel: CancellationToken,
-    /// The combined architecture diagram, computed once on first request.
-    pub architecture: OnceCell<Arc<ArchitectureDiagram>>,
+    /// Both analyses and their symbol comparison, computed once on first
+    /// request.
+    pub architecture: OnceCell<Arc<ComparedArchitecture>>,
+    /// The diagram for each perspective (`Perspective::index`), built once.
+    pub diagrams: [OnceCell<Arc<ArchitectureDiagram>>; 3],
+}
+
+/// Both snapshots' analyses and their symbol-level comparison.
+#[derive(Debug)]
+pub struct ComparedArchitecture {
+    pub base: Arc<SnapshotAnalysis>,
+    pub target: Arc<SnapshotAnalysis>,
+    pub changes: ArchitectureComparison,
 }

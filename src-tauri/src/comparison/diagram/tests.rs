@@ -3,8 +3,18 @@ use crate::comparison::testing::{project, run, Project};
 
 fn diagram(a: &Project, b: &Project, renames: &[(&str, &str)]) -> ArchitectureDiagram {
     let comparison = run(a, b, renames);
-    let first = build_diagram(&a.architecture, &b.architecture, &comparison);
-    let second = build_diagram(&a.architecture, &b.architecture, &comparison);
+    let first = build_diagram(
+        &a.architecture,
+        &b.architecture,
+        &comparison,
+        Perspective::Combined,
+    );
+    let second = build_diagram(
+        &a.architecture,
+        &b.architecture,
+        &comparison,
+        Perspective::Combined,
+    );
     assert_eq!(first, second, "the diagram is deterministic");
     first
 }
@@ -191,4 +201,68 @@ fn unchanged_member_rows_are_left_out_first_when_over_budget() {
         (false, 3),
         "changed rows stay"
     );
+}
+
+#[test]
+fn each_perspective_shows_its_own_side_with_stable_identifiers() {
+    let a = project(&[
+        ("app/models.py", MODELS),
+        (
+            "app/legacy.py",
+            "from .models import Role\n\n\nclass Old(Role):\n    pass\n",
+        ),
+    ]);
+    let entities = MODELS.replace(
+        "def greet(self):\n        return \"hi \" + self.name",
+        "def rename(self, name):\n        self.name = name",
+    );
+    let b = project(&[("app/entities.py", &entities)]);
+    let comparison = run(&a, &b, &[("app/models.py", "app/entities.py")]);
+    let view =
+        |perspective| build_diagram(&a.architecture, &b.architecture, &comparison, perspective);
+    let (combined, base, target) = (
+        view(Perspective::Combined),
+        view(Perspective::Base),
+        view(Perspective::Target),
+    );
+    assert_eq!(base.perspective, Perspective::Base);
+
+    // A's definitions, under the same node and group identifiers.
+    let user = node(&base, "app/entities.py#class:User");
+    assert_eq!(user.path, "app/models.py");
+    assert_eq!(user.qualified_name, "models.User");
+    assert_eq!(user.group, "module:app/entities.py#");
+    let rows: Vec<&str> = user.members.iter().map(|m| m.id.as_str()).collect();
+    assert!(
+        rows.contains(&"fn:greet") && !rows.contains(&"fn:rename"),
+        "{rows:?}"
+    );
+    assert_eq!(group(&base, "module:app/entities.py#").label, "models");
+    assert!(base.nodes.iter().any(|n| n.id == "app/legacy.py#class:Old"));
+
+    // B's only: no deleted declarations, members, relationships or groups.
+    let user = node(&target, "app/entities.py#class:User");
+    let rows: Vec<&str> = user.members.iter().map(|m| m.id.as_str()).collect();
+    assert!(
+        rows.contains(&"fn:rename") && !rows.contains(&"fn:greet"),
+        "{rows:?}"
+    );
+    assert!(target
+        .nodes
+        .iter()
+        .all(|n| n.status != ChangeStatus::Deleted));
+    assert!(target.edges.iter().all(|e| e.status != EdgeStatus::Removed));
+    assert!(target
+        .groups
+        .iter()
+        .all(|g| g.status != ChangeStatus::Deleted));
+    assert_eq!(group(&target, "module:app/entities.py#").label, "entities");
+
+    // The combined view is the union of both.
+    let ids = |d: &ArchitectureDiagram| -> HashSet<String> {
+        d.nodes.iter().map(|n| n.id.clone()).collect()
+    };
+    let union: HashSet<String> = ids(&base).union(&ids(&target)).cloned().collect();
+    assert_eq!(ids(&combined), union);
+    assert!(combined.edges.len() >= base.edges.len().max(target.edges.len()));
 }

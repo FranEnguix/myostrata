@@ -661,6 +661,7 @@ mod tests {
             created_at_ms: 0,
             cancel: CancellationToken::new(),
             architecture: Default::default(),
+            diagrams: Default::default(),
         }
     }
 

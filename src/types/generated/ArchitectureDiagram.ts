@@ -5,8 +5,9 @@ import type { DiagramEdge } from "./DiagramEdge";
 import type { DiagramExternal } from "./DiagramExternal";
 import type { DiagramGroup } from "./DiagramGroup";
 import type { DiagramNode } from "./DiagramNode";
+import type { Perspective } from "./Perspective";
 
-export type ArchitectureDiagram = { matchingVersion: number, nodes: Array<DiagramNode>, groups: Array<DiagramGroup>, edges: Array<DiagramEdge>, externals: Array<DiagramExternal>, totals: ComparisonTotals, baseCoverage: AnalysisCoverage, targetCoverage: AnalysisCoverage, 
+export type ArchitectureDiagram = { perspective: Perspective, matchingVersion: number, nodes: Array<DiagramNode>, groups: Array<DiagramGroup>, edges: Array<DiagramEdge>, externals: Array<DiagramExternal>, totals: ComparisonTotals, baseCoverage: AnalysisCoverage, targetCoverage: AnalysisCoverage, 
 /**
  * Some values are unknown because a work or byte budget was reached.
  */

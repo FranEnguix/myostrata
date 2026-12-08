@@ -209,8 +209,11 @@ B's definition and A's former name, qualified name and path; A-only
 declarations, members, relationships and groups with A's definitions,
 marked deleted; group summaries that count each node once and add line
 changes only for top-level declarations and module rows, so nested source
-is not counted twice. A comparison generation computes its diagram once, on
-first request (`get_architecture`), on blocking threads; progress goes to
+is not counted twice. The base and target perspectives show only A's or
+only B's definitions under the same node, edge and group identifiers, so a
+pin or a position survives switching views. A comparison generation
+analyzes and compares once, and builds each perspective once, on first
+request (`get_architecture`), on blocking threads; progress goes to
 the requesting window as `architecture-progress` events, and superseding
 the generation cancels the work without caching anything. Documentation
 and relationship evidence stay out of the payload, and past 200,000 member

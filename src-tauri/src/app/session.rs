@@ -11,9 +11,9 @@ use crate::analysis::snapshot::{
     AnalysisCache, AnalysisLimits, AnalysisProgress, ProgressSink, SnapshotAnalysis,
 };
 use crate::comparison::architecture::{compare_snapshots, ArchitectureComparison};
-use crate::comparison::diagram::{build_diagram, ArchitectureDiagram};
+use crate::comparison::diagram::{build_diagram, ArchitectureDiagram, Perspective};
 use crate::comparison::files::compare_files;
-use crate::comparison::{Comparison, EndpointLabel};
+use crate::comparison::{ComparedArchitecture, Comparison, EndpointLabel};
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::git::{GitRuntime, ObjectContent, ObjectId, ObjectKind, ObjectReader};
 use crate::repository::RepositoryLocation;
@@ -226,23 +226,40 @@ impl RepoSession {
             .2)
     }
 
-    /// The combined architecture diagram of a comparison generation,
-    /// computed once and shared by every caller. It stops, uncached, when
-    /// the generation is superseded or the session closes.
+    /// A comparison generation's diagram from one perspective. Both
+    /// snapshots are analyzed and compared once per generation and each
+    /// perspective is built once, shared by every caller. Work stops,
+    /// uncached, when the generation is superseded or the session closes.
     pub async fn architecture(
         &self,
         comparison: &Comparison,
+        perspective: Perspective,
         progress: Option<ArchitectureProgress>,
     ) -> AppResult<Arc<ArchitectureDiagram>> {
         let cancel = comparison.cancel.clone();
-        let diagram = comparison
+        let compared = comparison
             .architecture
             .get_or_try_init(|| async {
                 let (base, target, changes) = self
                     .analyze_comparison(comparison, cancel.clone(), progress)
                     .await?;
+                Ok::<_, AppError>(Arc::new(ComparedArchitecture {
+                    base,
+                    target,
+                    changes,
+                }))
+            })
+            .await?
+            .clone();
+        let diagram = comparison.diagrams[perspective.index()]
+            .get_or_try_init(|| async {
                 let diagram = tokio::task::spawn_blocking(move || {
-                    build_diagram(&base.architecture, &target.architecture, &changes)
+                    build_diagram(
+                        &compared.base.architecture,
+                        &compared.target.architecture,
+                        &compared.changes,
+                        perspective,
+                    )
                 })
                 .await
                 .map_err(|_| AppError::internal("Building the diagram stopped unexpectedly."))?;
@@ -394,6 +411,7 @@ impl RepoSession {
                 created_at_ms: now_ms(),
                 cancel,
                 architecture: Default::default(),
+                diagrams: Default::default(),
             }),
             refs,
         ))

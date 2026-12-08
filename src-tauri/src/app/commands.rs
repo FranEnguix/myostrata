@@ -11,7 +11,7 @@ use super::dto::*;
 use super::file_diff::file_diff;
 use super::session::{ArchitectureProgress, RepoSession};
 use super::AppState;
-use crate::comparison::diagram::ArchitectureDiagram;
+use crate::comparison::diagram::{ArchitectureDiagram, Perspective};
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::git::ObjectId;
 use crate::repository::discover;
@@ -274,15 +274,16 @@ pub async fn get_file_diff(
     .await
 }
 
-/// The combined architecture diagram of a comparison generation. Analysis
-/// runs once per generation and is shared; progress is reported to the
-/// calling window, and a superseded generation fails as stale.
+/// A comparison generation's architecture diagram from one perspective.
+/// Analysis runs once per generation and is shared; progress is reported to
+/// the calling window, and a superseded generation fails as stale.
 #[tauri::command]
 pub async fn get_architecture(
     window: Window,
     state: State<'_, AppState>,
     session_id: String,
     comparison_id: u32,
+    perspective: Perspective,
 ) -> AppResult<Arc<ArchitectureDiagram>> {
     require_main(&window)?;
     let session = state.session(&session_id).await?;
@@ -300,7 +301,10 @@ pub async fn get_architecture(
             },
         );
     });
-    match session.architecture(&comparison, Some(progress)).await {
+    match session
+        .architecture(&comparison, perspective, Some(progress))
+        .await
+    {
         Err(error) if error.code == ErrorCode::Cancelled => Err(AppError::new(
             ErrorCode::StaleGeneration,
             "A newer comparison replaced this one.",

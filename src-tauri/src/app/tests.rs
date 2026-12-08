@@ -5,6 +5,7 @@
 use super::dto::ComparisonDto;
 use super::session::RepoSession;
 use crate::comparison::architecture::{ChangeStatus, SymbolMatchStrategy};
+use crate::comparison::diagram::Perspective;
 use crate::comparison::files::FileStatus;
 use crate::error::ErrorCode;
 use crate::repository::discover;
@@ -290,7 +291,10 @@ fn passive_analysis_runs_no_repository_programs_and_writes_nothing() {
                     .await
                     .unwrap();
             }
-            session.architecture(&comparison, None).await.unwrap();
+            session
+                .architecture(&comparison, Perspective::Combined, None)
+                .await
+                .unwrap();
         });
     }
     block_on(async {
@@ -393,10 +397,13 @@ fn architecture_is_built_once_per_generation_and_stops_when_superseded() {
             counter.fetch_add(1, Ordering::Relaxed);
         });
         let one = session
-            .architecture(&comparison, Some(progress))
+            .architecture(&comparison, Perspective::Combined, Some(progress))
             .await
             .unwrap();
-        let two = session.architecture(&comparison, None).await.unwrap();
+        let two = session
+            .architecture(&comparison, Perspective::Combined, None)
+            .await
+            .unwrap();
         assert!(Arc::ptr_eq(&one, &two), "computed once");
         assert!(reports.load(Ordering::Relaxed) > 0, "progress was reported");
         let user = one
@@ -412,8 +419,12 @@ fn architecture_is_built_once_per_generation_and_stops_when_superseded() {
     let _newer = compare(&session, Endpoint::Head, Endpoint::Index);
     block_on(async {
         let comparison = session.comparison(older.comparison_id).await.unwrap();
-        let error = session.architecture(&comparison, None).await.unwrap_err();
+        let error = session
+            .architecture(&comparison, Perspective::Combined, None)
+            .await
+            .unwrap_err();
         assert_eq!(error.code, ErrorCode::Cancelled);
         assert!(comparison.architecture.get().is_none(), "nothing cached");
+        assert!(comparison.diagrams.iter().all(|d| d.get().is_none()));
     });
 }
