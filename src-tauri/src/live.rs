@@ -45,7 +45,7 @@ const QUEUE: usize = 8192;
 const MAX_IGNORE_CHECK: usize = 2000;
 /// Most ignored directories remembered.
 const MAX_IGNORED_DIRS: usize = 20_000;
-/// Most refs and changed files included in a fingerprint.
+/// Most refs included in a fingerprint.
 const MAX_FINGERPRINT_ENTRIES: usize = 50_000;
 
 /// What changed since the last report. Consumers recompute only what
@@ -286,28 +286,32 @@ pub fn worktree_directories(
     Some(found)
 }
 
-/// A digest of everything a change would alter: HEAD, the index, refs and
-/// the status of every changed or untracked file with its size and time.
+/// A digest of everything a change would alter: HEAD, the index, refs, and
+/// the type, size and time of every tracked or untracked, non-ignored file.
+///
+/// Files are compared by their metadata only. `git status` is never used: to
+/// compare a file whose timestamp changed it runs the clean filters that the
+/// repository's configuration names.
 pub async fn fingerprint(
     runtime: &Arc<GitRuntime>,
     location: &RepositoryLocation,
     cancel: CancellationToken,
 ) -> AppResult<[u8; 32]> {
-    let status = runtime
+    let files = runtime
         .command(&location.worktree_root)
         .args([
-            "status",
-            "--porcelain=v2",
+            "ls-files",
             "-z",
-            "--untracked-files=all",
-            "--ignore-submodules=all",
+            "--cached",
+            "--others",
+            "--exclude-standard",
         ])
         .output_limit(256 * 1024 * 1024)
         .cancel_token(cancel)
         .run_success()
         .await?;
     let location = location.clone();
-    tokio::task::spawn_blocking(move || digest_state(&location, &status))
+    tokio::task::spawn_blocking(move || digest_state(&location, &files))
         .await
         .map_err(|_| AppError::internal("The repository check stopped unexpectedly."))
 }
@@ -317,6 +321,15 @@ fn stamp(hasher: &mut Sha256, path: &Path) {
     hasher.update(path.to_string_lossy().as_bytes());
     hasher.update([0]);
     if let Some(meta) = meta {
+        let kind = meta.file_type();
+        hasher.update([
+            u8::from(kind.is_file()),
+            u8::from(kind.is_dir()),
+            u8::from(kind.is_symlink()),
+            u8::from(meta.permissions().readonly()),
+        ]);
+        #[cfg(unix)]
+        hasher.update(std::os::unix::fs::PermissionsExt::mode(&meta.permissions()).to_le_bytes());
         hasher.update(meta.len().to_le_bytes());
         let modified = meta
             .modified()
@@ -327,7 +340,7 @@ fn stamp(hasher: &mut Sha256, path: &Path) {
     }
 }
 
-fn digest_state(location: &RepositoryLocation, status: &[u8]) -> [u8; 32] {
+fn digest_state(location: &RepositoryLocation, files: &[u8]) -> [u8; 32] {
     let mut hasher = Sha256::new();
     hasher.update(std::fs::read(location.git_dir.join("HEAD")).unwrap_or_default());
     stamp(&mut hasher, &location.git_dir.join("index"));
@@ -353,37 +366,19 @@ fn digest_state(location: &RepositoryLocation, status: &[u8]) -> [u8; 32] {
     for path in &refs {
         stamp(&mut hasher, path);
     }
-    hasher.update(status);
-    for path in status_paths(status).take(MAX_FINGERPRINT_ENTRIES) {
+    hasher.update(files);
+    let mut previous: &[u8] = &[];
+    for path in split_nul(files) {
+        // Unmerged paths are listed once per stage.
+        if path == previous {
+            continue;
+        }
+        previous = path;
         if let Ok(text) = std::str::from_utf8(path) {
             stamp(&mut hasher, &location.worktree_root.join(text));
         }
     }
     hasher.finalize().into()
-}
-
-/// The paths in `git status --porcelain=v2 -z` output.
-fn status_paths(status: &[u8]) -> impl Iterator<Item = &[u8]> {
-    let mut records = split_nul(status);
-    std::iter::from_fn(move || loop {
-        let record = records.next()?;
-        // Fields before the path: ordinary 8, renamed 9 (then the original
-        // path as its own record), unmerged 10, untracked and ignored 1.
-        let (fields, renamed) = match record.first() {
-            Some(b'1') => (8, false),
-            Some(b'2') => (9, true),
-            Some(b'u') => (10, false),
-            Some(b'?') | Some(b'!') => (1, false),
-            _ => continue,
-        };
-        if renamed {
-            records.next();
-        }
-        let path = record.splitn(fields + 1, |b| *b == b' ').nth(fields);
-        if let Some(path) = path {
-            return Some(path);
-        }
-    })
 }
 
 enum Signal {
@@ -807,31 +802,10 @@ mod tests {
     }
 
     #[test]
-    fn reads_paths_from_porcelain_status() {
-        let status = b"1 .M N... 100644 100644 100644 abc abc src/a b.rs\0\
-2 R. N... 100644 100644 100644 abc abc R100 new.rs\0old.rs\0\
-u UU N... 100644 100644 100644 100644 a b c conflict.rs\0\
-? untracked file.txt\0# branch.head main\0";
-        let paths: Vec<&[u8]> = status_paths(status).collect();
-        assert_eq!(
-            paths,
-            [
-                b"src/a b.rs".as_slice(),
-                b"new.rs".as_slice(),
-                b"conflict.rs".as_slice(),
-                b"untracked file.txt".as_slice()
-            ]
-        );
-    }
-
-    #[test]
     fn fingerprints_change_with_the_working_tree_and_refs() {
         use crate::test_support::{block_on, Fixture};
         let fx = Fixture::new();
-        fx.write(
-            "a.txt", "one
-",
-        );
+        fx.write("a.txt", "one\n");
         fx.commit_all("first");
         block_on(async {
             let runtime = fx.runtime();
@@ -841,23 +815,48 @@ u UU N... 100644 100644 100644 100644 a b c conflict.rs\0\
             let print = || fingerprint(&runtime, &location, CancellationToken::new());
             let first = print().await.unwrap();
             assert_eq!(print().await.unwrap(), first);
-            fx.write(
-                "a.txt", "two
-",
-            );
+            fx.write("a.txt", "two\n");
             let edited = print().await.unwrap();
             assert_ne!(edited, first);
-            fx.write(
-                "a.txt", "three
-",
-            );
+            fx.write("a.txt", "three\n");
             // Still "modified", but with other contents.
             assert_ne!(print().await.unwrap(), edited);
+            fx.write("new.txt", "untracked\n");
+            let untracked = print().await.unwrap();
+            assert_ne!(untracked, edited);
             fx.commit_all("second");
             let committed = print().await.unwrap();
             fx.git(&["branch", "topic"]);
             assert_ne!(print().await.unwrap(), committed);
         });
+    }
+
+    #[test]
+    fn fingerprints_never_run_repository_filters() {
+        use crate::test_support::{block_on, Fixture};
+        let fx = Fixture::new();
+        fx.write(".gitattributes", "* filter=probe\n");
+        fx.write("a.txt", "same\n");
+        fx.commit_all("first");
+        // A clean filter from the repository's own configuration, which
+        // `git status` would run to compare a file whose timestamp changed.
+        fx.git(&[
+            "config",
+            "filter.probe.clean",
+            "echo ran > ../filter-ran; cat",
+        ]);
+        fx.write("a.txt", "same\n");
+        let marker = fx.root.parent().unwrap().join("filter-ran");
+        block_on(async {
+            let runtime = fx.runtime();
+            let location = crate::repository::discover(&runtime, &fx.root)
+                .await
+                .unwrap();
+            fingerprint(&runtime, &location, CancellationToken::new())
+                .await
+                .unwrap();
+        });
+        assert!(!marker.exists(), "a repository filter ran");
     }
 
     /// Waits for a report satisfying `want`, failing on a timeout.

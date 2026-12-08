@@ -55,7 +55,9 @@ without following symbolic links or junctions, and hashed with Git's blob
 format to compare them with the index and commits.
 `app::tests::passive_analysis_runs_no_repository_programs_and_writes_nothing`
 installs canary hooks, filters, textconv, fsmonitor, pager and external diff
-programs and checks that none runs and that `.git` stays byte-identical.
+programs and checks that none runs and that `.git` stays byte-identical;
+`live::tests::fingerprints_never_run_repository_filters` does the same for
+live-update checks.
 
 ## Comparisons and generations
 
@@ -74,8 +76,10 @@ recomputes only when affected, one automatic refresh at a time. Watching
 excludes object databases, ignored directories and nested repositories; on
 Linux, where watches are per directory, they are not watched at all, and past
 16,384 directories, or without notifications, a fingerprint of HEAD, the
-index, refs and the status of changed files is compared every 5 seconds and
-whenever the main window regains focus.
+index, refs and the type, size and modification time of every tracked or
+untracked, non-ignored file (listed by `ls-files`) is compared every 5 seconds
+and whenever the main window regains focus. `git status` is never used, since
+comparing a file whose timestamp changed runs the repository's clean filters.
 
 Comparison windows compute their own comparisons through the same session (and
 therefore the same snapshot and blob caches) without disturbing the main
