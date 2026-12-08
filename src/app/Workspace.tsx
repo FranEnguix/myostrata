@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 
 import { SidePanel } from "../components/SidePanel";
+import { ArchitectureDetails } from "../features/architecture/ArchitectureDetails";
+import { AnalysisProgressText, ArchitectureView } from "../features/architecture/ArchitectureView";
+import { listenForArchitectureProgress, useArchitectureStore } from "../features/architecture/store";
 import { ChangedFilesView } from "../features/comparison/ChangedFilesView";
 import { ComparisonDetails } from "../features/comparison/ComparisonDetails";
 import { CompareWindowsMenu } from "../features/comparison/CompareWindowsMenu";
@@ -44,6 +47,23 @@ export function Workspace() {
   const closeRepository = useMainStore((s) => s.closeRepository);
   const notice = useMainStore((s) => s.notice);
   const dismissNotice = useMainStore((s) => s.dismissNotice);
+  const architecture = useArchitectureStore((s) => s.load);
+
+  useEffect(() => {
+    let stop: (() => void) | null = null;
+    let active = true;
+    listenForArchitectureProgress().then(
+      (unlisten) => {
+        if (active) stop = unlisten;
+        else unlisten();
+      },
+      () => undefined,
+    );
+    return () => {
+      active = false;
+      stop?.();
+    };
+  }, []);
 
   const panels = settings?.panels;
   const [leftWidth, setLeftWidth] = useState(panels?.leftWidth ?? 300);
@@ -168,13 +188,7 @@ export function Workspace() {
               <strong>{t.comparison.incomplete}.</strong> {t.comparison.incompleteHint}
             </div>
           ) : null}
-          {view === "files" ? (
-            <ChangedFilesView />
-          ) : (
-            <div className="empty-state">
-              <p>{t.views.architecture}</p>
-            </div>
-          )}
+          {view === "files" ? <ChangedFilesView /> : <ArchitectureView />}
         </main>
 
         <SidePanel
@@ -188,18 +202,25 @@ export function Workspace() {
           onResizeEnd={(w) => savePanels({ rightWidth: w })}
           onToggle={() => savePanels({ rightCollapsed: !panels.rightCollapsed })}
         >
-          <ComparisonDetails />
+          {view === "architecture" ? <ArchitectureDetails /> : <ComparisonDetails />}
         </SidePanel>
       </div>
 
       <footer className="status-bar" aria-live="polite">
-        <span>{loading ? t.comparison.comparing : t.status.ready}</span>
+        {architecture.status === "loading" && !loading ? (
+          <AnalysisProgressText load={architecture} />
+        ) : (
+          <span>{loading ? t.comparison.comparing : t.status.ready}</span>
+        )}
         <span>{session.repository.displayName}</span>
         <span>{headLabel(session.refs.head)}</span>
         {result ? (
           <span>
             {result.totals.changedFiles} files · +{result.totals.addedLines} −{result.totals.removedLines}
           </span>
+        ) : null}
+        {architecture.status === "ready" ? (
+          <span>{t.architecture.components(architecture.diagram.nodes.length)}</span>
         ) : null}
         <span className="status-spacer" />
         <span>{t.status.live}</span>

@@ -1244,3 +1244,630 @@ input[type="text"] {
     border-color: Highlight;
   }
 }
+
+/* ---------- Architecture view ---------- */
+
+.architecture {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.diagram-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.diagram-filters {
+  position: relative;
+}
+
+.diagram-filters > summary {
+  list-style: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-surface);
+}
+
+.diagram-filters > summary::-webkit-details-marker {
+  display: none;
+}
+
+.diagram-filters[open] > summary {
+  background: var(--bg-hover);
+}
+
+.filter-popover {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  display: flex;
+  gap: 16px;
+  padding: 10px 12px;
+  background: var(--bg-surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 18%);
+}
+
+.filter-popover fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.filter-popover legend {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.diagram-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-page);
+  outline: none;
+  touch-action: none;
+}
+
+.diagram-canvas:focus-visible {
+  box-shadow: inset var(--focus-ring);
+}
+
+.diagram-overlay {
+  position: absolute;
+  inset: 0;
+}
+
+.diagram-stale {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+}
+
+.diagram-svg {
+  display: block;
+  user-select: none;
+  cursor: default;
+}
+
+.diagram-background {
+  fill: transparent;
+}
+
+.diagram-tooltip {
+  position: absolute;
+  z-index: 30;
+  max-width: min(420px, 80%);
+  padding: 6px 10px;
+  background: var(--bg-surface-raised);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
+  pointer-events: none;
+}
+
+.tooltip-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tooltip-code {
+  display: block;
+  margin: 2px 0;
+  font-size: var(--font-size-small);
+  word-break: break-all;
+}
+
+/* Group frames */
+.arch-group .frame {
+  fill: var(--group-fill);
+  fill-opacity: 0.55;
+  stroke: var(--group-stroke);
+  stroke-width: 1;
+}
+
+.arch-group.gk-external .frame {
+  fill: var(--group-external-fill);
+  stroke: var(--group-external-stroke);
+}
+
+.arch-group.gs-added .frame {
+  stroke: var(--added-text);
+}
+
+.arch-group.gs-deleted .frame {
+  stroke: var(--deleted-text);
+  stroke-dasharray: 6 4;
+}
+
+.arch-group .group-label {
+  font: 600 13.5px var(--font-ui);
+  fill: var(--text-primary);
+}
+
+.arch-group .group-counts {
+  font: 11px var(--font-ui);
+  fill: var(--text-secondary);
+}
+
+.arch-toggle {
+  cursor: pointer;
+}
+
+.arch-toggle rect {
+  fill: var(--bg-surface);
+  stroke: var(--group-stroke);
+}
+
+.arch-toggle text {
+  font: 700 12px var(--font-ui);
+  fill: var(--text-primary);
+}
+
+.arch-toggle:hover rect,
+.arch-toggle:focus-visible rect {
+  stroke: var(--focus);
+  stroke-width: 2;
+}
+
+.arch-toggle:focus,
+.arch-node:focus {
+  outline: none;
+}
+
+/* Relationships */
+.arch-edge .line {
+  fill: none;
+  stroke: var(--uml-line);
+  stroke-width: 1.25;
+}
+
+.arch-edge.ek-realization .line,
+.arch-edge.ek-dependency .line {
+  stroke-dasharray: 6 4;
+}
+
+.arch-edge.es-added .line {
+  stroke: var(--added-text);
+  stroke-width: 1.75;
+}
+
+.arch-edge.es-removed .line {
+  stroke: var(--deleted-text);
+  stroke-width: 1.75;
+}
+
+.arch-edge.es-unknown .line {
+  stroke: var(--unknown-text);
+}
+
+.arch-edge .hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 12;
+  pointer-events: stroke;
+}
+
+.arch-edge:hover .line {
+  stroke-width: 2.5;
+}
+
+.arch-marker .hollow,
+.arch-marker .open {
+  fill: var(--node-body);
+  stroke: var(--uml-line);
+  stroke-width: 1.25;
+  stroke-linejoin: miter;
+}
+
+.arch-marker .open {
+  fill: none;
+}
+
+.arch-marker .solid {
+  fill: var(--uml-line);
+  stroke: var(--uml-line);
+}
+
+.arch-marker.es-added .hollow,
+.arch-marker.es-added .open {
+  stroke: var(--added-text);
+}
+
+.arch-marker.es-added .solid {
+  fill: var(--added-text);
+  stroke: var(--added-text);
+}
+
+.arch-marker.es-removed .hollow,
+.arch-marker.es-removed .open {
+  stroke: var(--deleted-text);
+}
+
+.arch-marker.es-removed .solid {
+  fill: var(--deleted-text);
+  stroke: var(--deleted-text);
+}
+
+.arch-marker.es-unknown .hollow,
+.arch-marker.es-unknown .open {
+  stroke: var(--unknown-text);
+}
+
+.arch-marker.es-unknown .solid {
+  fill: var(--unknown-text);
+  stroke: var(--unknown-text);
+}
+
+.edge-note rect,
+.edge-label rect {
+  fill: var(--bg-surface);
+  fill-opacity: 0.92;
+  stroke: var(--border);
+}
+
+.edge-note text,
+.edge-label text {
+  font: 11px var(--font-ui);
+  fill: var(--text-primary);
+}
+
+.arch-edge.es-added .edge-note text {
+  fill: var(--added-text);
+  font-weight: 700;
+}
+
+.arch-edge.es-removed .edge-note text {
+  fill: var(--deleted-text);
+  font-weight: 700;
+}
+
+/* Boxes */
+.arch-node {
+  cursor: pointer;
+}
+
+.arch-node .box {
+  fill: var(--node-body);
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.arch-node .box.outer {
+  fill: none;
+}
+
+.arch-node .header {
+  fill: var(--node-header);
+}
+
+.arch-node .stereotype {
+  font: 11px var(--font-ui);
+  fill: var(--text-secondary);
+}
+
+.arch-node .name {
+  font: 600 13.5px var(--font-ui);
+  fill: var(--text-primary);
+}
+
+.arch-node.abstract .name {
+  font-style: italic;
+}
+
+.arch-node .summary {
+  font: 11px var(--font-ui);
+  fill: var(--text-secondary);
+}
+
+.arch-node .separator {
+  stroke: var(--border);
+}
+
+.arch-node .badge rect {
+  stroke: none;
+}
+
+.arch-node .badge text {
+  font: 700 11px var(--font-ui);
+  fill: var(--bg-surface);
+}
+
+.arch-node .partial-mark {
+  font: 700 12px var(--font-ui);
+  fill: var(--modified-text);
+}
+
+.arch-node.st-added .box {
+  stroke: var(--added-text);
+  stroke-width: 1.5;
+}
+
+.arch-node.st-added .header {
+  fill: var(--added-fill);
+}
+
+.arch-node.st-added .badge rect {
+  fill: var(--added-text);
+}
+
+.arch-node.st-deleted .box {
+  stroke: var(--deleted-text);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.arch-node.st-deleted .header {
+  fill: var(--deleted-fill);
+}
+
+.arch-node.st-deleted .badge rect {
+  fill: var(--deleted-text);
+}
+
+.arch-node.st-modified .box {
+  stroke: var(--modified-text);
+  stroke-width: 1.5;
+}
+
+.arch-node.st-modified .header {
+  fill: var(--modified-fill);
+}
+
+.arch-node.st-modified .badge rect {
+  fill: var(--modified-text);
+}
+
+.arch-node.st-relocated .box {
+  stroke: var(--moved-text);
+  stroke-width: 1.5;
+}
+
+.arch-node.st-relocated .badge rect {
+  fill: var(--moved-text);
+}
+
+.arch-node.st-relocated.renamed .box {
+  stroke: var(--renamed-text);
+}
+
+.arch-node.st-relocated.renamed .badge rect {
+  fill: var(--renamed-text);
+}
+
+.arch-node.st-unknown .box {
+  stroke: var(--unknown-text);
+  stroke-dasharray: 2 3;
+}
+
+.arch-node.st-unknown .header {
+  fill: url(#arch-unknown-hatch);
+}
+
+.arch-node.st-unknown .badge rect {
+  fill: var(--unknown-text);
+}
+
+.arch-node.vt-external .box {
+  stroke: var(--group-external-stroke);
+  stroke-dasharray: 4 3;
+}
+
+.arch-node.vt-aggregate .box {
+  stroke-width: 1.5;
+}
+
+.arch-node.vt-aggregate .box.outer {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.arch-node:hover .box:not(.outer),
+.arch-node:focus-visible .box:not(.outer) {
+  stroke: var(--focus);
+  stroke-width: 2;
+}
+
+.arch-node .pin-ring {
+  fill: none;
+  stroke: var(--focus);
+  stroke-width: 2.5;
+}
+
+#arch-unknown-hatch .hatch-bg {
+  fill: var(--unchanged-fill);
+}
+
+#arch-unknown-hatch .hatch-line {
+  stroke: var(--border);
+  stroke-width: 2;
+}
+
+/* Member rows */
+.arch-row .row-hit {
+  fill: transparent;
+}
+
+.arch-row.hovered .row-hit,
+.arch-row:hover .row-hit {
+  fill: var(--bg-hover);
+}
+
+.arch-row.pinned .row-hit {
+  fill: var(--group-fill);
+  stroke: var(--focus);
+}
+
+.arch-row .row-text,
+.arch-node .omitted {
+  font: 12px var(--font-mono);
+  fill: var(--text-primary);
+  white-space: pre;
+}
+
+.arch-node .omitted {
+  fill: var(--text-secondary);
+  font-style: italic;
+}
+
+.arch-row.static .row-text {
+  text-decoration: underline;
+}
+
+.arch-row.abstract .row-text {
+  font-style: italic;
+}
+
+.arch-row.st-deleted .row-text {
+  text-decoration: line-through;
+  fill: var(--deleted-text);
+}
+
+.arch-row .row-glyph {
+  font: 700 10px var(--font-mono);
+}
+
+.arch-row.st-added .row-glyph,
+.arch-row.st-added .row-text {
+  fill: var(--added-text);
+}
+
+.arch-row.st-deleted .row-glyph {
+  fill: var(--deleted-text);
+}
+
+.arch-row.st-modified .row-glyph,
+.arch-row.st-modified .row-text {
+  fill: var(--modified-text);
+}
+
+.arch-row.st-relocated .row-glyph {
+  fill: var(--moved-text);
+}
+
+.arch-row.st-unknown .row-glyph {
+  fill: var(--unknown-text);
+}
+
+.arch-row .greek {
+  fill: var(--border);
+}
+
+/* Highlight: everything unrelated to the hovered or pinned element fades. */
+.arch-node,
+.arch-edge {
+  transition: opacity 120ms ease-out;
+}
+
+.arch-node.faded,
+.arch-edge.faded {
+  opacity: 0.16;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arch-node,
+  .arch-edge {
+    transition: none;
+  }
+}
+
+/* Details of a pinned declaration */
+.symbol-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  word-break: break-word;
+}
+
+.status-relocated {
+  color: var(--moved-text);
+  background: var(--group-fill);
+}
+
+.status-badge.placeholder {
+  visibility: hidden;
+}
+
+.button-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+
+.member-list,
+.relation-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+.member-list li,
+.relation-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 0;
+  word-break: break-word;
+}
+
+.member-list code.static {
+  text-decoration: underline;
+}
+
+.member.st-deleted code {
+  text-decoration: line-through;
+}
+
+.relation-mark {
+  display: inline-block;
+  width: 10px;
+  font-weight: 700;
+}
+
+.relation.es-added .relation-mark {
+  color: var(--added-text);
+}
+
+.relation.es-removed .relation-mark {
+  color: var(--deleted-text);
+}
+
+.notation-sample {
+  vertical-align: middle;
+}
+
+.notation-sample line,
+.notation-sample .open {
+  stroke: var(--uml-line);
+  stroke-width: 1.25;
+  fill: none;
+}
+
+.notation-sample .hollow {
+  fill: var(--bg-surface);
+  stroke: var(--uml-line);
+  stroke-width: 1.25;
+}
+
+.notation-sample .solid {
+  fill: var(--uml-line);
+}

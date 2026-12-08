@@ -224,12 +224,27 @@ rows the rows of unchanged declarations are left out (and marked so).
 | Folder | Contents |
 |---|---|
 | `app` | Main-window shell, the Zustand store that sequences requests, themes. |
-| `features` | History panel and graph, changed files, diff view, details panel, repository screens. |
+| `features` | Architecture diagram, history panel and graph, changed files, diff view, details panel, repository screens. |
 | `compare` | The comparison-window UI. |
 | `services` | Typed wrappers around IPC commands and backend events. |
 | `i18n` | All user-visible strings (US English). |
 | `styles` | Design tokens and application styles. |
 | `types/generated` | TypeScript types generated from Rust with `ts-rs` (`npm run bindings`); never edit by hand. |
+
+The Architecture view (`features/architecture`) is a pipeline of pure
+steps: `model.ts` turns the backend diagram, the view, filters and collapsed
+groups into the drawable graph (module rows, aggregates of collapsed groups,
+merged aggregated relationships, external placeholders); `measure.ts` sizes
+boxes from their text; `layout.ts` lays the graph out with ELK (layered,
+orthogonal routing, fixed seed, sorted input) in a module worker, where a
+newer request stops the running one, and validates the geometry (placement,
+overlaps, containment, edge endpoints). The result is drawn as SVG by
+`DiagramLayers.tsx`, which delegates interaction through `data-target`
+attributes; `viewport.ts` holds the pan, zoom, fit and culling math, and
+`interaction.ts` the hover highlight and tooltips. Layout runs only when the
+drawn graph changes: hover, pin and zoom never trigger it. The canvas
+exposes the validation result as `data-layout` (`pending`, `ok`, `invalid`,
+`error` or `empty`).
 
 The Content Security Policy allows only bundled scripts and styles and IPC
 connections. The UI renders source text as text, never as HTML.

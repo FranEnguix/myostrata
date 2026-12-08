@@ -16,40 +16,7 @@ export function ComparisonDetails() {
 
   return (
     <div className="details">
-      {result ? (
-        <section aria-labelledby="details-summary">
-          <h2 id="details-summary">{t.details.summary}</h2>
-          <dl className="facts">
-            <dt>{t.comparison.base}</dt>
-            <dd>{result.base.unborn ? t.endpoints.noCommits : result.base.title}</dd>
-            <dt>{t.comparison.target}</dt>
-            <dd>{result.target.unborn ? t.endpoints.noCommits : result.target.title}</dd>
-            <dt>{t.details.changedFiles}</dt>
-            <dd>{result.totals.changedFiles.toLocaleString("en-US")}</dd>
-            <dt>{t.details.lines}</dt>
-            <dd>
-              <span className="added-text">+{result.totals.addedLines.toLocaleString("en-US")}</span>{" "}
-              <span className="deleted-text">−{result.totals.removedLines.toLocaleString("en-US")}</span>
-              {result.totals.uncountedFiles > 0 ? (
-                <span className="muted small"> · {t.details.uncounted(result.totals.uncountedFiles)}</span>
-              ) : null}
-            </dd>
-          </dl>
-          {result.diagnostics.length > 0 ? (
-            <details className="diagnostics">
-              <summary>{t.details.diagnostics(result.diagnostics.length)}</summary>
-              <ul>
-                {result.diagnostics.map((d, i) => (
-                  <li key={`${d.path}-${i}`}>
-                    {d.path ? <code>{d.path}</code> : null} {d.message}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          ) : null}
-        </section>
-      ) : null}
-
+      <ComparisonSummary />
       {file && session && result ? (
         <FileDetails
           file={file}
@@ -59,6 +26,46 @@ export function ComparisonDetails() {
         <HowToRead />
       )}
     </div>
+  );
+}
+
+/** The comparison's endpoints and totals. */
+export function ComparisonSummary() {
+  const comparison = useMainStore((s) => s.comparison);
+  const result = currentResult(comparison);
+  if (!result) return null;
+  return (
+    <section aria-labelledby="details-summary">
+      <h2 id="details-summary">{t.details.summary}</h2>
+      <dl className="facts">
+        <dt>{t.comparison.base}</dt>
+        <dd>{result.base.unborn ? t.endpoints.noCommits : result.base.title}</dd>
+        <dt>{t.comparison.target}</dt>
+        <dd>{result.target.unborn ? t.endpoints.noCommits : result.target.title}</dd>
+        <dt>{t.details.changedFiles}</dt>
+        <dd>{result.totals.changedFiles.toLocaleString("en-US")}</dd>
+        <dt>{t.details.lines}</dt>
+        <dd>
+          <span className="added-text">+{result.totals.addedLines.toLocaleString("en-US")}</span>{" "}
+          <span className="deleted-text">−{result.totals.removedLines.toLocaleString("en-US")}</span>
+          {result.totals.uncountedFiles > 0 ? (
+            <span className="muted small"> · {t.details.uncounted(result.totals.uncountedFiles)}</span>
+          ) : null}
+        </dd>
+      </dl>
+      {result.diagnostics.length > 0 ? (
+        <details className="diagnostics">
+          <summary>{t.details.diagnostics(result.diagnostics.length)}</summary>
+          <ul>
+            {result.diagnostics.map((d, i) => (
+              <li key={`${d.path}-${i}`}>
+                {d.path ? <code>{d.path}</code> : null} {d.message}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </section>
   );
 }
 

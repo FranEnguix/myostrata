@@ -1,0 +1,758 @@
+/**
+ * The central Architecture view: the combined UML diagram of the current
+ * comparison with pan, zoom, fit, hover highlighting, pinning, view and
+ * filter controls, and its loading, empty and error states.
+ */
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+
+import { currentResult, useMainStore } from "../../app/store";
+import { t } from "../../i18n/en-US";
+import type { ArchitectureDiagram } from "../../types/generated/ArchitectureDiagram";
+import type { ChangeStatus } from "../../types/generated/ChangeStatus";
+import type { RelationshipKind } from "../../types/generated/RelationshipKind";
+import type { SourceLanguage } from "../../types/generated/SourceLanguage";
+import { DiagramLayers, DiagramMarkers } from "./DiagramLayers";
+import {
+  describe,
+  highlightOf,
+  pinnedTarget,
+  sameTarget,
+  targetOf,
+  type DiagramTarget,
+  type TooltipContent,
+} from "./interaction";
+import { LayoutSuperseded, layoutDiagram, type DiagramLayout } from "./layout";
+import { createMeasure } from "./measure";
+import { visibleGraph, type DiagramView, type VisibleGraph } from "./model";
+import { useArchitectureStore, type ArchitectureLoad } from "./store";
+import {
+  IDENTITY,
+  PAN_THRESHOLD,
+  ZOOM_STEP,
+  contains,
+  expand,
+  fitTransform,
+  showsRows,
+  visibleWorld,
+  zoomAt,
+  type Transform,
+} from "./viewport";
+import type { Rect } from "./layout";
+
+const NO_GROUPS: ReadonlySet<string> = new Set();
+const VIEWS: DiagramView[] = ["combined", "base", "target", "changed"];
+const STATUSES: ChangeStatus[] = ["added", "deleted", "modified", "relocated", "unchanged", "unknown"];
+const RELATIONS: RelationshipKind[] = ["generalization", "realization", "association", "dependency", "composition", "aggregation"];
+const PAN_KEY_STEP = 48;
+
+let sharedMeasure: ReturnType<typeof createMeasure> | null = null;
+function measureText() {
+  sharedMeasure ??= createMeasure();
+  return sharedMeasure;
+}
+
+interface Arranged {
+  graph: VisibleGraph;
+  /** The last valid arrangement, kept while a newer one is computed. */
+  layout: DiagramLayout | null;
+  error: string | null;
+}
+
+interface ViewState {
+  t: Transform;
+  rows: boolean;
+  cull: Rect | null;
+  cullK: number;
+}
+
+export function ArchitectureView() {
+  const session = useMainStore((s) => s.session);
+  const comparison = useMainStore((s) => s.comparison);
+  const result = currentResult(comparison);
+  const sessionId = session?.id ?? null;
+  const comparisonId = result?.comparisonId ?? null;
+
+  const load = useArchitectureStore((s) => s.load);
+  const diagram = useArchitectureStore((s) => s.shown);
+  const filters = useArchitectureStore((s) => s.filters);
+  const collapsed = useArchitectureStore((s) => s.collapsed);
+  const pinned = useArchitectureStore((s) => s.pinned);
+  const requestedSession = useArchitectureStore((s) => s.sessionId);
+  const requestedComparison = useArchitectureStore((s) => s.comparisonId);
+  const request = useArchitectureStore((s) => s.request);
+  const pin = useArchitectureStore((s) => s.pin);
+  const toggleGroup = useArchitectureStore((s) => s.toggleGroup);
+
+  // Ask for the diagram of the comparison on display.
+  useEffect(() => {
+    if (sessionId === null || comparisonId === null) return;
+    if (requestedSession === sessionId && requestedComparison === comparisonId) return;
+    void request(sessionId, comparisonId);
+  }, [sessionId, comparisonId, requestedSession, requestedComparison, request]);
+
+  const measure = measureText();
+  const graph = useMemo(
+    () => (diagram ? visibleGraph(diagram, filters, collapsed ?? NO_GROUPS) : null),
+    [diagram, filters, collapsed],
+  );
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const sizeRef = useRef({ width: 0, height: 0 });
+  // Resume where the view was left, e.g. after visiting Changed files.
+  const [view, setViewState] = useState<ViewState>(() => {
+    const saved = useArchitectureStore.getState().viewport;
+    return { t: saved ?? IDENTITY, rows: showsRows(saved?.k ?? 1, true), cull: null, cullK: saved?.k ?? 1 };
+  });
+  const viewRef = useRef(view);
+  const fitPending = useRef(useArchitectureStore.getState().viewport === null);
+  /** The last layout drawn, for handlers outside React's render. */
+  const layoutRef = useRef<DiagramLayout | null>(null);
+  /** A declaration to center once a layout places it. */
+  const pendingReveal = useRef<string | null>(null);
+
+  const apply = useCallback((next: Transform) => {
+    const previous = viewRef.current;
+    const { width, height } = sizeRef.current;
+    let { cull, cullK } = previous;
+    if (width > 0 && height > 0) {
+      const world = visibleWorld(next, width, height);
+      // Re-cull only when the view leaves the drawn margin or the zoom changes a lot.
+      if (!cull || !contains(cull, world) || next.k > cullK * 1.5 || next.k < cullK / 1.5) {
+        cull = expand(world, 0.5);
+        cullK = next.k;
+      }
+    } else {
+      cull = null;
+    }
+    const state = { t: next, rows: showsRows(next.k, previous.rows), cull, cullK };
+    viewRef.current = state;
+    setViewState(state);
+  }, []);
+
+  /** Centers a declaration's box (or the box holding its row) if it is out of view. */
+  const centerOn = useCallback(
+    (placedLayout: DiagramLayout, id: string): boolean => {
+      const target = pinnedTarget(placedLayout, id);
+      const visual = target?.type === "node" ? target.id : target?.type === "row" ? target.node : null;
+      const placed = visual ? placedLayout.nodes.find((n) => n.visual.id === visual) : undefined;
+      const { width, height } = sizeRef.current;
+      if (!placed || width === 0 || height === 0) return false;
+      const current = viewRef.current.t;
+      if (contains(visibleWorld(current, width, height), placed)) return true;
+      apply({
+        k: current.k,
+        x: width / 2 - (placed.x + placed.width / 2) * current.k,
+        y: height / 2 - (placed.y + placed.height / 2) * current.k,
+      });
+      return true;
+    },
+    [apply],
+  );
+
+  const [arranged, setArranged] = useState<Arranged | null>(null);
+  const layout = arranged?.layout ?? null;
+  const arranging = graph !== null && graph.nodes.length > 0 && arranged?.graph !== graph;
+
+  const previousSession = useRef(sessionId);
+  useEffect(() => {
+    if (previousSession.current !== sessionId) fitPending.current = true;
+    previousSession.current = sessionId;
+  }, [sessionId]);
+
+  useEffect(() => {
+    return () => useArchitectureStore.getState().saveViewport(viewRef.current.t);
+  }, []);
+
+  /** Fits the diagram the first time both it and the canvas size are known. */
+  const fitIfPending = useCallback(() => {
+    const placed = layoutRef.current;
+    const { width, height } = sizeRef.current;
+    if (!fitPending.current || !placed || width === 0 || height === 0) return;
+    fitPending.current = false;
+    apply(fitTransform({ x: 0, y: 0, width: placed.width, height: placed.height }, width, height));
+  }, [apply]);
+
+  useEffect(() => {
+    if (!graph || graph.nodes.length === 0) return;
+    let live = true;
+    layoutDiagram(graph, measure).then(
+      (next) => {
+        if (!live) return;
+        setArranged({ graph, layout: next, error: null });
+        layoutRef.current = next;
+        fitIfPending();
+        if (pendingReveal.current !== null && centerOn(next, pendingReveal.current)) pendingReveal.current = null;
+      },
+      (error: unknown) => {
+        if (!live || error instanceof LayoutSuperseded) return;
+        const message = error instanceof Error ? error.message : String(error);
+        setArranged((previous) => ({ graph, layout: previous?.layout ?? null, error: message }));
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [graph, measure, centerOn, fitIfPending]);
+
+  // Keep the diagram's center when the panels or the window resize.
+  useEffect(() => {
+    const element = containerRef.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const box = entries[0]?.contentRect;
+      if (!box) return;
+      const previous = sizeRef.current;
+      sizeRef.current = { width: box.width, height: box.height };
+      const current = viewRef.current.t;
+      if (previous.width > 0 && previous.height > 0) {
+        apply({
+          ...current,
+          x: current.x + (box.width - previous.width) / 2,
+          y: current.y + (box.height - previous.height) / 2,
+        });
+      } else {
+        apply(current);
+        fitIfPending();
+      }
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [apply, fitIfPending]);
+
+  // Wheel zoom at the pointer; the listener must not be passive to keep the page still.
+  useEffect(() => {
+    const element = containerRef.current;
+    if (!element) return;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const bounds = element.getBoundingClientRect();
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? bounds.height : 1;
+      const factor = Math.min(2, Math.max(0.5, Math.exp(-event.deltaY * unit * 0.0015)));
+      apply(zoomAt(viewRef.current.t, factor, event.clientX - bounds.left, event.clientY - bounds.top));
+    };
+    element.addEventListener("wheel", onWheel, { passive: false });
+    return () => element.removeEventListener("wheel", onWheel);
+  }, [apply]);
+
+  const zoomBy = useCallback(
+    (factor: number) => {
+      const { width, height } = sizeRef.current;
+      apply(zoomAt(viewRef.current.t, factor, width / 2, height / 2));
+    },
+    [apply],
+  );
+
+  const fitAll = useCallback(() => {
+    const { width, height } = sizeRef.current;
+    if (!layout || width === 0 || height === 0) return;
+    apply(fitTransform({ x: 0, y: 0, width: layout.width, height: layout.height }, width, height));
+  }, [apply, layout]);
+
+  // Center a declaration revealed from the details panel, now or after the
+  // layout that expands its groups.
+  useEffect(() => {
+    return useArchitectureStore.subscribe((state, previous) => {
+      const reveal = state.revealRequest;
+      if (!reveal || reveal === previous.revealRequest) return;
+      pendingReveal.current = reveal.id;
+      if (layout && state.collapsed === previous.collapsed && centerOn(layout, reveal.id)) {
+        pendingReveal.current = null;
+      }
+    });
+  }, [centerOn, layout]);
+
+  // Pointer: a press becomes a pan only past the threshold, so clicks still pin.
+  const drag = useRef<{ pointer: number; x: number; y: number; from: Transform; panning: boolean } | null>(null);
+  const dragged = useRef(false);
+  const [panning, setPanning] = useState(false);
+  const [hover, setHover] = useState<DiagramTarget | null>(null);
+  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
+
+  const onPointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (event.button !== 0 && event.button !== 1) return;
+    drag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, from: viewRef.current.t, panning: false };
+    dragged.current = false;
+  };
+
+  const onPointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
+    const current = drag.current;
+    if (current && current.pointer === event.pointerId) {
+      const dx = event.clientX - current.x;
+      const dy = event.clientY - current.y;
+      if (!current.panning && Math.hypot(dx, dy) >= PAN_THRESHOLD) {
+        current.panning = true;
+        dragged.current = true;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        setPanning(true);
+        setHover(null);
+        setPointer(null);
+      }
+      if (current.panning) {
+        apply({ k: current.from.k, x: current.from.x + dx, y: current.from.y + dy });
+        return;
+      }
+    }
+    const bounds = containerRef.current?.getBoundingClientRect();
+    if (bounds && hover) setPointer({ x: event.clientX - bounds.left, y: event.clientY - bounds.top });
+  };
+
+  const endDrag = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (drag.current?.pointer !== event.pointerId) return;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    drag.current = null;
+    setPanning(false);
+  };
+
+  const onPointerOver = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (panning) return;
+    const target = targetOf(event.target);
+    const effective = target?.type === "toggle" ? null : target;
+    if (!sameTarget(effective, hover)) setHover(effective);
+    const bounds = containerRef.current?.getBoundingClientRect();
+    if (bounds) setPointer({ x: event.clientX - bounds.left, y: event.clientY - bounds.top });
+  };
+
+  const activate = (target: DiagramTarget | null) => {
+    if (!target) {
+      pin(null);
+      return;
+    }
+    switch (target.type) {
+      case "toggle":
+        toggleGroup(target.id);
+        return;
+      case "node": {
+        const placed = layout?.nodes.find((n) => n.visual.id === target.id);
+        if (placed?.visual.type === "aggregate") toggleGroup(placed.visual.group.id);
+        else if (placed?.visual.type === "symbol") pin(target.id);
+        return;
+      }
+      case "row": {
+        const placed = layout?.nodes.find((n) => n.visual.id === target.node);
+        const row = placed?.visual.type === "symbol" ? placed.visual.rows.find((r) => r.id === target.row) : undefined;
+        pin(row?.nodeId ?? target.node);
+        return;
+      }
+      case "group": {
+        const placed = layout?.groups.find((g) => g.group.id === target.id);
+        if (placed?.group.moduleNode && diagram?.nodes.some((n) => n.id === placed.group.moduleNode)) {
+          pin(placed.group.moduleNode);
+        } else {
+          pin(null);
+        }
+        return;
+      }
+      case "edge":
+        return;
+    }
+  };
+
+  const onClick = (event: React.MouseEvent<SVGSVGElement>) => {
+    if (dragged.current) {
+      dragged.current = false;
+      return;
+    }
+    activate(targetOf(event.target));
+  };
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const current = viewRef.current.t;
+    switch (event.key) {
+      case "f":
+      case "F":
+        fitAll();
+        break;
+      case "+":
+      case "=":
+        zoomBy(ZOOM_STEP);
+        break;
+      case "-":
+      case "_":
+      case "−":
+        zoomBy(1 / ZOOM_STEP);
+        break;
+      case "Escape":
+        setHover(null);
+        pin(null);
+        break;
+      case "ArrowLeft":
+        apply({ ...current, x: current.x + PAN_KEY_STEP });
+        break;
+      case "ArrowRight":
+        apply({ ...current, x: current.x - PAN_KEY_STEP });
+        break;
+      case "ArrowUp":
+        apply({ ...current, y: current.y + PAN_KEY_STEP });
+        break;
+      case "ArrowDown":
+        apply({ ...current, y: current.y - PAN_KEY_STEP });
+        break;
+      case "Enter":
+      case " ": {
+        const target = targetOf(event.target);
+        if (!target) return;
+        activate(target);
+        break;
+      }
+      default:
+        return;
+    }
+    event.preventDefault();
+  };
+
+  const pinnedOn = useMemo(() => pinnedTarget(layout, pinned), [layout, pinned]);
+  const focusTarget = hover ?? pinnedOn;
+  const highlight = useMemo(() => highlightOf(layout, focusTarget), [layout, focusTarget]);
+  const tooltip: TooltipContent | null = useMemo(
+    () => (hover && layout && diagram && !panning ? describe(hover, diagram, layout) : null),
+    [hover, layout, diagram, panning],
+  );
+
+  const empty = emptyState(load, diagram, graph, filters.view);
+  const layoutStatus = empty
+    ? "empty"
+    : !layout
+      ? arranged?.error
+        ? "error"
+        : "pending"
+      : arranging
+        ? "pending"
+        : layout.problems.length > 0
+          ? "invalid"
+          : "ok";
+
+  return (
+    <div className="architecture">
+      <ArchitectureToolbar
+        graph={graph}
+        diagram={diagram}
+        onZoomIn={() => zoomBy(ZOOM_STEP)}
+        onZoomOut={() => zoomBy(1 / ZOOM_STEP)}
+        onFit={fitAll}
+      />
+      <ArchitectureBanners diagram={diagram} layout={layout} arrangedError={arranged?.error ?? null} />
+      <div
+        ref={containerRef}
+        className="diagram-canvas"
+        tabIndex={0}
+        role="group"
+        aria-label={t.architecture.diagramLabel}
+        aria-busy={layoutStatus === "pending"}
+        data-layout={layoutStatus}
+        data-error={arranged?.error ?? undefined}
+        onKeyDown={onKeyDown}
+      >
+        {layout && !empty ? (
+          <svg
+            className={`diagram-svg${highlight ? " has-highlight" : ""}${view.rows ? "" : " no-rows"}`}
+            width="100%"
+            height="100%"
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            onPointerOver={onPointerOver}
+            onPointerLeave={() => {
+              setHover(null);
+              setPointer(null);
+            }}
+            onClick={onClick}
+          >
+            <DiagramMarkers />
+            <rect className="diagram-background" width="100%" height="100%" />
+            <g transform={`translate(${view.t.x},${view.t.y}) scale(${view.t.k})`}>
+              <DiagramLayers
+                layout={layout}
+                cull={view.cull}
+                rows={view.rows}
+                highlight={highlight}
+                pinned={pinnedOn?.type === "node" ? pinnedOn.id : null}
+                pinnedRow={pinnedOn?.type === "row" ? pinnedOn.row : null}
+                measure={measure}
+              />
+            </g>
+          </svg>
+        ) : null}
+        {empty ? <div className="empty-state diagram-overlay">{empty}</div> : null}
+        {!empty && !layout ? (
+          <div className="empty-state diagram-overlay" role="status">
+            {arranged?.error ? (
+              <p className="error-text">{t.architecture.layoutFailed}</p>
+            ) : load.status === "loading" && !diagram ? (
+              <p>
+                <AnalysisProgressText load={load} />
+              </p>
+            ) : load.status === "error" && !diagram ? (
+              <>
+                <p className="error-text">{load.error.message}</p>
+                <button
+                  type="button"
+                  onClick={() => sessionId && comparisonId !== null && void request(sessionId, comparisonId)}
+                >
+                  {t.common.retry}
+                </button>
+              </>
+            ) : (
+              <p>{t.architecture.laying}</p>
+            )}
+          </div>
+        ) : null}
+        {layout && !empty && (arranging || load.status === "loading") ? (
+          <span className="badge stale diagram-stale">{t.architecture.stale}</span>
+        ) : null}
+        {tooltip && pointer ? <DiagramTooltip content={tooltip} x={pointer.x} y={pointer.y} /> : null}
+      </div>
+    </div>
+  );
+}
+
+function emptyState(
+  load: ArchitectureLoad,
+  diagram: ArchitectureDiagram | null,
+  graph: VisibleGraph | null,
+  view: DiagramView,
+): string | null {
+  if (!diagram || !graph || load.status === "error") return null;
+  if (diagram.baseCoverage.files + diagram.targetCoverage.files === 0) return t.architecture.noSource;
+  if (graph.nodes.length > 0) return null;
+  if (view === "changed") {
+    return diagram.nodes.some((n) => n.status !== "unchanged") ? t.architecture.allFiltered : t.architecture.noChanges;
+  }
+  return graph.filteredNodes > 0 ? t.architecture.allFiltered : t.architecture.noComponents;
+}
+
+export function AnalysisProgressText({ load }: { load: ArchitectureLoad }) {
+  if (load.status !== "loading") return null;
+  const parts = (["base", "target"] as const).flatMap((side) => {
+    const progress = load.progress[side];
+    if (!progress) return [];
+    return [
+      t.architecture.progress(
+        t.architecture.side[side],
+        t.architecture.phase[progress.phase],
+        progress.done,
+        progress.total,
+      ),
+    ];
+  });
+  return (
+    <span>
+      {t.architecture.analyzing}
+      {parts.length ? <span className="muted"> {parts.join(" · ")}</span> : null}
+    </span>
+  );
+}
+
+function ArchitectureToolbar({
+  graph,
+  diagram,
+  onZoomIn,
+  onZoomOut,
+  onFit,
+}: {
+  graph: VisibleGraph | null;
+  diagram: ArchitectureDiagram | null;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
+  onFit: () => void;
+}) {
+  const filters = useArchitectureStore((s) => s.filters);
+  const setView = useArchitectureStore((s) => s.setView);
+  const setFilters = useArchitectureStore((s) => s.setFilters);
+  const setCollapsed = useArchitectureStore((s) => s.setCollapsed);
+  const languages = useMemo(
+    () => [...new Set<SourceLanguage>(diagram?.nodes.map((n) => n.language) ?? [])].sort(),
+    [diagram],
+  );
+  const toggle = <T,>(list: T[], item: T): T[] => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
+  const activeFilters =
+    filters.hiddenLanguages.length + filters.hiddenStatuses.length + filters.hiddenRelations.length + (filters.showExternals ? 0 : 1);
+
+  return (
+    <div className="diagram-toolbar" role="toolbar" aria-label={t.architecture.diagramLabel}>
+      <div className="segmented" role="radiogroup" aria-label={t.architecture.viewLabel}>
+        {VIEWS.map((v) => (
+          <button
+            key={v}
+            type="button"
+            role="radio"
+            aria-checked={filters.view === v}
+            className={filters.view === v ? "active" : ""}
+            onClick={() => setView(v)}
+          >
+            {t.architecture.views[v]}
+          </button>
+        ))}
+      </div>
+      <details className="diagram-filters">
+        <summary>
+          {t.architecture.filters}
+          {activeFilters > 0 ? <span className="chip subtle">{activeFilters}</span> : null}
+        </summary>
+        <div className="filter-popover">
+          {languages.length > 1 ? (
+            <fieldset>
+              <legend>{t.architecture.details.language}</legend>
+              {languages.map((language) => (
+                <label key={language} className="checkbox">
+                  <input
+                    type="checkbox"
+                    checked={!filters.hiddenLanguages.includes(language)}
+                    onChange={() => setFilters({ hiddenLanguages: toggle(filters.hiddenLanguages, language) })}
+                  />
+                  {t.architecture.languages[language]}
+                </label>
+              ))}
+            </fieldset>
+          ) : null}
+          <fieldset>
+            <legend>{t.architecture.details.status}</legend>
+            {STATUSES.map((status) => (
+              <label key={status} className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={!filters.hiddenStatuses.includes(status)}
+                  onChange={() => setFilters({ hiddenStatuses: toggle(filters.hiddenStatuses, status) })}
+                />
+                {t.architecture.status[status]}
+              </label>
+            ))}
+          </fieldset>
+          <fieldset>
+            <legend>{t.architecture.details.relations}</legend>
+            {RELATIONS.map((kind) => (
+              <label key={kind} className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={!filters.hiddenRelations.includes(kind)}
+                  onChange={() => setFilters({ hiddenRelations: toggle(filters.hiddenRelations, kind) })}
+                />
+                {t.architecture.kinds[kind]}
+              </label>
+            ))}
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={filters.showExternals}
+                onChange={() => setFilters({ showExternals: !filters.showExternals })}
+              />
+              {t.architecture.externals}
+            </label>
+          </fieldset>
+        </div>
+      </details>
+      <button
+        type="button"
+        onClick={() => diagram && setCollapsed(new Set(diagram.groups.filter((g) => !g.parent).map((g) => g.id)))}
+        disabled={!diagram || diagram.groups.length === 0}
+      >
+        {t.architecture.collapseAll}
+      </button>
+      <button type="button" onClick={() => setCollapsed(new Set())} disabled={!diagram}>
+        {t.architecture.expandAll}
+      </button>
+      <span className="toolbar-spacer" />
+      {graph ? (
+        <span className="muted small" aria-live="polite">
+          {t.architecture.components(graph.shownNodes)}
+          {graph.filteredNodes > 0 ? ` · ${t.architecture.hidden(graph.filteredNodes)}` : ""}
+        </span>
+      ) : null}
+      <button type="button" onClick={onZoomOut} title={`${t.architecture.zoomOut} (−)`}>
+        − <span className="visually-hidden">{t.architecture.zoomOut}</span>
+      </button>
+      <button type="button" onClick={onZoomIn} title={`${t.architecture.zoomIn} (+)`}>
+        + <span className="visually-hidden">{t.architecture.zoomIn}</span>
+      </button>
+      <button type="button" onClick={onFit} title={`${t.architecture.fit} (F)`}>
+        {t.architecture.fitShort}
+      </button>
+    </div>
+  );
+}
+
+function ArchitectureBanners({
+  diagram,
+  layout,
+  arrangedError,
+}: {
+  diagram: ArchitectureDiagram | null;
+  layout: DiagramLayout | null;
+  arrangedError: string | null;
+}) {
+  const load = useArchitectureStore((s) => s.load);
+  if (!diagram) return null;
+  const incomplete =
+    diagram.baseCoverage.partial +
+    diagram.baseCoverage.notAnalyzed +
+    diagram.targetCoverage.partial +
+    diagram.targetCoverage.notAnalyzed;
+  return (
+    <>
+      {load.status === "error" ? (
+        <div className="banner error" role="alert">
+          <span>{load.error.message}</span>
+        </div>
+      ) : null}
+      {incomplete > 0 ? (
+        <div className="banner warning" role="status">
+          <span>{t.architecture.incomplete(incomplete)}</span>
+        </div>
+      ) : null}
+      {diagram.limited ? (
+        <div className="banner info" role="status">
+          <span>{t.architecture.limited}</span>
+        </div>
+      ) : null}
+      {layout && layout.problems.length > 0 ? (
+        <div className="banner warning" role="status" title={layout.problems.join("\n")}>
+          <span>{t.architecture.layoutProblems(layout.problems.length)}</span>
+        </div>
+      ) : null}
+      {arrangedError && layout ? (
+        <div className="banner error" role="alert">
+          <span>{t.architecture.layoutFailed}</span>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function DiagramTooltip({ content, x, y }: { content: TooltipContent; x: number; y: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Flip and clamp inside the canvas once the tooltip's size is known.
+  useLayoutEffect(() => {
+    const element = ref.current;
+    const parent = element?.parentElement;
+    if (!element || !parent) return;
+    const width = element.offsetWidth;
+    const height = element.offsetHeight;
+    const room = { width: parent.clientWidth, height: parent.clientHeight };
+    let left = x + 14;
+    let top = y + 16;
+    if (left + width > room.width - 4) left = Math.max(4, x - width - 14);
+    if (top + height > room.height - 4) top = Math.max(4, y - height - 12);
+    element.style.left = `${left}px`;
+    element.style.top = `${top}px`;
+  });
+  return (
+    <div ref={ref} className="diagram-tooltip" role="tooltip">
+      <div className="tooltip-title">
+        {content.status && content.status !== "unchanged" ? (
+          <span className={`status-badge status-${content.status}`} aria-hidden="true">
+            {t.architecture.badge[content.status]}
+          </span>
+        ) : null}
+        <strong>{content.title}</strong>
+      </div>
+      {content.subtitle ? <div className="muted small">{content.subtitle}</div> : null}
+      {content.code ? <code className="tooltip-code">{content.code}</code> : null}
+      {content.lines.map((line) => (
+        <div key={line} className="small">
+          {line}
+        </div>
+      ))}
+    </div>
+  );
+}

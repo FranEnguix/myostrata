@@ -50,10 +50,10 @@ recorded manual evidence), `blocked` (with the reason).
 
 | Item | Status | Notes |
 |---|---|---|
-| Combined/base/target/changed views and filters | todo | |
-| ELK layout in a worker, layout validation | todo | |
-| Hover, pin, details panel, search, group navigation | todo | |
-| Semantic zoom, group collapse, visible-node budget | todo | |
+| Combined/base/target/changed views and filters | done | language, status, relationship-kind and external filters; group/path filter arrives with group navigation |
+| ELK layout in a worker, layout validation | in progress | worker, superseding, validation exposed as `data-layout`; preferred positions and manual arrangement pending |
+| Hover, pin, details panel, search, group navigation | in progress | hover highlight, tooltips, pin, details with related-symbol links done; search and group navigation pending |
+| Semantic zoom, group collapse, visible-node budget | in progress | member rows hidden below 0.85× with hysteresis, collapse/expand, initial collapse by budget, offscreen culling; aggregate level below 0.4× pending |
 | Dependency neighborhood focus | todo | |
 | Heat map and legends | todo | |
 | Themes, accessibility, keyboard support | todo | |
@@ -123,3 +123,5 @@ their reason.
 | 2026-12-08 | Modules and namespaces change through their rows (free functions and values) and relationships, not through every byte they enclose | Nested declarations are components of their own; comparing the enclosing text would mark every module touched by any change and count lines twice |
 | 2026-12-08 | The diagram payload carries no documentation or relationship evidence, and leaves out the member rows of unchanged declarations past 200,000 rows | Bounds IPC size by the model rather than the source; details are read per declaration on demand |
 | 2026-12-08 | Similarity scores are computed down to 0.75 although matches need 0.85 | A candidate just below the threshold is still a runner-up; ignoring it would accept matches that are not clearly better |
+| 2026-12-08 | Zooming out keeps box sizes and shows member rows as placeholders instead of re-laying out | Layout runs only when the drawn graph changes, never for zoom, hover or pin; positions stay stable while zooming |
+| 2026-12-08 | Collapsed groups expand on click; a pinned declaration's links reveal it by expanding its groups | No collapsed group is a dead end, and following a relationship never lands on a hidden box |

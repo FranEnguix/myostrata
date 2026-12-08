@@ -1,0 +1,171 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { useMainStore } from "../../app/store";
+import { ipc } from "../../services/ipc";
+import type { ArchitectureDiagram } from "../../types/generated/ArchitectureDiagram";
+import type { ComparisonDto } from "../../types/generated/ComparisonDto";
+import type { RepositorySummary } from "../../types/generated/RepositorySummary";
+import type { RefSnapshot } from "../../types/generated/RefSnapshot";
+import { ArchitectureDetails } from "./ArchitectureDetails";
+import { ArchitectureView } from "./ArchitectureView";
+import { DEFAULT_FILTERS } from "./model";
+import { useArchitectureStore } from "./store";
+import { diagram, edge, group, member, node } from "./testDiagram";
+
+vi.mock("../../services/ipc", () => ({
+  ipc: { getArchitecture: vi.fn(), openFileComparison: vi.fn() },
+  events: { architectureProgress: "architecture-progress" },
+}));
+
+const getArchitecture = vi.mocked(ipc.getArchitecture);
+
+const model = diagram({
+  groups: [group("module:a.py#", { module: "a.py#" }), group("module:b.py#", { module: "b.py#" })],
+  nodes: [
+    node("a.py#class:User", {
+      group: "module:a.py#",
+      path: "a.py",
+      status: "modified",
+      members: [member("field:name"), member("method:rename", { kind: "method", status: "added" })],
+    }),
+    node("b.py#class:Admin", { group: "module:b.py#", path: "b.py", status: "added" }),
+    node("b.py#class:Audit", { group: "module:b.py#", path: "b.py" }),
+  ],
+  edges: [
+    edge("b.py#class:Admin", "a.py#class:User", { kind: "generalization", status: "added" }),
+    edge("b.py#class:Audit", "b.py#class:Admin", { kind: "association" }),
+  ],
+});
+
+function openComparison(comparisonId = 7) {
+  useMainStore.setState({
+    session: {
+      id: "session-1",
+      repository: { displayName: "repo" } as RepositorySummary,
+      refs: {} as RefSnapshot,
+    },
+    comparison: { status: "ready", result: { comparisonId, files: [] } as unknown as ComparisonDto },
+  });
+}
+
+function box(name: RegExp) {
+  return screen.getByRole("button", { name });
+}
+
+async function renderReady(response: ArchitectureDiagram = model) {
+  getArchitecture.mockResolvedValue(response);
+  openComparison();
+  render(<ArchitectureView />);
+  const canvas = screen.getByRole("group", { name: "Architecture diagram" });
+  await waitFor(() => expect(canvas).toHaveAttribute("data-layout", "ok"));
+  return canvas;
+}
+
+beforeEach(() => {
+  getArchitecture.mockReset();
+  useArchitectureStore.getState().reset();
+  useArchitectureStore.setState({ filters: DEFAULT_FILTERS });
+});
+
+describe("ArchitectureView", () => {
+  it("requests the comparison's diagram and draws every component with a valid layout", async () => {
+    await renderReady();
+    expect(getArchitecture).toHaveBeenCalledWith("session-1", 7, "combined");
+    expect(box(/^User, Modified/)).toBeInTheDocument();
+    expect(box(/^Admin, Added/)).toBeInTheDocument();
+    expect(box(/^Audit, Unchanged/)).toBeInTheDocument();
+    expect(screen.getByText("3 components")).toBeInTheDocument();
+  });
+
+  it("pins on click, fades unrelated components and clears with Escape", async () => {
+    const canvas = await renderReady();
+    fireEvent.click(box(/^User/));
+    expect(useArchitectureStore.getState().pinned).toBe("a.py#class:User");
+    expect(box(/^User/)).toHaveAttribute("aria-pressed", "true");
+    expect(box(/^Audit/)).toHaveClass("faded");
+    expect(box(/^Admin/)).not.toHaveClass("faded");
+
+    fireEvent.keyDown(canvas, { key: "Escape" });
+    expect(useArchitectureStore.getState().pinned).toBeNull();
+    expect(box(/^Audit/)).not.toHaveClass("faded");
+  });
+
+  it("clears the pin on a background click", async () => {
+    await renderReady();
+    fireEvent.click(box(/^Admin/));
+    expect(useArchitectureStore.getState().pinned).toBe("b.py#class:Admin");
+    const background = document.querySelector(".diagram-background");
+    expect(background).not.toBeNull();
+    fireEvent.click(background as Element);
+    expect(useArchitectureStore.getState().pinned).toBeNull();
+  });
+
+  it("shows a tooltip for the hovered component without pinning it", async () => {
+    await renderReady();
+    fireEvent.pointerOver(box(/^Admin/), { clientX: 10, clientY: 10 });
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Admin");
+    expect(box(/^User/)).not.toHaveClass("faded");
+    expect(useArchitectureStore.getState().pinned).toBeNull();
+  });
+
+  it("asks for the base perspective in Base only, and filters locally in Changed only", async () => {
+    await renderReady();
+    getArchitecture.mockResolvedValue({ ...model, perspective: "base" });
+    fireEvent.click(screen.getByRole("radio", { name: "Base only" }));
+    await waitFor(() => expect(getArchitecture).toHaveBeenLastCalledWith("session-1", 7, "base"));
+
+    getArchitecture.mockClear();
+    fireEvent.click(screen.getByRole("radio", { name: "Changed only" }));
+    await waitFor(() => expect(getArchitecture).toHaveBeenCalledWith("session-1", 7, "combined"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Audit/ })).toBeNull());
+    expect(box(/^User/)).toBeInTheDocument();
+  });
+
+  it("explains an empty comparison instead of drawing", async () => {
+    getArchitecture.mockResolvedValue(
+      diagram({
+        nodes: [],
+        baseCoverage: { files: 0, complete: 0, partial: 0, notAnalyzed: 0, diagnostics: 0 },
+        targetCoverage: { files: 0, complete: 0, partial: 0, notAnalyzed: 0, diagnostics: 0 },
+      }),
+    );
+    openComparison();
+    render(<ArchitectureView />);
+    expect(await screen.findByText(/Neither snapshot contains/)).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Architecture diagram" })).toHaveAttribute("data-layout", "empty");
+  });
+
+  it("shows the backend's error with a retry", async () => {
+    getArchitecture.mockRejectedValueOnce({ code: "INTERNAL", message: "Analysis failed." });
+    openComparison();
+    render(<ArchitectureView />);
+    expect(await screen.findByText("Analysis failed.")).toBeInTheDocument();
+    getArchitecture.mockResolvedValue(model);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(getArchitecture).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("ArchitectureDetails", () => {
+  it("lists the pinned declaration's members and relationships, and reveals a related one", async () => {
+    getArchitecture.mockResolvedValue(model);
+    useMainStore.setState({ comparison: { status: "idle" } });
+    await act(() => useArchitectureStore.getState().request("session-1", 7));
+    useArchitectureStore.getState().pin("b.py#class:Admin");
+    render(<ArchitectureDetails />);
+    expect(screen.getByRole("heading", { name: /Admin/ })).toBeInTheDocument();
+    expect(screen.getByText("Outgoing")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "User" }));
+    expect(useArchitectureStore.getState().pinned).toBe("a.py#class:User");
+    expect(useArchitectureStore.getState().revealRequest?.id).toBe("a.py#class:User");
+    expect(await screen.findByText("+ rename()")).toBeInTheDocument();
+  });
+
+  it("explains the notation when nothing is pinned", () => {
+    useMainStore.setState({ comparison: { status: "idle" } });
+    render(<ArchitectureDetails />);
+    expect(screen.getByRole("heading", { name: "How to read this" })).toBeInTheDocument();
+    expect(screen.getByText("Generalization")).toBeInTheDocument();
+  });
+});

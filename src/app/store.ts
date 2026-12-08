@@ -6,6 +6,7 @@
 import { ask } from "@tauri-apps/plugin-dialog";
 import { create } from "zustand";
 
+import { useArchitectureStore } from "../features/architecture/store";
 import { t } from "../i18n/en-US";
 import { ipc } from "../services/ipc";
 import type { AppError } from "../types/generated/AppError";
@@ -102,7 +103,7 @@ export const useMainStore = create<MainState>((set, get) => {
     session: null,
     selection: null,
     comparison: { status: "idle" },
-    view: "files",
+    view: "architecture",
     history: emptyHistory(),
     selectedFileId: null,
 
@@ -140,6 +141,7 @@ export const useMainStore = create<MainState>((set, get) => {
       try {
         const opened = await ipc.openRepository(path);
         compareRequest += 1;
+        useArchitectureStore.getState().reset();
         set({
           session: { id: opened.sessionId, repository: opened.repository, refs: opened.refs },
           selection: opened.selection,
@@ -160,6 +162,7 @@ export const useMainStore = create<MainState>((set, get) => {
       const session = get().session;
       if (session && !(await confirmCloseCompareWindows())) return;
       compareRequest += 1;
+      useArchitectureStore.getState().reset();
       set({
         session: null,
         selection: null,
