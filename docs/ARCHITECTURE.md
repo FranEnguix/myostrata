@@ -29,6 +29,7 @@ over a small set of IPC commands and sends back only explicit user actions.
 | `snapshot` | Immutable snapshots of a commit tree, the staging area and the working tree, a size-bounded blob cache, and Git-compatible blob hashing. |
 | `comparison` | Pairs files between two snapshots (same path, identical content, similar content) and computes statuses and line counts. |
 | `diff` | Line splitting with exact terminators, Myers diff, aligned rows, hunks and the line-ending summary. |
+| `analysis` | Parses Rust, Python, JavaScript and TypeScript with bundled Tree-sitter grammars and extracts each file's declarations, members, imports, exports and the names they mention. |
 | `settings` | Versioned settings stored outside any repository, with atomic writes and corruption recovery. |
 | `app` | Application state, the open session, IPC commands, DTOs and the comparison-window registry. |
 
@@ -67,6 +68,40 @@ generation. A window is Independent (its own A/B), Follow main (the main
 window's requested A/B) or Frozen (the last displayed view, kept in memory
 only and dropped when the window closes).
 
+## Static analysis
+
+Source files are parsed as data with grammars compiled into the application;
+analysis never runs build scripts, macros, imports, package managers or
+language servers. Parsing is bounded and cancellable, and a file with syntax
+errors keeps every declaration outside the error regions (each one marked
+`Partial` when it contains an error).
+
+Extraction (`analysis::extract_file`) produces one `FileModel` per file:
+
+- **Symbols**: types, modules, namespaces, functions, constants and variables,
+  with members, the header as written, visibility in UML terms plus the
+  modifier as written (`pub(crate)`, `private`, `#`, a Python underscore),
+  modifiers, stereotypes, generic parameters, attributes or decorators,
+  documentation and source spans.
+- **Rust `impl` blocks** stay separate from their type until resolution can
+  attach them; an impl whose type does not resolve is never given an owner.
+- **Imports and exports** as written: Rust `use` trees, Python absolute and
+  relative imports, ES modules, literal CommonJS `require` and `module.exports`.
+- **References**: every name a declaration mentions (extension, implementation,
+  field and signature types, bounds, construction, calls through a name or
+  path, decorators), unresolved and with the exact evidence span.
+
+Identifiers are deterministic: the escaped file path, the enclosing scopes, the
+declaration kind and name, and an occurrence number for repeated declarations
+(`cfg` variants, overloads, conditional definitions), so duplicates stay
+distinct. Spans include attached documentation, attributes or decorators and
+the original indentation; byte offsets are exact even with a BOM or CRLF.
+
+Language limits are explicit: Rust macros are not expanded and `cfg` is not
+evaluated; Python dynamic attributes, metaclass behavior and runtime imports
+are not followed; JavaScript dynamic imports and prototype changes are not
+followed; TypeScript structural compatibility never implies `implements`.
+
 ## Frontend (`src`)
 
 | Folder | Contents |
@@ -86,5 +121,9 @@ connections. The UI renders source text as text, never as HTML.
 
 - `cargo test` (in `src-tauri`) runs unit tests and integration tests against
   real temporary Git repositories with isolated Git configuration.
+- Extraction golden tests render each fixture in `src-tauri/fixtures/analysis`
+  and compare it with its `.golden` file. To accept an intended change, run
+  `MYOSTRATA_UPDATE_GOLDENS=1 cargo test analysis::golden` and review the diff
+  of the golden files before committing.
 - `npm test` runs frontend unit tests with Vitest and Testing Library.
 - `npm run check` runs typecheck, lint and frontend tests.

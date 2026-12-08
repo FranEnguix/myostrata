@@ -1,0 +1,48 @@
+status: Complete
+impl impl:Account L8-21 "impl Account"
+  self: Account
+  doc: "Account behavior."
+  const:GUEST public(pub) L10 static "const GUEST: &'static str"
+  fn:new public(pub) L12-15 static "fn new(name: &str) -> Self"
+    doc: "Creates an account."
+  fn:validate private L17-20 "fn validate(&self) -> Result<(), config::Error>"
+impl impl:serialization%3A%3ASerialize for Wrapper<T> L23-27 "impl<T: Clone> serialization::Serialize for Wrapper<T> where T: Role"
+  self: Wrapper trait: serialization::Serialize
+  type-parameters: "T: Clone"
+  fn:serialize public L24-26 "fn serialize(&self) -> Vec<u8>"
+impl impl:std%3A%3Afmt%3A%3ADisplay for crate%3A%3Amodel%3A%3AUser L29-33 "impl std::fmt::Display for crate::model::User"
+  self: crate::model::User trait: std::fmt::Display
+  fn:fmt public L30-32 "fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result"
+impl impl:Send for Account L35 negative "impl !Send for Account"
+  self: Account trait: Send
+impl impl:Iterator for &'a Store L37-42 "impl<'a> Iterator for &'a Store"
+  self: Store trait: Iterator
+  type-parameters: "'a"
+  type:Item public L38 static "type Item = Account"
+  fn:next public L39-41 "fn next(&mut self) -> Option<Self::Item>"
+impl impl:[u8] L44 "impl [u8]"
+  self: [u8]
+import path crate::model item User as Account L1
+import path crate::model item Role L1
+import path crate::geometry glob reexport L2
+import path self item store reexport L3
+import path self::store item Store as _ reexport L3
+import path super::super item config L4
+import path  item serde as serialization L5
+import path async item Runtime L6
+ref impl:Account fn:new Call Role::default L14
+ref impl:Account fn:validate Signature Result L17
+ref impl:Account fn:validate Signature config::Error L17
+ref impl:Account fn:validate Call config::Checker::new L18
+ref impl:serialization%3A%3ASerialize for Wrapper<T> Implements serialization::Serialize L23
+ref impl:serialization%3A%3ASerialize for Wrapper<T> Bound Clone L23
+ref impl:serialization%3A%3ASerialize for Wrapper<T> Bound Role L23
+ref impl:serialization%3A%3ASerialize for Wrapper<T> fn:serialize Signature Vec L24
+ref impl:serialization%3A%3ASerialize for Wrapper<T> fn:serialize Call Vec::new L25
+ref impl:std%3A%3Afmt%3A%3ADisplay for crate%3A%3Amodel%3A%3AUser Implements std::fmt::Display L29
+ref impl:std%3A%3Afmt%3A%3ADisplay for crate%3A%3Amodel%3A%3AUser fn:fmt Signature std::fmt::Formatter L30
+ref impl:std%3A%3Afmt%3A%3ADisplay for crate%3A%3Amodel%3A%3AUser fn:fmt Signature std::fmt::Result L30
+ref impl:Send for Account Implements Send L35
+ref impl:Iterator for &'a Store Implements Iterator L37
+ref impl:Iterator for &'a Store type:Item Alias Account L38
+ref impl:Iterator for &'a Store fn:next Signature Option L39

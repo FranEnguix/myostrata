@@ -1,0 +1,13 @@
+status: Partial
+symbol struct:Before public(pub) L1-3 "struct Before"
+  field:ok public(pub) L2 "ok: u8"
+symbol fn:broken private L5-7 partial "fn broken(a: u8"
+symbol struct:Partial public(pub) L9-12 partial "struct Partial"
+  field:fine public(pub) L10 "fine: u8"
+  field:broken public(pub) L11 partial "broken:"
+symbol enum:After public(pub) L14-17 "enum After"
+  doc: "Still found after the errors."
+  variant:One public L16 "One"
+diagnostic SyntaxError L5 "Syntax error; declarations in this region are not analyzed"
+diagnostic SyntaxError L6 "Syntax error; declarations in this region are not analyzed"
+diagnostic SyntaxError L11 "Syntax error; declarations in this region are not analyzed"

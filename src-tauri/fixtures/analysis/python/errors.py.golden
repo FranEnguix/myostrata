@@ -1,0 +1,9 @@
+status: Partial
+symbol class:Before public L1-3 "class Before"
+  fn:ok public L2-3 "def ok(self)"
+symbol fn:broken public L6-7 partial "def broken(a,"
+symbol class:After public L10-13 "class After"
+  doc: "Still found."
+  field:value public L13 "value: int"
+ref class:After field:value Field int L13
+diagnostic SyntaxError L6 "Syntax error; declarations in this region are not analyzed"

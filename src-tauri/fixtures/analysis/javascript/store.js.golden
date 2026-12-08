@@ -1,0 +1,57 @@
+status: Complete
+doc: "@file In-memory store for drafts."
+symbol const:MAX_SIZE public(export) L16-17 "const MAX_SIZE"
+  doc: "Largest draft size in bytes."
+symbol var:counter private L18 "let counter"
+symbol class:Draft public(export) L20-52 "class Draft extends EventEmitter"
+  doc: "A single draft."
+  field:%23count private(#) L22 static "#count"
+    modifiers: static
+  field:title public L23 "title"
+  field:%23body private(#) L24 "#body"
+  constructor:constructor public L26-34 "constructor(title, body)"
+  get:size public L36-39 "size()"
+    doc: "The body length."
+  set:size public L41 "size(value)"
+  fn:create public L43-45 static "create(title)"
+    modifiers: static
+  fn:chunks public L47 "chunks()"
+    modifiers: async *
+  fn:%23validate private(#) L49-51 "#validate()"
+  field:createdAt public L30 "createdAt"
+  field:viaArrow public L32 "viaArrow"
+symbol class:Store public(export) L54-63 "class Store extends mixin(Base, Events)"
+  fn:save public L59-62 "save(draft)"
+symbol fn:checkSize public(export) L65-67 "function checkSize(body)"
+symbol fn:load public(export) L69-72 "const load = async (name) =>"
+  modifiers: async
+symbol class:Legacy public(export) L74-76 "class OldStore"
+  fn:run public L75 "run()"
+symbol fn:default public(export) L78 "function ()"
+  modifiers: default
+import module "path" namespace as path L5
+import module "./io" item readFile L6
+import module "./io" item writeFile as write L6
+import module "events" default as EventEmitter L7
+import module "events" item once L7
+import module "./util.js" namespace as util L8
+import module "./polyfills.js" module L9
+import module "./format.js" item format reexport L12
+import module "./types.js" glob reexport L13
+import module "./constants.js" namespace as constants reexport L14
+export default = Draft L11
+export Store = Store L11
+export default = Store L80
+export helper = checkSize L81
+export legacy = Legacy L82
+ref class:Draft Extends EventEmitter L21
+ref class:Draft constructor:constructor Call Date::now L30
+ref class:Draft fn:create Construction Draft L44
+ref class:Draft fn:create Call util::empty L44
+ref class:Draft fn:%23validate Call checkSize L50
+ref class:Store Call mixin L54
+ref class:Store Call registerStore L56
+ref class:Store fn:save Call path::join L60
+ref class:Store fn:save Call write L61
+ref fn:load Call readFile L70
+ref fn:load Call Draft::create L71

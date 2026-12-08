@@ -1,0 +1,87 @@
+status: Complete
+doc: "Geometry primitives.\n\nUsed by the renderer."
+symbol struct:Point public(pub) L7-17 "struct Point<T: Copy = f64>"
+  type-parameters: "T: Copy = f64"
+  attributes: "#[derive(Debug, Clone, Copy, PartialEq)]"
+  doc: "A point in the plane.\n\nCoordinates are in pixels."
+  field:x public(pub) L12-13 "x: T"
+    doc: "Horizontal position."
+  field:y restricted(pub(crate)) L14 "y: T"
+  field:label private L15-16 "label: Option<Label>"
+    attributes: "#[allow(dead_code)]"
+symbol struct:Meters public(pub) L19 "struct Meters"
+  field:0 public(pub) L19 "f64"
+  field:1 private L19 "crate::units::Scale"
+symbol struct:Marker restricted(pub(super)) L21 "struct Marker"
+symbol enum:Shape public(pub) L23-29 "enum Shape"
+  doc: "Shapes the renderer can draw."
+  variant:Circle public L25 "Circle { center: Point, radius: f64 }"
+  variant:Rect public L26-27 "Rect(Point, Point)"
+    doc: "An axis-aligned rectangle."
+  variant:Empty public L28 "Empty = 7"
+symbol union:Bits private L31-35 "union Bits"
+  attributes: "#[repr(C)]"
+  field:int private L33 "int: u32"
+  field:float private L34 "float: f32"
+symbol trait:Area public(pub) L37-48 "trait Area: Display + Send where Self: Sized"
+  doc: "Something with an area."
+  type:Unit public L39 static abstract "type Unit: Copy"
+  const:SIDES public L40 static abstract "const SIDES: usize"
+  const:ORIGIN public L41 static "const ORIGIN: Point"
+  fn:area public L42-43 abstract "fn area(&self) -> f64"
+    doc: "The area in square units."
+  fn:describe public L44-46 "fn describe(&self) -> String"
+  fn:unit public L47 static abstract "fn unit() -> Self::Unit"
+symbol type:Polygon public(pub) L50 "type Polygon<'a> = &'a [Point]"
+  type-parameters: "'a"
+symbol const:MAX_POINTS public(pub) L52 "const MAX_POINTS: usize"
+symbol static:COUNTER private L53 "static mut COUNTER: u64"
+  modifiers: mut
+symbol fn:unit_square public(pub) L55-60 "async unsafe fn unit_square<S: Into<Scale>>(scale: S) -> Result<Vec<Point>, Error>"
+  type-parameters: "S: Into<Scale>"
+  modifiers: async unsafe
+  doc: "Builds a unit square."
+symbol fn:platform private L62-65 "fn platform() -> &'static str"
+  attributes: "#[cfg(unix)]"
+symbol fn:platform~2 private L67-70 "fn platform() -> &'static str"
+  attributes: "#[cfg(windows)]"
+symbol mod:helpers restricted(pub(in crate::render)) L72-84 "mod helpers"
+  doc: "Internal helpers."
+symbol mod:helpers/fn:check public(pub) L77-79 "fn check(point: &Point) -> bool"
+  parent: mod:helpers
+symbol mod:helpers/mod:deep private L81-83 "mod deep"
+  parent: mod:helpers
+symbol mod:helpers/mod:deep/struct:Hidden public(pub) L82 "struct Hidden"
+  parent: mod:helpers/mod:deep
+symbol fn:abs private L90 "fn abs(input: i32) -> i32"
+submodule platform_impl private L86-87 path: "platform_unix.rs"
+  attributes: "#[path = \"platform_unix.rs\"]"
+import path std item fmt L5
+import path std::fmt item Display L5
+import path super item Point in mod:helpers L75
+ref struct:Point Bound Copy L11
+ref struct:Point field:label Field Option L16
+ref struct:Point field:label Field Label L16
+ref struct:Meters field:1 Field crate::units::Scale L19
+ref enum:Shape variant:Circle Field Point L25
+ref enum:Shape variant:Rect Field Point L27
+ref enum:Shape variant:Rect Field Point L27
+ref trait:Area Extends Display L38
+ref trait:Area Extends Send L38
+ref trait:Area Bound Sized L38
+ref trait:Area type:Unit Bound Copy L39
+ref trait:Area const:ORIGIN Signature Point L41
+ref trait:Area const:ORIGIN Use Point::ORIGIN L41
+ref trait:Area fn:describe Signature String L44
+ref type:Polygon Alias Point L50
+ref fn:unit_square Signature Result L56
+ref fn:unit_square Signature Vec L56
+ref fn:unit_square Signature Point L56
+ref fn:unit_square Signature Error L56
+ref fn:unit_square Bound Into L56
+ref fn:unit_square Bound Scale L56
+ref fn:unit_square Construction Point L57
+ref fn:unit_square Call helpers::check L58
+ref fn:unit_square Call Ok L59
+ref mod:helpers/fn:check Signature Point L77
+diagnostic MacroNotExpanded L93-95 "`lazy_static::lazy_static!` is not expanded; declarations it generates are not shown"

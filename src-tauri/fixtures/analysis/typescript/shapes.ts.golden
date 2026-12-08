@@ -1,0 +1,112 @@
+status: Complete
+doc: "Shapes and their contracts.\n@packageDocumentation"
+symbol interface:Drawable public(export) L13-21 "interface Drawable<T = Canvas> extends Base.Renderable, Sized<T>"
+  type-parameters: "T = Canvas"
+  doc: "Something that can be drawn."
+  property:id public L15 "id: string"
+    modifiers: readonly
+  property:label public L16 "label?: string"
+  fn:draw public L17 "draw(target: T): void"
+  index:[index] public L18 "[key: string]: unknown"
+  call:() public L19 "(scale: S): Drawable<T>"
+  constructor:new public L20 "new (id: string): Drawable<T>"
+symbol enum:Color public(export) L23-27 "enum Color"
+  variant:Red public L24 "Red = \"red\""
+  variant:Green public L25 "Green = \"green\""
+  variant:Blue public L26 "Blue"
+symbol enum:Flags public(export) L29 "const enum Flags"
+  modifiers: const
+  variant:None public L29 "None = 0"
+  variant:Dirty public L29 "Dirty = 1 << 0"
+symbol type:ShapeMap public(export) L31 "type ShapeMap<K extends string> = Map<K, Shape<units.Meters>>"
+  type-parameters: "K extends string"
+symbol class:Shape public(export) L33-63 abstract "abstract class Shape<U extends Unit = units.Meters> extends Base<U> implements Drawable, Comparable<Shape>"
+  type-parameters: "U extends Unit = units.Meters"
+  modifiers: abstract
+  doc: "A shape with an area."
+  field:count public L35 static "count"
+    modifiers: static
+  field:cache private(private) L36 "cache?: Map<string, U>"
+  field:scale protected(protected) L37 "scale: S"
+    modifiers: readonly
+  constructor:constructor public L39-42 "constructor(public readonly name: string, private origin: Point, scale: S)"
+  field:name public(public) L39 "name: string"
+    modifiers: readonly
+  field:origin private(private) L39 "origin: Point"
+  fn:area public L44 abstract "area(): number"
+    modifiers: abstract
+  fn:compare public L46 "compare(other: Shape): number"
+    modifiers: signature
+  fn:compare~2 public L47 "compare(other: Shape, strict: boolean): number"
+    modifiers: signature
+  fn:compare~3 public L48-50 "compare(other: Shape, strict = false): number"
+  get:perimeter public L52-54 "perimeter(): number"
+  fn:describe protected(protected) L56-60 "describe<V>(value: V): string"
+    attributes: "@memoize()"
+  fn:draw public L62 "draw(target: Canvas): void"
+symbol fn:compareAreas public(export) L65 "function compareAreas(a: Shape, b: Shape, strict?: boolean): number"
+  modifiers: signature
+symbol fn:compareAreas~2 public(export) L66-68 "function compareAreas(a: Shape, b: Shape): number"
+symbol namespace:Geometry public(export) L70-77 "namespace Geometry"
+symbol namespace:Geometry/const:ORIGIN public(export) L71 "const ORIGIN: Point"
+  parent: namespace:Geometry
+symbol namespace:Geometry/namespace:Nested public(export) L72-76 "namespace Nested"
+  parent: namespace:Geometry
+symbol namespace:Geometry/namespace:Nested/fn:unit public(export) L73-75 "function unit(): Shape | undefined"
+  parent: namespace:Geometry/namespace:Nested
+symbol namespace:legacy-shapes private L79-81 "module \"legacy-shapes\""
+  modifiers: declare
+symbol namespace:legacy-shapes/fn:draw public(export) L80 "function draw(): void"
+  parent: namespace:legacy-shapes
+  modifiers: signature
+symbol namespace:global private L83-87 "declare global"
+  modifiers: declare
+symbol namespace:global/interface:Window private L84-86 "interface Window"
+  parent: namespace:global
+  property:shapes public L85 "shapes: Shape[]"
+symbol class:Circle public(export) L89-94 "class Circle extends Shape"
+  modifiers: default
+  attributes: "@register(\"circle\")"
+  fn:area public L91-93 "area(): number"
+import module "./canvas" item Canvas L6
+import module "../core/base" default as Base L7
+import module "../core/base" item Scale as S L7
+import module "../core/base" item Unit L7
+import module "../core/units" namespace as units L8
+import module "fs" namespace as fs L9
+import module "../core/base" item Unit reexport L11
+ref interface:Drawable Extends Base::Renderable L14
+ref interface:Drawable Extends Sized L14
+ref interface:Drawable call:() Signature S L19
+ref interface:Drawable call:() Signature Drawable L19
+ref interface:Drawable constructor:new Signature Drawable L20
+ref type:ShapeMap Alias Map L31
+ref type:ShapeMap Alias Shape L31
+ref type:ShapeMap Alias units::Meters L31
+ref class:Shape Extends Base L34
+ref class:Shape Implements Drawable L34
+ref class:Shape Implements Comparable L34
+ref class:Shape Use Shape L34
+ref class:Shape field:cache Field Map L36
+ref class:Shape field:scale Field S L37
+ref class:Shape constructor:constructor Signature Point L39
+ref class:Shape constructor:constructor Signature S L39
+ref class:Shape field:origin Field Point L39
+ref class:Shape fn:compare Signature Shape L46
+ref class:Shape fn:compare~2 Signature Shape L47
+ref class:Shape fn:compare~3 Signature Shape L48
+ref class:Shape fn:compare~3 Call compareAreas L49
+ref class:Shape fn:describe Use Formatter L58
+ref class:Shape fn:describe Construction units::Formatter L58
+ref class:Shape fn:describe Use Printable L59
+ref class:Shape fn:describe Decorator memoize L56
+ref class:Shape fn:draw Signature Canvas L62
+ref fn:compareAreas Signature Shape L65
+ref fn:compareAreas Signature Shape L65
+ref fn:compareAreas~2 Signature Shape L66
+ref fn:compareAreas~2 Signature Shape L66
+ref namespace:Geometry/const:ORIGIN Signature Point L71
+ref namespace:Geometry/namespace:Nested/fn:unit Signature Shape L73
+ref namespace:global/interface:Window property:shapes Field Shape L85
+ref class:Circle Decorator register L89
+ref class:Circle Extends Shape L90

@@ -3,6 +3,7 @@
 
 # Fixtures must be stored byte-for-byte (CRLF, BOM and no-newline cases are intentional).
 tests/fixtures/** -text
+src-tauri/fixtures/** -text
 
 *.png binary
 *.ico binary

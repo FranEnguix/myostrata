@@ -1,0 +1,134 @@
+status: Complete
+doc: "Shapes and their registry.\n\nUsed by the drawing service."
+symbol type:ShapeId public L21 "ShapeId = NewType(\"ShapeId\", int)"
+  stereotypes: newtype
+symbol type:Points public L22 "Points: TypeAlias = list[\"Point\"]"
+symbol const:MAX_SIDES public L23 "MAX_SIDES"
+symbol var:_cache conventional(_) L24 "_cache: dict[str, Shape]"
+symbol type:Pair public L25 "type Pair[K] = tuple[K, K]"
+  type-parameters: "K"
+symbol class:Color public L28-33 "class Color(Enum)"
+  stereotypes: enum
+  doc: "Fill colors."
+  variant:RED public L31 "RED = 1"
+  variant:GREEN public L32 "GREEN = 2"
+  field:_ignore_ conventional(_) L33 static "_ignore_"
+symbol class:Drawable public L36-37 "class Drawable(Protocol)"
+  stereotypes: protocol
+  fn:draw public L37 "def draw(self, canvas: Canvas) -> None"
+symbol class:Point public L40-44 "class Point"
+  stereotypes: dataclass
+  attributes: "@dataclass(frozen=True)"
+  field:x public L42 "x: float"
+  field:y public L43 "y: float"
+  field:origin public L44 static "origin: ClassVar[Point]"
+symbol class:Shape public L47-79 abstract "class Shape(ABC, Generic[T])"
+  stereotypes: abstract
+  type-parameters: "T"
+  doc: "A drawable shape."
+  field:sides public L50 static "sides"
+  constructor:__init__ public L52-55 "def __init__(self, name: str, scale: Scale) -> None"
+  property:label public L57-60 "def label(self) -> str"
+    attributes: "@property"
+    doc: "The display label."
+  set:label public L62-64 "def label(self, value: str) -> None"
+    attributes: "@label.setter"
+  fn:area public L66-67 abstract "def area(self) -> float"
+    attributes: "@abstractmethod"
+  fn:unit public L69-71 static "def unit(cls) -> Shape"
+    modifiers: classmethod
+    attributes: "@classmethod"
+  fn:load public L73-76 static "async def load(path: \"osp.PathLike\") -> \"Shape[T]\""
+    modifiers: async staticmethod
+    attributes: "@staticmethod"
+  field:name public L53 "name"
+  field:_scale conventional(_) L54 "_scale: Scale"
+  field:__secret conventional(__) L55 "__secret"
+symbol class:Shape/class:Meta public L78-79 "class Meta"
+  parent: class:Shape
+  field:ordering public L79 static "ordering"
+symbol class:Circle public L82-91 "class Circle(Shape[float], metaclass=Registered)"
+  fn:area public L83-85 "def area(self) -> float"
+  fn:__repr__ public L87-88 "def __repr__(self)"
+  fn:set_radius public L90-91 "def set_radius(self, radius)"
+  field:radius public L91 "radius"
+symbol fn:make public L94-95 "def make(data: str) -> Shape"
+  modifiers: overload
+  attributes: "@overload"
+symbol fn:make~2 public L96-97 "def make(data: bytes) -> Shape"
+  modifiers: overload
+  attributes: "@overload"
+symbol fn:make~3 public L98-100 "def make(data)"
+symbol fn:platform public L104-105 "def platform() -> str"
+symbol fn:platform~2 public L107-108 "def platform() -> str"
+import python os.path module as osp L8
+import python sys module L8
+import python abc item ABC L9
+import python abc item abstractmethod L9
+import python dataclasses item dataclass L10
+import python dataclasses item field L10
+import python enum item Enum L11
+import python typing item ClassVar L12
+import python typing item Generic L12
+import python typing item NewType L12
+import python typing item Protocol L12
+import python typing item TypeAlias L12
+import python typing item TypeVar L12
+import python typing item overload L12
+import python . item registry L14
+import python ..core.units item Meters as M L15
+import python ..core.units item Scale L15
+import python .colors glob L16
+import python ujson module as json L111
+import python json module L113
+export Shape = Shape L18
+export Circle = Circle L18
+export make = make L18
+ref type:ShapeId Alias int L21
+ref type:Points Alias list L22
+ref type:Points Alias Point L22
+ref var:_cache Signature dict L24
+ref var:_cache Signature str L24
+ref var:_cache Signature Shape L24
+ref type:Pair Alias tuple L25
+ref class:Color Extends Enum L28
+ref class:Drawable Extends Protocol L36
+ref class:Drawable fn:draw Signature Canvas L37
+ref class:Point Decorator dataclass L40
+ref class:Point field:x Field float L42
+ref class:Point field:y Field float L43
+ref class:Point field:origin Field ClassVar L44
+ref class:Point field:origin Field Point L44
+ref class:Shape Extends ABC L47
+ref class:Shape constructor:__init__ Signature str L52
+ref class:Shape constructor:__init__ Signature Scale L52
+ref class:Shape constructor:__init__ Call registry::lookup L55
+ref class:Shape property:label Signature str L58
+ref class:Shape property:label Decorator property L57
+ref class:Shape set:label Signature str L63
+ref class:Shape fn:area Signature float L67
+ref class:Shape fn:area Decorator abstractmethod L66
+ref class:Shape fn:unit Signature Shape L70
+ref class:Shape fn:unit Decorator classmethod L69
+ref class:Shape fn:unit Call Scale L71
+ref class:Shape fn:load Signature osp::PathLike L74
+ref class:Shape fn:load Signature Shape L74
+ref class:Shape fn:load Decorator staticmethod L73
+ref class:Shape fn:load Call sys::stdin::read L75
+ref class:Shape fn:load Call make L76
+ref class:Shape field:_scale Field Scale L54
+ref class:Circle Extends Shape L82
+ref class:Circle Use float L82
+ref class:Circle Use Registered L82
+ref class:Circle fn:area Signature float L83
+ref class:Circle fn:area Call M L85
+ref fn:make Signature str L95
+ref fn:make Signature Shape L95
+ref fn:make Decorator overload L94
+ref fn:make~2 Signature bytes L97
+ref fn:make~2 Signature Shape L97
+ref fn:make~2 Decorator overload L96
+ref fn:make~3 Call Circle L99
+ref fn:make~3 Call Scale L99
+ref fn:platform Signature str L104
+ref fn:platform~2 Signature str L107

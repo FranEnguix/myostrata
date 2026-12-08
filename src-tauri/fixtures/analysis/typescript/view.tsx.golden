@@ -1,0 +1,16 @@
+status: Complete
+symbol interface:ViewProps public(export) L5-7 "interface ViewProps"
+  property:shapes public L6 "shapes: Shape[]"
+symbol fn:ShapeView public(export) L9-18 "function ShapeView({ shapes }: ViewProps)"
+symbol fn:ShapeRow private L20 "const ShapeRow = ({ shape }: { shape: Shape }) =>"
+import module "react" default as React L1
+import module "./shapes" item Shape L2
+import module "./ui" item Toolbar L3
+import module "./ui" item Panels L3
+export default = ShapeView L22
+ref interface:ViewProps property:shapes Field Shape L6
+ref fn:ShapeView Signature ViewProps L9
+ref fn:ShapeView Use Toolbar::Button L13
+ref fn:ShapeView Call reset L13
+ref fn:ShapeView Use ShapeRow L15
+ref fn:ShapeRow Signature Shape L20

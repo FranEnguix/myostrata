@@ -1,0 +1,7 @@
+status: Partial
+symbol class:Before public(export) L1-5 "class Before"
+  fn:ok public L2-4 "ok(): number"
+symbol fn:broken public(export) L7-9 partial "function broken(a: number"
+symbol interface:After public(export) L11-13 "interface After"
+  property:value public L12 "value: number"
+diagnostic SyntaxError L7 "Syntax error; declarations in this region are not analyzed"

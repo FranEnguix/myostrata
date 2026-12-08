@@ -75,6 +75,9 @@ pub fn parse(
     source: &[u8],
     mut should_stop: impl FnMut() -> bool,
 ) -> Option<Parsed> {
+    if should_stop() {
+        return None;
+    }
     let mut parser = Parser::new();
     parser.set_language(&grammar.ts_language()).ok()?;
     let mut progress = |_: &ParseState| {
