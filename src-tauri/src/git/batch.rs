@@ -102,13 +102,26 @@ impl ObjectReader {
         })
     }
 
+    /// Sends one command, starting a new process once if the current one can
+    /// no longer accept input (it exited, or its pipe is closed). Nothing has
+    /// been read at that point, so retrying cannot desynchronize the protocol.
+    async fn send(&self, slot: &mut Option<BatchProcess>, verb: &str, spec: &str) -> AppResult<()> {
+        let process = ensure(slot, || self.spawn())?;
+        if write_command(process, verb, spec).await.is_ok() {
+            return Ok(());
+        }
+        *slot = None;
+        let process = ensure(slot, || self.spawn())?;
+        write_command(process, verb, spec).await
+    }
+
     /// Returns object type and size without reading content.
     pub async fn info(&self, spec: &str) -> AppResult<ObjectInfo> {
         validate_spec(spec)?;
         let mut guard = self.process.lock().await;
         let result = async {
+            self.send(&mut guard, "info", spec).await?;
             let process = ensure(&mut guard, || self.spawn())?;
-            write_command(process, "info", spec).await?;
             read_header(process).await
         }
         .await;
@@ -133,8 +146,8 @@ impl ObjectReader {
         }
         let mut guard = self.process.lock().await;
         let result = async {
+            self.send(&mut guard, "contents", id.as_str()).await?;
             let process = ensure(&mut guard, || self.spawn())?;
-            write_command(process, "contents", id.as_str()).await?;
             match read_header(process).await? {
                 Header::Missing => Ok(ObjectContent::Missing),
                 Header::Found { kind, size, .. } => {

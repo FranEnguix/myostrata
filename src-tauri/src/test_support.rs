@@ -136,11 +136,17 @@ fn git_path() -> PathBuf {
     locate_git(None).expect("Git must be installed to run repository tests")
 }
 
-/// Runs an async test body on a fresh runtime.
+/// Runs an async test body on one runtime shared by all tests, like the
+/// application's single long-lived runtime. (Child-process pipes are bound to
+/// the runtime that created them; on Unix they stop working once it is dropped.)
 pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
+    static RUNTIME: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
+    RUNTIME
+        .get_or_init(|| {
+            tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+        })
         .block_on(future)
 }
