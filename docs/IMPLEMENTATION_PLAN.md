@@ -39,7 +39,7 @@ recorded manual evidence), `blocked` (with the reason).
 | Item | Status | Notes |
 |---|---|---|
 | Unified model (symbols, members, relationships, groups, spans) | todo | |
-| Rust, Python, JavaScript, TypeScript extractors (Tree-sitter) | todo | |
+| Rust, Python, JavaScript, TypeScript extractors (Tree-sitter) | in progress | bundled grammars and bounded, cancellable parsing with error regions; extractors next |
 | Per-snapshot symbol tables and relationship resolution | todo | |
 | File pairing and rename detection | todo | |
 | Symbol matching (exact, semantic, structural fingerprint) | todo | |

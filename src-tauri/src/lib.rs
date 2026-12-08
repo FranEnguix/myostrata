@@ -7,6 +7,7 @@
 // Tests may unwrap: a panic is the desired failure report there.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod analysis;
 pub mod app;
 pub mod comparison;
 pub mod diff;
