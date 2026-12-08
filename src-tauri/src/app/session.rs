@@ -1,0 +1,413 @@
+//! One opened repository: endpoint resolution, generations and caches.
+
+use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
+
+use tokio::sync::Mutex;
+use tokio_util::sync::CancellationToken;
+
+use crate::comparison::files::compare_files;
+use crate::comparison::{Comparison, EndpointLabel};
+use crate::error::{AppError, AppResult, ErrorCode};
+use crate::git::{GitRuntime, ObjectContent, ObjectId, ObjectKind, ObjectReader};
+use crate::repository::RepositoryLocation;
+use crate::revisions::commit::{parse_commit, CommitObject};
+use crate::revisions::history::{assign_lanes, list_commits, read_shallow, HistoryGraph};
+use crate::revisions::refs::read_refs;
+use crate::revisions::{Endpoint, RefSnapshot, Selection};
+use crate::snapshot::content::ContentStore;
+use crate::snapshot::index::index_snapshot;
+use crate::snapshot::tree::{capture_tree, commit_tree};
+use crate::snapshot::worktree::capture_worktree;
+use crate::snapshot::{now_ms, ReadLimits, Snapshot, SnapshotSource};
+
+/// Comparisons kept in memory for open views and windows.
+const RETAINED_COMPARISONS: usize = 8;
+/// Commit tree snapshots kept (they are immutable and cheap to reuse).
+const RETAINED_COMMIT_SNAPSHOTS: usize = 32;
+/// Blob cache budget for the session.
+const BLOB_CACHE_BYTES: u64 = 256 * 1024 * 1024;
+/// Commit metadata entries kept before the cache is reset.
+const COMMIT_CACHE_LIMIT: usize = 50_000;
+
+struct SessionState {
+    selection: Selection,
+    generation: u32,
+    compare_cancel: Option<CancellationToken>,
+    refs: Arc<RefSnapshot>,
+    comparisons: VecDeque<Arc<Comparison>>,
+}
+
+#[derive(Default)]
+struct HistoryCache {
+    tips: Vec<ObjectId>,
+    graph: Option<Arc<HistoryGraph>>,
+}
+
+/// Commit snapshots by commit ID, with insertion order for eviction.
+type SnapshotCache = (HashMap<ObjectId, Arc<Snapshot>>, VecDeque<ObjectId>);
+
+/// An opened repository and everything derived from it.
+pub struct RepoSession {
+    pub id: String,
+    pub location: RepositoryLocation,
+    pub runtime: Arc<GitRuntime>,
+    pub reader: Arc<ObjectReader>,
+    pub store: Arc<ContentStore>,
+    /// Cancelled when the session closes; parent of all session work.
+    pub cancel: CancellationToken,
+    limits: ReadLimits,
+    state: Mutex<SessionState>,
+    history: Mutex<HistoryCache>,
+    commit_snapshots: Mutex<SnapshotCache>,
+    commits: Mutex<HashMap<ObjectId, Arc<CommitObject>>>,
+    /// Source of comparison IDs, unique within the session across all windows.
+    next_comparison_id: AtomicU32,
+}
+
+impl RepoSession {
+    pub async fn open(
+        runtime: Arc<GitRuntime>,
+        location: RepositoryLocation,
+    ) -> AppResult<Arc<Self>> {
+        let reader = Arc::new(ObjectReader::new(runtime.clone(), &location.worktree_root));
+        let limits = ReadLimits::default();
+        let store = Arc::new(ContentStore::new(reader.clone(), limits, BLOB_CACHE_BYTES));
+        let refs = read_refs(&runtime, &location.worktree_root, &reader).await?;
+        Ok(Arc::new(Self {
+            id: uuid::Uuid::new_v4().to_string(),
+            location,
+            runtime,
+            reader,
+            store,
+            cancel: CancellationToken::new(),
+            limits,
+            state: Mutex::new(SessionState {
+                selection: Selection::default(),
+                generation: 0,
+                compare_cancel: None,
+                refs: Arc::new(refs),
+                comparisons: VecDeque::new(),
+            }),
+            history: Mutex::new(HistoryCache::default()),
+            commit_snapshots: Mutex::new((HashMap::new(), VecDeque::new())),
+            commits: Mutex::new(HashMap::new()),
+            next_comparison_id: AtomicU32::new(1),
+        }))
+    }
+
+    pub fn close(&self) {
+        self.cancel.cancel();
+    }
+
+    pub async fn selection(&self) -> Selection {
+        self.state.lock().await.selection.clone()
+    }
+
+    pub async fn set_selection(&self, selection: Selection) -> AppResult<Selection> {
+        selection.a.validate()?;
+        selection.b.validate()?;
+        let mut state = self.state.lock().await;
+        state.selection = selection.clone();
+        Ok(selection)
+    }
+
+    pub async fn refs(&self) -> Arc<RefSnapshot> {
+        self.state.lock().await.refs.clone()
+    }
+
+    /// Re-reads refs and HEAD.
+    pub async fn refresh_refs(&self) -> AppResult<Arc<RefSnapshot>> {
+        let refs =
+            Arc::new(read_refs(&self.runtime, &self.location.worktree_root, &self.reader).await?);
+        self.state.lock().await.refs = refs.clone();
+        Ok(refs)
+    }
+
+    /// The commit graph for the current refs, recomputed when tips change.
+    pub async fn history(&self) -> AppResult<Arc<HistoryGraph>> {
+        let refs = self.refs().await;
+        let tips = refs.tip_commits();
+        let mut cache = self.history.lock().await;
+        if let (Some(graph), true) = (&cache.graph, cache.tips == tips) {
+            return Ok(graph.clone());
+        }
+        let commits = list_commits(
+            &self.runtime,
+            &self.location.worktree_root,
+            &tips,
+            self.cancel.child_token(),
+        )
+        .await?;
+        let shallow = read_shallow(&self.location.common_dir);
+        let graph = Arc::new(assign_lanes(commits, &shallow));
+        cache.tips = tips;
+        cache.graph = Some(graph.clone());
+        Ok(graph)
+    }
+
+    /// Reads and caches a commit object.
+    pub async fn commit(&self, id: &ObjectId) -> AppResult<Arc<CommitObject>> {
+        if let Some(commit) = self.commits.lock().await.get(id) {
+            return Ok(commit.clone());
+        }
+        let commit = match self.reader.read(id, 16 * 1024 * 1024).await? {
+            ObjectContent::Found {
+                kind: ObjectKind::Commit,
+                bytes,
+            } => parse_commit(&bytes).ok_or_else(|| {
+                AppError::new(
+                    ErrorCode::GitCommandFailed,
+                    "A commit object could not be read.",
+                )
+            })?,
+            ObjectContent::Missing => {
+                return Err(AppError::new(
+                    ErrorCode::ObjectMissing,
+                    "The commit is not available locally.",
+                ))
+            }
+            _ => return Err(AppError::invalid_argument("The object is not a commit.")),
+        };
+        let commit = Arc::new(commit);
+        let mut cache = self.commits.lock().await;
+        if cache.len() >= COMMIT_CACHE_LIMIT {
+            cache.clear();
+        }
+        cache.insert(id.clone(), commit.clone());
+        Ok(commit)
+    }
+
+    /// Compares the current selection as a new generation. Superseded
+    /// generations are cancelled; a result that is no longer current is
+    /// rejected with [`ErrorCode::StaleGeneration`].
+    pub async fn compare_selection(&self) -> AppResult<Arc<Comparison>> {
+        let (generation, selection, cancel) = {
+            let mut state = self.state.lock().await;
+            state.generation = state.generation.wrapping_add(1);
+            if let Some(previous) = state.compare_cancel.take() {
+                previous.cancel();
+            }
+            let token = self.cancel.child_token();
+            state.compare_cancel = Some(token.clone());
+            (state.generation, state.selection.clone(), token)
+        };
+
+        let result = self.build_comparison(selection, cancel.clone()).await;
+        let mut state = self.state.lock().await;
+        if state.generation != generation || cancel.is_cancelled() {
+            return Err(AppError::new(
+                ErrorCode::StaleGeneration,
+                "A newer comparison replaced this one.",
+            ));
+        }
+        let (comparison, refs) = result?;
+        state.refs = refs;
+        state.comparisons.push_back(comparison.clone());
+        while state.comparisons.len() > RETAINED_COMPARISONS {
+            state.comparisons.pop_front();
+        }
+        Ok(comparison)
+    }
+
+    /// Compares an arbitrary selection without touching the main window's
+    /// generation or retained comparisons (used by comparison windows, which
+    /// own the result). Shares the session's snapshot and blob caches.
+    pub async fn compare_detached(
+        &self,
+        selection: Selection,
+        cancel: CancellationToken,
+    ) -> AppResult<Arc<Comparison>> {
+        selection.a.validate()?;
+        selection.b.validate()?;
+        let (comparison, _) = self.build_comparison(selection, cancel.clone()).await?;
+        if cancel.is_cancelled() {
+            return Err(AppError::cancelled());
+        }
+        Ok(comparison)
+    }
+
+    pub async fn comparison(&self, id: u32) -> AppResult<Arc<Comparison>> {
+        self.state
+            .lock()
+            .await
+            .comparisons
+            .iter()
+            .find(|c| c.id == id)
+            .cloned()
+            .ok_or_else(|| {
+                AppError::new(
+                    ErrorCode::StaleGeneration,
+                    "That comparison is no longer available; refresh to recompute it.",
+                )
+            })
+    }
+
+    async fn build_comparison(
+        &self,
+        selection: Selection,
+        cancel: CancellationToken,
+    ) -> AppResult<(Arc<Comparison>, Arc<RefSnapshot>)> {
+        let effective = selection.effective();
+        // Resolve every live endpoint against one ref snapshot.
+        let refs =
+            Arc::new(read_refs(&self.runtime, &self.location.worktree_root, &self.reader).await?);
+        let mut local: Option<(Arc<Snapshot>, Arc<Snapshot>)> = None;
+        let (base, base_label) = self
+            .resolve(&effective.base, &refs, &mut local, cancel.clone())
+            .await
+            .map_err(|e| side_error(e, "base (A)"))?;
+        let (target, target_label) = if effective.base == effective.target {
+            (base.clone(), base_label.clone())
+        } else {
+            self.resolve(&effective.target, &refs, &mut local, cancel.clone())
+                .await
+                .map_err(|e| side_error(e, "target (B)"))?
+        };
+        if cancel.is_cancelled() {
+            return Err(AppError::cancelled());
+        }
+        let files = compare_files(&base, &target, &self.store).await;
+        Ok((
+            Arc::new(Comparison {
+                id: self.next_comparison_id.fetch_add(1, Ordering::Relaxed),
+                selection,
+                effective,
+                base_label,
+                target_label,
+                base,
+                target,
+                files,
+                created_at_ms: now_ms(),
+            }),
+            refs,
+        ))
+    }
+
+    async fn resolve(
+        &self,
+        endpoint: &Endpoint,
+        refs: &RefSnapshot,
+        local: &mut Option<(Arc<Snapshot>, Arc<Snapshot>)>,
+        cancel: CancellationToken,
+    ) -> AppResult<(Arc<Snapshot>, EndpointLabel)> {
+        let label = |title: String, commit: Option<ObjectId>, unborn: bool, captured_at_ms: i64| {
+            EndpointLabel {
+                endpoint: endpoint.clone(),
+                title,
+                commit,
+                unborn,
+                captured_at_ms,
+            }
+        };
+        match endpoint {
+            Endpoint::WorkingTree | Endpoint::Index => {
+                if local.is_none() {
+                    let (worktree, listing) =
+                        capture_worktree(&self.runtime, &self.location, self.limits, cancel)
+                            .await?;
+                    *local = Some((Arc::new(worktree), Arc::new(index_snapshot(&listing))));
+                }
+                let (worktree, index) = local
+                    .as_ref()
+                    .ok_or_else(|| AppError::internal("Local snapshot missing."))?;
+                let (snapshot, title) = if *endpoint == Endpoint::WorkingTree {
+                    (worktree.clone(), "Working tree")
+                } else {
+                    (index.clone(), "Staging area")
+                };
+                let captured = snapshot.captured_at_ms;
+                Ok((snapshot, label(title.into(), None, false, captured)))
+            }
+            Endpoint::Head => match refs.head.commit() {
+                Some(commit) => {
+                    let snapshot = self.commit_snapshot(commit, cancel).await?;
+                    let captured = snapshot.captured_at_ms;
+                    Ok((
+                        snapshot,
+                        label("HEAD".into(), Some(commit.clone()), false, captured),
+                    ))
+                }
+                None => {
+                    let snapshot = Arc::new(Snapshot::empty(SnapshotSource::EmptyTree));
+                    let captured = snapshot.captured_at_ms;
+                    Ok((
+                        snapshot,
+                        label("HEAD (no commits yet)".into(), None, true, captured),
+                    ))
+                }
+            },
+            Endpoint::Commit { id } => {
+                let snapshot = self.commit_snapshot(id, cancel).await?;
+                let captured = snapshot.captured_at_ms;
+                Ok((
+                    snapshot,
+                    label(id.short().to_owned(), Some(id.clone()), false, captured),
+                ))
+            }
+            Endpoint::LocalBranch { ref_name }
+            | Endpoint::RemoteBranch { ref_name }
+            | Endpoint::Tag { ref_name } => {
+                let entry = refs.find(ref_name).ok_or_else(|| {
+                    AppError::new(
+                        ErrorCode::EndpointUnavailable,
+                        "The selected reference no longer exists.",
+                    )
+                    .retryable()
+                })?;
+                let commit = entry.commit.clone().ok_or_else(|| {
+                    AppError::new(
+                        ErrorCode::EndpointUnavailable,
+                        "The selected reference does not point to a commit.",
+                    )
+                })?;
+                let snapshot = self.commit_snapshot(&commit, cancel).await?;
+                let captured = snapshot.captured_at_ms;
+                Ok((
+                    snapshot,
+                    label(entry.short_name.clone(), Some(commit), false, captured),
+                ))
+            }
+        }
+    }
+
+    /// Commit trees are immutable, so their snapshots are cached by commit ID.
+    async fn commit_snapshot(
+        &self,
+        commit: &ObjectId,
+        cancel: CancellationToken,
+    ) -> AppResult<Arc<Snapshot>> {
+        if let Some(snapshot) = self.commit_snapshots.lock().await.0.get(commit) {
+            return Ok(snapshot.clone());
+        }
+        let tree = commit_tree(&self.reader, commit).await?;
+        let snapshot = Arc::new(
+            capture_tree(
+                &self.runtime,
+                &self.location.worktree_root,
+                commit,
+                &tree,
+                cancel,
+            )
+            .await?,
+        );
+        let mut cache = self.commit_snapshots.lock().await;
+        cache.0.insert(commit.clone(), snapshot.clone());
+        cache.1.push_back(commit.clone());
+        while cache.1.len() > RETAINED_COMMIT_SNAPSHOTS {
+            if let Some(old) = cache.1.pop_front() {
+                cache.0.remove(&old);
+            }
+        }
+        Ok(snapshot)
+    }
+}
+
+fn side_error(error: AppError, side: &str) -> AppError {
+    if error.is_cancelled() {
+        return error;
+    }
+    let message = format!("The {side} endpoint is unavailable: {}", error.message);
+    AppError { message, ..error }
+}

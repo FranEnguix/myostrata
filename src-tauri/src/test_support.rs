@@ -30,7 +30,8 @@ impl Fixture {
 
     pub fn with_init_args(extra: &[&str]) -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let root = crate::repository::normalize_verbatim(dir.path().canonicalize().unwrap()).join("repo");
+        let root =
+            crate::repository::normalize_verbatim(dir.path().canonicalize().unwrap()).join("repo");
         std::fs::create_dir_all(&root).unwrap();
         let global_config = dir.path().join("gitconfig");
         std::fs::write(&global_config, "").unwrap();
@@ -128,11 +129,6 @@ impl Fixture {
         let hooks = self.dir.path().join("empty-hooks");
         std::fs::create_dir_all(&hooks).unwrap();
         Arc::new(GitRuntime::new(git_path(), hooks, true).with_isolated_config(&self.global_config))
-    }
-
-    /// Path of the fixture's isolated global configuration file.
-    pub fn global_config(&self) -> &Path {
-        &self.global_config
     }
 }
 

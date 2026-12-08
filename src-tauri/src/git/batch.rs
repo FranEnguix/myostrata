@@ -37,7 +37,11 @@ impl ObjectKind {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ObjectInfo {
-    Found { id: ObjectId, kind: ObjectKind, size: u64 },
+    Found {
+        id: ObjectId,
+        kind: ObjectKind,
+        size: u64,
+    },
     Missing,
 }
 
@@ -134,8 +138,9 @@ impl ObjectReader {
             match read_header(process).await? {
                 Header::Missing => Ok(ObjectContent::Missing),
                 Header::Found { kind, size, .. } => {
-                    let len = usize::try_from(size)
-                        .map_err(|_| AppError::new(ErrorCode::LimitExceeded, "Object too large."))?;
+                    let len = usize::try_from(size).map_err(|_| {
+                        AppError::new(ErrorCode::LimitExceeded, "Object too large.")
+                    })?;
                     let mut bytes = vec![0_u8; len];
                     process
                         .stdout
@@ -160,10 +165,10 @@ impl ObjectReader {
     }
 }
 
-fn ensure<'a>(
-    slot: &'a mut Option<BatchProcess>,
+fn ensure(
+    slot: &mut Option<BatchProcess>,
     spawn: impl FnOnce() -> AppResult<BatchProcess>,
-) -> AppResult<&'a mut BatchProcess> {
+) -> AppResult<&mut BatchProcess> {
     if slot.is_none() {
         *slot = Some(spawn()?);
     }
@@ -196,7 +201,11 @@ async fn write_command(process: &mut BatchProcess, verb: &str, spec: &str) -> Ap
 }
 
 enum Header {
-    Found { id: ObjectId, kind: ObjectKind, size: u64 },
+    Found {
+        id: ObjectId,
+        kind: ObjectKind,
+        size: u64,
+    },
     Missing,
 }
 
@@ -208,7 +217,11 @@ async fn read_header(process: &mut BatchProcess) -> AppResult<Header> {
         .await
         .map_err(|e| AppError::io("Reading from Git", &e))?;
     if read == 0 {
-        return Err(AppError::new(ErrorCode::GitCommandFailed, "Git object reader exited unexpectedly.").retryable());
+        return Err(AppError::new(
+            ErrorCode::GitCommandFailed,
+            "Git object reader exited unexpectedly.",
+        )
+        .retryable());
     }
     parse_header(line.trim_end_matches('\n'))
 }
@@ -223,7 +236,10 @@ fn parse_header(line: &str) -> AppResult<Header> {
     let size = parts.next().and_then(|s| s.parse::<u64>().ok());
     match (id, kind, size, parts.next()) {
         (Some(id), Some(kind), Some(size), None) => Ok(Header::Found { id, kind, size }),
-        _ => Err(AppError::new(ErrorCode::GitCommandFailed, "Unexpected output from the Git object reader.")),
+        _ => Err(AppError::new(
+            ErrorCode::GitCommandFailed,
+            "Unexpected output from the Git object reader.",
+        )),
     }
 }
 
@@ -234,8 +250,18 @@ mod tests {
     #[test]
     fn parses_found_and_missing_headers() {
         let found = parse_header("4b825dc642cb6eb9a060e54bf8d69288fbee4904 tree 0").unwrap();
-        assert!(matches!(found, Header::Found { kind: ObjectKind::Tree, size: 0, .. }));
-        assert!(matches!(parse_header("deadbeef missing").unwrap(), Header::Missing));
+        assert!(matches!(
+            found,
+            Header::Found {
+                kind: ObjectKind::Tree,
+                size: 0,
+                ..
+            }
+        ));
+        assert!(matches!(
+            parse_header("deadbeef missing").unwrap(),
+            Header::Missing
+        ));
         assert!(parse_header("garbage").is_err());
     }
 

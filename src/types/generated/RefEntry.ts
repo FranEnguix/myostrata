@@ -15,11 +15,11 @@ shortName: string,
 /**
  * Commit the ref resolves to, if it resolves to a commit.
  */
-commit?: ObjectId, 
+commit?: ObjectId | null, 
 /**
  * Why the ref cannot be used as a comparison endpoint, if it cannot.
  */
-unsupportedReason?: string, upstream: UpstreamStatus, 
+unsupportedReason?: string | null, upstream: UpstreamStatus, 
 /**
  * Whether this branch is checked out in some worktree (this one or another).
  */

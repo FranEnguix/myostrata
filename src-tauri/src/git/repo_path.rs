@@ -97,13 +97,20 @@ fn is_representable_component(component: &str) -> bool {
     }
     if cfg!(windows) {
         const FORBIDDEN: &[char] = &['<', '>', ':', '"', '\\', '|', '?', '*'];
-        if component.chars().any(|c| FORBIDDEN.contains(&c) || (c as u32) < 32) {
+        if component
+            .chars()
+            .any(|c| FORBIDDEN.contains(&c) || (c as u32) < 32)
+        {
             return false;
         }
         if component.ends_with(' ') || component.ends_with('.') {
             return false;
         }
-        let stem = component.split('.').next().unwrap_or("").to_ascii_uppercase();
+        let stem = component
+            .split('.')
+            .next()
+            .unwrap_or("")
+            .to_ascii_uppercase();
         const RESERVED: &[&str] = &[
             "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7",
             "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",

@@ -1,0 +1,270 @@
+//! Tauri IPC commands. Each command validates the calling window and its
+//! arguments in Rust; the frontend is never trusted with paths or Git input.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use tauri::{AppHandle, Emitter, State, Window};
+
+use super::dto::*;
+use super::file_diff::file_diff;
+use super::session::RepoSession;
+use super::AppState;
+use crate::error::{AppError, AppResult, ErrorCode};
+use crate::git::ObjectId;
+use crate::repository::discover;
+use crate::revisions::Selection;
+use crate::settings::Settings;
+
+pub const MAIN_WINDOW: &str = "main";
+/// Event sent to every window after settings change (payload: `Settings`).
+pub const SETTINGS_CHANGED: &str = "settings-changed";
+/// Event sent after the main window publishes a new comparison generation.
+pub const MAIN_COMPARISON_CHANGED: &str = "main-comparison-changed";
+const MAX_HISTORY_PAGE: u32 = 500;
+
+pub fn require_main(window: &Window) -> AppResult<()> {
+    if window.label() == MAIN_WINDOW {
+        Ok(())
+    } else {
+        Err(AppError::new(
+            ErrorCode::InvalidArgument,
+            "This action is only available in the main window.",
+        ))
+    }
+}
+
+#[tauri::command]
+pub async fn get_environment(
+    state: State<'_, AppState>,
+    retry_git: bool,
+) -> AppResult<EnvironmentDto> {
+    let detection = state.git(retry_git).await;
+    let (git, git_error) = match detection {
+        Ok((_, installation)) => (Some(installation), None),
+        Err(error) => (None, Some(error)),
+    };
+    Ok(EnvironmentDto {
+        app_version: env!("CARGO_PKG_VERSION").to_owned(),
+        git,
+        git_error,
+        settings: state.settings.lock().await.clone(),
+        settings_notice: state.settings_notice.lock().await.take(),
+    })
+}
+
+#[tauri::command]
+pub async fn save_settings(
+    window: Window,
+    state: State<'_, AppState>,
+    settings: Settings,
+) -> AppResult<Settings> {
+    require_main(&window)?;
+    let settings = settings.sanitized();
+    crate::settings::save(&state.paths.config_dir, &settings)?;
+    *state.settings.lock().await = settings.clone();
+    let _ = window.emit(SETTINGS_CHANGED, &settings);
+    Ok(settings)
+}
+
+#[tauri::command]
+pub async fn forget_recent_repository(
+    window: Window,
+    state: State<'_, AppState>,
+    path: Option<String>,
+) -> AppResult<Settings> {
+    require_main(&window)?;
+    let mut settings = state.settings.lock().await;
+    match path {
+        Some(path) => settings.recent_repositories.retain(|p| *p != path),
+        None => settings.recent_repositories.clear(),
+    }
+    crate::settings::save(&state.paths.config_dir, &settings)?;
+    Ok(settings.clone())
+}
+
+#[tauri::command]
+pub async fn open_repository(
+    app: AppHandle,
+    window: Window,
+    state: State<'_, AppState>,
+    path: String,
+) -> AppResult<OpenedRepositoryDto> {
+    require_main(&window)?;
+    let selected = PathBuf::from(&path);
+    if !selected.is_absolute() {
+        return Err(AppError::invalid_argument(
+            "Choose a folder with the folder picker.",
+        ));
+    }
+    let runtime = state.runtime().await?;
+    let location = discover(&runtime, &selected).await?;
+    let session = RepoSession::open(runtime, location).await?;
+    let refs = session.refs().await;
+    let selection = session.selection().await;
+
+    {
+        let mut settings = state.settings.lock().await;
+        settings.remember_repository(&session.location.worktree_root.to_string_lossy());
+        // Failing to persist the recent list must not block opening.
+        let _ = crate::settings::save(&state.paths.config_dir, &settings);
+    }
+    let dto = OpenedRepositoryDto {
+        session_id: session.id.clone(),
+        repository: (&session.location).into(),
+        refs: (*refs).clone(),
+        selection: selection.into(),
+    };
+    // Comparison windows never outlive their repository (the UI confirms first).
+    super::windows::close_all(&app, &state);
+    state.replace_session(Some(session)).await;
+    Ok(dto)
+}
+
+#[tauri::command]
+pub async fn close_repository(
+    app: AppHandle,
+    window: Window,
+    state: State<'_, AppState>,
+    session_id: String,
+) -> AppResult<()> {
+    require_main(&window)?;
+    state.session(&session_id).await?;
+    super::windows::close_all(&app, &state);
+    state.replace_session(None).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn refresh_refs(
+    window: Window,
+    state: State<'_, AppState>,
+    session_id: String,
+) -> AppResult<crate::revisions::RefSnapshot> {
+    require_main(&window)?;
+    let session = state.session(&session_id).await?;
+    Ok((*session.refresh_refs().await?).clone())
+}
+
+#[tauri::command]
+pub async fn get_history_page(
+    window: Window,
+    state: State<'_, AppState>,
+    session_id: String,
+    offset: u32,
+    limit: u32,
+) -> AppResult<HistoryPageDto> {
+    require_main(&window)?;
+    let session = state.session(&session_id).await?;
+    let graph = session.history().await?;
+    let refs = session.refs().await;
+
+    let mut labels: HashMap<&ObjectId, Vec<RefLabelDto>> = HashMap::new();
+    for entry in &refs.refs {
+        if let Some(commit) = &entry.commit {
+            labels.entry(commit).or_default().push(RefLabelDto {
+                kind: entry.kind,
+                ref_name: entry.ref_name.clone(),
+                short_name: entry.short_name.clone(),
+            });
+        }
+    }
+    let head = refs.head.commit();
+    let start = usize::try_from(offset)
+        .unwrap_or(usize::MAX)
+        .min(graph.rows.len());
+    let end = start
+        .saturating_add(usize::try_from(limit.min(MAX_HISTORY_PAGE)).unwrap_or(0))
+        .min(graph.rows.len());
+    let mut rows = Vec::with_capacity(end - start);
+    for row in &graph.rows[start..end] {
+        let commit = session.commit(&row.id).await.ok();
+        rows.push(HistoryRowDto {
+            short_id: row.id.short().to_owned(),
+            parents: row.parents.clone(),
+            lane: row.lane,
+            color: row.color,
+            width: row.width,
+            segments: row.segments.clone(),
+            is_merge: row.parents.len() > 1,
+            shallow_boundary: row.shallow_boundary,
+            subject: commit.as_ref().map(|c| c.subject()).unwrap_or_default(),
+            author: commit.as_ref().and_then(|c| c.author.clone()),
+            refs: labels.get(&row.id).cloned().unwrap_or_default(),
+            is_head: head == Some(&row.id),
+            id: row.id.clone(),
+        });
+    }
+    Ok(HistoryPageDto {
+        offset: u32::try_from(start).unwrap_or(u32::MAX),
+        rows,
+        total: u32::try_from(graph.rows.len()).unwrap_or(u32::MAX),
+    })
+}
+
+#[tauri::command]
+pub async fn get_commit_details(
+    window: Window,
+    state: State<'_, AppState>,
+    session_id: String,
+    commit_id: ObjectId,
+) -> AppResult<CommitDetailsDto> {
+    require_main(&window)?;
+    let session = state.session(&session_id).await?;
+    let commit = session.commit(&commit_id).await?;
+    let shallow =
+        crate::revisions::history::read_shallow(&session.location.common_dir).contains(&commit_id);
+    Ok(CommitDetailsDto {
+        id: commit_id,
+        tree: commit.tree.clone(),
+        parents: commit.parents.clone(),
+        author: commit.author.clone(),
+        committer: commit.committer.clone(),
+        message: commit.message.clone(),
+        shallow_boundary: shallow,
+    })
+}
+
+#[tauri::command]
+pub async fn set_selection(
+    window: Window,
+    state: State<'_, AppState>,
+    session_id: String,
+    selection: Selection,
+) -> AppResult<SelectionDto> {
+    require_main(&window)?;
+    let session = state.session(&session_id).await?;
+    Ok(session.set_selection(selection).await?.into())
+}
+
+#[tauri::command]
+pub async fn compare_selection(
+    window: Window,
+    state: State<'_, AppState>,
+    session_id: String,
+) -> AppResult<ComparisonDto> {
+    require_main(&window)?;
+    let session = state.session(&session_id).await?;
+    let comparison = session.compare_selection().await?;
+    let _ = window.emit(MAIN_COMPARISON_CHANGED, comparison.id);
+    Ok(ComparisonDto::new(&comparison))
+}
+
+#[tauri::command]
+pub async fn get_file_diff(
+    window: Window,
+    state: State<'_, AppState>,
+    session_id: String,
+    comparison_id: u32,
+    file_id: u32,
+) -> AppResult<FileDiffDto> {
+    require_main(&window)?;
+    let session = state.session(&session_id).await?;
+    let comparison = session.comparison(comparison_id).await?;
+    file_diff(
+        &session,
+        &comparison,
+        usize::try_from(file_id).unwrap_or(usize::MAX),
+    )
+    .await
+}

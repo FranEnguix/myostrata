@@ -33,12 +33,23 @@ fn capture_all(fx: &Fixture) -> Captured {
         let reader = Arc::new(ObjectReader::new(runtime.clone(), &location.worktree_root));
         let head_commit = fx.head();
         let tree = commit_tree(&reader, &head_commit).await.unwrap();
-        let head = capture_tree(&runtime, &fx.root, &head_commit, &tree, CancellationToken::new())
-            .await
-            .unwrap();
-        let (worktree, listing) = capture_worktree(&runtime, &location, ReadLimits::default(), CancellationToken::new())
-            .await
-            .unwrap();
+        let head = capture_tree(
+            &runtime,
+            &fx.root,
+            &head_commit,
+            &tree,
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        let (worktree, listing) = capture_worktree(
+            &runtime,
+            &location,
+            ReadLimits::default(),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
         let index = index_snapshot(&listing);
         let store = ContentStore::new(reader, ReadLimits::default(), 1024 * 1024);
         Captured {
@@ -102,7 +113,10 @@ fn staged_deletion_and_deleted_files() {
     let c = capture_all(&fx);
     // Deleted on disk only: in index, absent from working tree.
     assert!(c.index.entries.contains_key(&path("unstaged-delete.txt")));
-    assert!(!c.worktree.entries.contains_key(&path("unstaged-delete.txt")));
+    assert!(!c
+        .worktree
+        .entries
+        .contains_key(&path("unstaged-delete.txt")));
     // Staged deletion: absent from both.
     assert!(!c.index.entries.contains_key(&path("staged-delete.txt")));
     assert!(!c.worktree.entries.contains_key(&path("staged-delete.txt")));
@@ -137,7 +151,10 @@ fn intent_to_add_skip_worktree_gitlink_and_nested_repository() {
             ..
         }
     ));
-    assert_eq!(text(&c.store, &c.worktree.entries[&path("ita.txt")].content), "pending");
+    assert_eq!(
+        text(&c.store, &c.worktree.entries[&path("ita.txt")].content),
+        "pending"
+    );
 
     let skip = &c.worktree.entries[&path("skip.txt")];
     assert!(matches!(
@@ -211,7 +228,9 @@ fn large_files_are_hashed_but_not_retained() {
     };
     let (worktree, _) = block_on(async {
         let location = discover(&runtime, &fx.root).await.unwrap();
-        capture_worktree(&runtime, &location, limits, CancellationToken::new()).await.unwrap()
+        capture_worktree(&runtime, &location, limits, CancellationToken::new())
+            .await
+            .unwrap()
     });
     let big = &worktree.entries[&path("big.bin")];
     assert!(matches!(big.content, Content::Hashed { size: 4096, .. }));
@@ -281,9 +300,14 @@ fn unborn_repository_has_index_and_working_tree() {
     let runtime = fx.runtime();
     let (worktree, listing) = block_on(async {
         let location = discover(&runtime, &fx.root).await.unwrap();
-        capture_worktree(&runtime, &location, ReadLimits::default(), CancellationToken::new())
-            .await
-            .unwrap()
+        capture_worktree(
+            &runtime,
+            &location,
+            ReadLimits::default(),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap()
     });
     let index = index_snapshot(&listing);
     assert_eq!(index.entries.len(), 1);

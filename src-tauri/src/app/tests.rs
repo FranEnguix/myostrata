@@ -1,0 +1,275 @@
+//! Session-level tests for A/B comparison semantics on real repositories.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use super::dto::ComparisonDto;
+use super::session::RepoSession;
+use crate::comparison::files::FileStatus;
+use crate::error::ErrorCode;
+use crate::repository::discover;
+use crate::revisions::{Endpoint, Selection};
+use crate::test_support::{block_on, Fixture};
+
+fn branch(name: &str) -> Endpoint {
+    Endpoint::LocalBranch {
+        ref_name: format!("refs/heads/{name}"),
+    }
+}
+
+fn open(fx: &Fixture) -> std::sync::Arc<RepoSession> {
+    let runtime = fx.runtime();
+    block_on(async {
+        let location = discover(&runtime, &fx.root).await.unwrap();
+        RepoSession::open(runtime, location).await.unwrap()
+    })
+}
+
+fn compare(session: &RepoSession, a: Endpoint, b: Endpoint) -> ComparisonDto {
+    block_on(async {
+        session.set_selection(Selection { a, b }).await.unwrap();
+        ComparisonDto::new(&session.compare_selection().await.unwrap())
+    })
+}
+
+/// main: base + main.txt; feature: base + feature.txt (diverged).
+fn diverged() -> Fixture {
+    let fx = Fixture::new();
+    fx.write("shared.txt", "base\n");
+    fx.commit_all("base");
+    fx.git(&["switch", "-q", "-c", "feature"]);
+    fx.write("feature.txt", "feature\n");
+    fx.write("shared.txt", "base\nfeature line\n");
+    fx.commit_all("feature");
+    fx.git(&["switch", "-q", "main"]);
+    fx.write("main.txt", "main\n");
+    fx.commit_all("main");
+    fx
+}
+
+#[test]
+fn divergent_branches_compare_exact_endpoints_without_merge_base() {
+    let fx = diverged();
+    let session = open(&fx);
+    let result = compare(&session, branch("main"), branch("feature"));
+    let status = |name: &str| {
+        result
+            .files
+            .iter()
+            .find(|f| f.new.as_ref().or(f.old.as_ref()).unwrap().path == name)
+            .map(|f| f.status)
+    };
+    // Exact A → B: main.txt exists only in A, feature.txt only in B.
+    assert_eq!(status("main.txt"), Some(FileStatus::Deleted));
+    assert_eq!(status("feature.txt"), Some(FileStatus::Added));
+    assert_eq!(status("shared.txt"), Some(FileStatus::Modified));
+    let shared = result
+        .files
+        .iter()
+        .find(|f| f.new.as_ref().is_some_and(|n| n.path == "shared.txt"))
+        .unwrap();
+    assert_eq!(shared.counts.unwrap().added, 1);
+    assert_eq!(shared.counts.unwrap().removed, 0);
+    assert!(result.complete);
+    // Reading never checks anything out.
+    assert_eq!(fx.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "main");
+}
+
+#[test]
+fn same_point_compares_against_working_tree() {
+    let fx = diverged();
+    fx.write("main.txt", "edited on disk\n");
+    let session = open(&fx);
+    let result = compare(&session, branch("main"), branch("main"));
+    assert!(result.effective.same_point);
+    assert_eq!(result.effective.target, Endpoint::WorkingTree);
+    assert_eq!(result.files.len(), 1);
+    assert_eq!(result.files[0].status, FileStatus::Modified);
+}
+
+#[test]
+fn different_refs_at_same_commit_show_no_differences() {
+    let fx = diverged();
+    fx.git(&["branch", "twin", "main"]);
+    fx.write("main.txt", "dirty working tree must not matter\n");
+    let session = open(&fx);
+    let result = compare(&session, branch("main"), branch("twin"));
+    assert!(!result.effective.same_point);
+    assert!(result.files.is_empty());
+
+    let tip = fx.rev("main");
+    let result = compare(&session, branch("main"), Endpoint::Commit { id: tip });
+    assert!(result.files.is_empty());
+}
+
+#[test]
+fn deleted_ref_is_unavailable_not_substituted() {
+    let fx = diverged();
+    let session = open(&fx);
+    compare(&session, branch("main"), branch("feature"));
+    fx.git(&["branch", "-D", "feature"]);
+    let error = block_on(async {
+        session
+            .set_selection(Selection {
+                a: branch("main"),
+                b: branch("feature"),
+            })
+            .await
+            .unwrap();
+        session.compare_selection().await.unwrap_err()
+    });
+    assert_eq!(error.code, ErrorCode::EndpointUnavailable);
+    assert!(error.message.contains("target (B)"));
+}
+
+#[test]
+fn unborn_head_compares_empty_tree_to_working_tree() {
+    let fx = Fixture::new();
+    fx.write("new.rs", "fn main() {}\n");
+    let session = open(&fx);
+    let result = compare(&session, Endpoint::Head, Endpoint::WorkingTree);
+    assert!(result.base.unborn);
+    assert_eq!(result.files.len(), 1);
+    assert_eq!(result.files[0].status, FileStatus::Added);
+}
+
+#[test]
+fn renamed_file_is_detected_as_moved() {
+    let fx = Fixture::new();
+    let body: String = (0..40).map(|i| format!("line number {i}\n")).collect();
+    fx.write("old/name.txt", &body);
+    fx.commit_all("init");
+    fx.remove("old/name.txt");
+    fx.write("new/renamed.txt", format!("{body}one more line\n"));
+    let session = open(&fx);
+    let result = compare(&session, Endpoint::Head, Endpoint::WorkingTree);
+    assert_eq!(result.files.len(), 1);
+    let moved = &result.files[0];
+    assert_eq!(moved.status, FileStatus::Moved);
+    assert!(moved.modified);
+    assert_eq!(moved.old.as_ref().unwrap().path, "old/name.txt");
+    assert_eq!(moved.new.as_ref().unwrap().path, "new/renamed.txt");
+    assert_eq!(moved.counts.unwrap().added, 1);
+}
+
+#[test]
+fn superseded_generation_is_rejected() {
+    let fx = diverged();
+    let session = open(&fx);
+    let (first, second) = block_on(async {
+        let a = session.compare_selection();
+        let b = session.compare_selection();
+        tokio::join!(a, b)
+    });
+    // Exactly the newest generation is published.
+    assert!(second.is_ok());
+    if let Err(error) = first {
+        assert!(matches!(
+            error.code,
+            ErrorCode::StaleGeneration | ErrorCode::Cancelled
+        ));
+    }
+}
+
+/// Every file under `.git` with its exact bytes, to prove nothing was written.
+fn git_dir_state(fx: &Fixture) -> std::collections::BTreeMap<String, Vec<u8>> {
+    fn walk(dir: &std::path::Path, base: &std::path::Path, out: &mut std::collections::BTreeMap<String, Vec<u8>>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path, base, out);
+            } else {
+                let key = path.strip_prefix(base).unwrap().to_string_lossy().replace('\\', "/");
+                out.insert(key, std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    let mut out = std::collections::BTreeMap::new();
+    let git_dir = fx.root.join(".git");
+    walk(&git_dir, &git_dir, &mut out);
+    out
+}
+
+/// Passive analysis must never run repository-controlled programs (hooks,
+/// filters, textconv, fsmonitor, external diff, pager, signature tools) and
+/// must never write to the repository.
+#[test]
+fn passive_analysis_runs_no_repository_programs_and_writes_nothing() {
+    let fx = Fixture::new();
+    fx.write("tracked.txt", "one\ntwo\n");
+    fx.write("other.rs", "fn main() {}\n");
+    fx.commit_all("base");
+    fx.write("tracked.txt", "one\nthree\n");
+    fx.git(&["add", "tracked.txt"]);
+    fx.write("tracked.txt", "one\nthree\nfour\n");
+    fx.write("untracked.txt", "new\n");
+
+    // Canaries: each would create a marker file if Git ever executed it.
+    let markers = tempfile::tempdir().unwrap();
+    let marker_dir = markers.path().to_string_lossy().replace('\\', "/");
+    let canary = |name: &str| format!("sh -c 'touch \"{marker_dir}/{name}\"; cat'");
+    let script = |name: &str| {
+        let path = markers.path().join(format!("{name}.sh"));
+        std::fs::write(&path, format!("#!/bin/sh\ntouch \"{marker_dir}/{name}\"\n")).unwrap();
+        path.to_string_lossy().replace('\\', "/")
+    };
+    fx.write(".gitattributes", "* filter=canary diff=canary merge=canary\n");
+    fx.git(&["config", "filter.canary.clean", &canary("clean")]);
+    fx.git(&["config", "filter.canary.smudge", &canary("smudge")]);
+    fx.git(&["config", "filter.canary.process", &canary("process")]);
+    fx.git(&["config", "diff.canary.textconv", &canary("textconv")]);
+    fx.git(&["config", "diff.canary.command", &canary("diffcommand")]);
+    fx.git(&["config", "diff.external", &script("external")]);
+    fx.git(&["config", "core.fsmonitor", &script("fsmonitor")]);
+    fx.git(&["config", "core.pager", &canary("pager")]);
+    fx.git(&["config", "gpg.program", &script("gpg")]);
+    fx.git(&["config", "log.showSignature", "true"]);
+    let hooks = fx.dir.path().join("hooks");
+    std::fs::create_dir_all(&hooks).unwrap();
+    for hook in ["post-checkout", "post-index-change", "reference-transaction", "pre-auto-gc", "post-commit"] {
+        let path = hooks.join(hook);
+        std::fs::write(&path, format!("#!/bin/sh\ntouch \"{marker_dir}/hook-{hook}\"\n")).unwrap();
+    }
+    fx.git(&["config", "core.hooksPath", &hooks.to_string_lossy().replace('\\', "/")]);
+    let before = git_dir_state(&fx);
+
+    let session = open(&fx);
+    let head = fx.head();
+    for (a, b) in [
+        (Endpoint::Head, Endpoint::WorkingTree),
+        (Endpoint::Index, Endpoint::WorkingTree),
+        (Endpoint::Head, Endpoint::Index),
+        (Endpoint::Commit { id: head }, Endpoint::WorkingTree),
+    ] {
+        let result = compare(&session, a, b);
+        assert!(!result.files.is_empty());
+        block_on(async {
+            let comparison = session.comparison(result.comparison_id).await.unwrap();
+            for file in &result.files {
+                super::file_diff::file_diff(&session, &comparison, file.id as usize)
+                    .await
+                    .unwrap();
+            }
+        });
+    }
+    block_on(async {
+        session.history().await.unwrap();
+        session.refresh_refs().await.unwrap();
+    });
+
+    let fired: Vec<_> = std::fs::read_dir(markers.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| !name.ends_with(".sh"))
+        .collect();
+    assert!(fired.is_empty(), "repository-controlled programs ran: {fired:?}");
+    assert!(before == git_dir_state(&fx), "the .git directory was modified");
+
+    // Control: ordinary Git in the same repository does run the canaries, so
+    // the absence of markers above is meaningful.
+    fx.try_git(&["status"]);
+    let control = std::fs::read_dir(markers.path())
+        .unwrap()
+        .filter(|e| !e.as_ref().unwrap().file_name().to_string_lossy().ends_with(".sh"))
+        .count();
+    assert!(control > 0, "the canaries did not fire under plain Git");
+}

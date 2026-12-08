@@ -70,7 +70,12 @@ pub async fn discover(runtime: &Arc<GitRuntime>, selected: &Path) -> AppResult<R
 
     let kind = runtime
         .command(&selected)
-        .args(["rev-parse", "--is-bare-repository", "--is-inside-git-dir", "--is-inside-work-tree"])
+        .args([
+            "rev-parse",
+            "--is-bare-repository",
+            "--is-inside-git-dir",
+            "--is-inside-work-tree",
+        ])
         .run_success()
         .await?;
     let flags: Vec<&[u8]> = split_lines(&kind).collect();
@@ -101,11 +106,17 @@ pub async fn discover(runtime: &Arc<GitRuntime>, selected: &Path) -> AppResult<R
         .run_success()
         .await?;
     let text = String::from_utf8(output).map_err(|_| {
-        AppError::new(ErrorCode::UnsupportedRepository, "The repository path cannot be represented as text.")
+        AppError::new(
+            ErrorCode::UnsupportedRepository,
+            "The repository path cannot be represented as text.",
+        )
     })?;
     let lines: Vec<&str> = text.lines().collect();
     let [toplevel, git_dir, common_dir, format, shallow] = lines.as_slice() else {
-        return Err(AppError::new(ErrorCode::GitCommandFailed, "Unexpected repository information from Git."));
+        return Err(AppError::new(
+            ErrorCode::GitCommandFailed,
+            "Unexpected repository information from Git.",
+        ));
     };
 
     let worktree_root = canonical_dir(Path::new(toplevel))?;
@@ -118,7 +129,10 @@ pub async fn discover(runtime: &Arc<GitRuntime>, selected: &Path) -> AppResult<R
         ));
     }
     let object_format = ObjectFormat::parse(format).ok_or_else(|| {
-        AppError::new(ErrorCode::UnsupportedRepository, "The repository uses an unsupported object format.")
+        AppError::new(
+            ErrorCode::UnsupportedRepository,
+            "The repository uses an unsupported object format.",
+        )
     })?;
     Ok(RepositoryLocation {
         worktree_root,
@@ -132,16 +146,23 @@ pub async fn discover(runtime: &Arc<GitRuntime>, selected: &Path) -> AppResult<R
 /// Canonicalizes an existing directory, normalizing Windows verbatim prefixes.
 pub fn canonical_dir(path: &Path) -> AppResult<PathBuf> {
     let canonical = std::fs::canonicalize(path).map_err(|error| match error.kind() {
-        std::io::ErrorKind::NotFound => {
-            AppError::new(ErrorCode::RepositoryUnavailable, "The folder no longer exists.").retryable()
-        }
-        std::io::ErrorKind::PermissionDenied => {
-            AppError::new(ErrorCode::RepositoryUnavailable, "Permission to read the folder was denied.").retryable()
-        }
+        std::io::ErrorKind::NotFound => AppError::new(
+            ErrorCode::RepositoryUnavailable,
+            "The folder no longer exists.",
+        )
+        .retryable(),
+        std::io::ErrorKind::PermissionDenied => AppError::new(
+            ErrorCode::RepositoryUnavailable,
+            "Permission to read the folder was denied.",
+        )
+        .retryable(),
         _ => AppError::io("Resolving the folder", &error),
     })?;
     if !canonical.is_dir() {
-        return Err(AppError::new(ErrorCode::NotARepository, "The selected path is not a folder."));
+        return Err(AppError::new(
+            ErrorCode::NotARepository,
+            "The selected path is not a folder.",
+        ));
     }
     Ok(normalize_verbatim(canonical))
 }

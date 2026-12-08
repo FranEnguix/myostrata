@@ -47,10 +47,10 @@ pub struct RefEntry {
     /// Display name (`main`, `origin/main`, `v1.0`).
     pub short_name: String,
     /// Commit the ref resolves to, if it resolves to a commit.
-    #[ts(optional)]
+    #[ts(optional = nullable)]
     pub commit: Option<ObjectId>,
     /// Why the ref cannot be used as a comparison endpoint, if it cannot.
-    #[ts(optional)]
+    #[ts(optional = nullable)]
     pub unsupported_reason: Option<String>,
     pub upstream: UpstreamStatus,
     /// Whether this branch is checked out in some worktree (this one or another).
@@ -65,7 +65,7 @@ pub enum HeadState {
     #[serde(rename_all = "camelCase")]
     Branch {
         ref_name: String,
-        #[ts(optional)]
+        #[ts(optional = nullable)]
         commit: Option<ObjectId>,
     },
     Detached {
@@ -118,7 +118,13 @@ pub async fn read_refs(
     let head = read_head(runtime, worktree_root, reader).await?;
     let output = runtime
         .command(worktree_root)
-        .args(["for-each-ref", FORMAT, "refs/heads", "refs/remotes", "refs/tags"])
+        .args([
+            "for-each-ref",
+            FORMAT,
+            "refs/heads",
+            "refs/remotes",
+            "refs/tags",
+        ])
         .run_success()
         .await?;
 
@@ -249,7 +255,10 @@ fn parse_upstream(upstream: &str, track: &str) -> UpstreamStatus {
     let mut behind = 0;
     for part in track.split(',') {
         let mut words = part.split_whitespace();
-        match (words.next(), words.next().and_then(|n| n.parse::<u32>().ok())) {
+        match (
+            words.next(),
+            words.next().and_then(|n| n.parse::<u32>().ok()),
+        ) {
             (Some("ahead"), Some(n)) => ahead = n,
             (Some("behind"), Some(n)) => behind = n,
             _ => {}
@@ -295,7 +304,10 @@ mod tests {
 
     #[test]
     fn short_names_strip_namespace() {
-        assert_eq!(short_name("refs/remotes/origin/main", RefKind::RemoteBranch), "origin/main");
+        assert_eq!(
+            short_name("refs/remotes/origin/main", RefKind::RemoteBranch),
+            "origin/main"
+        );
         assert_eq!(short_name("refs/tags/v1", RefKind::Tag), "v1");
     }
 }

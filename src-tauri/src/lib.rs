@@ -4,19 +4,76 @@
 //! authoritative state. The WebView frontends render typed models received over
 //! narrow IPC commands; see `docs/ARCHITECTURE.md`.
 
+// Tests may unwrap: a panic is the desired failure report there.
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
+pub mod app;
+pub mod comparison;
+pub mod diff;
 pub mod error;
 pub mod git;
 pub mod repository;
 pub mod revisions;
+pub mod settings;
 pub mod snapshot;
 
 #[cfg(test)]
 pub(crate) mod test_support;
 
+use tauri::{Manager, WindowEvent};
+
 /// Starts the desktop application.
 pub fn run() {
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let resolver = app.path();
+            let paths = app::AppPaths {
+                config_dir: resolver.app_config_dir()?,
+                data_dir: resolver.app_data_dir()?,
+            };
+            app.manage(app::AppState::new(paths));
+            Ok(())
+        })
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { .. } if window.label() == app::commands::MAIN_WINDOW => {
+                // Closing the main window closes every comparison window and so
+                // drops all session-only frozen snapshots.
+                for (label, other) in window.app_handle().webview_windows() {
+                    if label != app::commands::MAIN_WINDOW {
+                        let _ = other.destroy();
+                    }
+                }
+            }
+            WindowEvent::Destroyed if window.label().starts_with(app::windows::COMPARE_PREFIX) => {
+                if let Some(state) = window.try_state::<app::AppState>() {
+                    state.windows.remove(window.label());
+                }
+            }
+            _ => {}
+        })
+        .invoke_handler(tauri::generate_handler![
+            app::commands::get_environment,
+            app::commands::save_settings,
+            app::commands::forget_recent_repository,
+            app::commands::open_repository,
+            app::commands::close_repository,
+            app::commands::refresh_refs,
+            app::commands::get_history_page,
+            app::commands::get_commit_details,
+            app::commands::set_selection,
+            app::commands::compare_selection,
+            app::commands::get_file_diff,
+            app::windows::open_file_comparison,
+            app::windows::compare_window_state,
+            app::windows::compare_window_refresh,
+            app::windows::compare_window_set_mode,
+            app::windows::compare_window_set_selection,
+            app::windows::compare_window_refs,
+            app::windows::list_compare_windows,
+            app::windows::focus_compare_window,
+            app::windows::close_compare_windows,
+        ])
         .run(tauri::generate_context!());
     if let Err(error) = result {
         eprintln!("Myostrata failed to start: {error}");

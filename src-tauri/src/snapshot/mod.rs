@@ -129,7 +129,10 @@ pub struct FileEntry {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SnapshotSource {
     /// A commit's tree (for commits, refs and HEAD).
-    Commit { commit: ObjectId, tree: ObjectId },
+    Commit {
+        commit: ObjectId,
+        tree: ObjectId,
+    },
     /// The empty tree (unborn HEAD, root-commit parent).
     EmptyTree,
     Index,

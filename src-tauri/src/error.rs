@@ -52,7 +52,7 @@ pub struct AppError {
     /// external lock is released or a file stops changing).
     pub retryable: bool,
     /// Optional sanitized technical details for diagnostics.
-    #[ts(optional)]
+    #[ts(optional = nullable)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub details: Option<String>,
 }

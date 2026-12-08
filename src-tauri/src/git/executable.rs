@@ -81,11 +81,20 @@ fn fallback_locations() -> Vec<PathBuf> {
             if let Some(base) = std::env::var_os(var) {
                 let base = PathBuf::from(base);
                 locations.push(base.join("Git").join("cmd").join("git.exe"));
-                locations.push(base.join("Programs").join("Git").join("cmd").join("git.exe"));
+                locations.push(
+                    base.join("Programs")
+                        .join("Git")
+                        .join("cmd")
+                        .join("git.exe"),
+                );
             }
         }
     } else {
-        for path in ["/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git"] {
+        for path in [
+            "/opt/homebrew/bin/git",
+            "/usr/local/bin/git",
+            "/usr/bin/git",
+        ] {
             locations.push(PathBuf::from(path));
         }
     }
@@ -140,12 +149,19 @@ pub async fn detect_git(
     })?;
 
     // Probe without optional flags first, so an old Git still reports its version.
-    let probe = Arc::new(GitRuntime::new(executable.clone(), empty_hooks_dir.clone(), false));
+    let probe = Arc::new(GitRuntime::new(
+        executable.clone(),
+        empty_hooks_dir.clone(),
+        false,
+    ));
     let output = probe.global_command().arg("version").run_success().await?;
     let version_text = String::from_utf8_lossy(&output).trim().to_owned();
     let version = parse_git_version(&version_text).ok_or_else(|| {
-        AppError::new(ErrorCode::GitUnsupportedVersion, "The installed Git version could not be identified.")
-            .with_details(version_text.chars().take(100).collect::<String>())
+        AppError::new(
+            ErrorCode::GitUnsupportedVersion,
+            "The installed Git version could not be identified.",
+        )
+        .with_details(version_text.chars().take(100).collect::<String>())
     })?;
     if version < MINIMUM_GIT_VERSION {
         return Err(AppError::new(
@@ -188,15 +204,27 @@ mod tests {
     fn parses_platform_version_strings() {
         assert_eq!(
             parse_git_version("git version 2.47.1.windows.1\n"),
-            Some(GitVersion { major: 2, minor: 47, patch: 1 })
+            Some(GitVersion {
+                major: 2,
+                minor: 47,
+                patch: 1
+            })
         );
         assert_eq!(
             parse_git_version("git version 2.39.3 (Apple Git-146)"),
-            Some(GitVersion { major: 2, minor: 39, patch: 3 })
+            Some(GitVersion {
+                major: 2,
+                minor: 39,
+                patch: 3
+            })
         );
         assert_eq!(
             parse_git_version("git version 2.45.0-rc1"),
-            Some(GitVersion { major: 2, minor: 45, patch: 0 })
+            Some(GitVersion {
+                major: 2,
+                minor: 45,
+                patch: 0
+            })
         );
         assert_eq!(parse_git_version("hg version 1"), None);
     }

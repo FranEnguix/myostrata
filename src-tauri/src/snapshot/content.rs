@@ -57,10 +57,15 @@ impl ContentStore {
                 bytes,
             } => {
                 let bytes: Arc<[u8]> = bytes.into();
-                self.cache.lock().await.insert(id.clone(), Arc::clone(&bytes));
+                self.cache
+                    .lock()
+                    .await
+                    .insert(id.clone(), Arc::clone(&bytes));
                 Ok(Loaded::Bytes(bytes))
             }
-            ObjectContent::Found { .. } => Ok(Loaded::Unavailable(UnavailableReason::NotARegularFile)),
+            ObjectContent::Found { .. } => {
+                Ok(Loaded::Unavailable(UnavailableReason::NotARegularFile))
+            }
             ObjectContent::TooLarge { .. } => Ok(Loaded::Unavailable(UnavailableReason::TooLarge)),
             ObjectContent::Missing => Ok(Loaded::Unavailable(UnavailableReason::MissingObject)),
         }

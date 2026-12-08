@@ -17,4 +17,4 @@ retryable: boolean,
 /**
  * Optional sanitized technical details for diagnostics.
  */
-details?: string, };
+details?: string | null, };

@@ -17,8 +17,8 @@ use tokio_util::sync::CancellationToken;
 use super::blob_id::BlobHasher;
 use super::index::{list_index, IndexEntry, IndexListing};
 use super::{
-    now_ms, Content, EntryKind, FileEntry, ReadLimits, Snapshot, SnapshotDiagnostic, SnapshotSource,
-    UnavailableReason,
+    now_ms, Content, EntryKind, FileEntry, ReadLimits, Snapshot, SnapshotDiagnostic,
+    SnapshotSource, UnavailableReason,
 };
 use crate::error::{AppError, AppResult};
 use crate::git::{split_nul, GitRuntime, ObjectFormat, RepoPath};
@@ -60,14 +60,16 @@ pub async fn capture_worktree(
 
         let after = StateStamp::read(location);
         if before == after {
-            snapshot.diagnostics.extend(listing.diagnostics.iter().cloned());
+            snapshot
+                .diagnostics
+                .extend(listing.diagnostics.iter().cloned());
             return Ok((snapshot, listing));
         }
         last_result = Some((snapshot, listing));
     }
     // HEAD or the index kept changing: publish what was observed, labeled.
-    let (mut snapshot, listing) =
-        last_result.ok_or_else(|| AppError::internal("Working tree capture produced no result."))?;
+    let (mut snapshot, listing) = last_result
+        .ok_or_else(|| AppError::internal("Working tree capture produced no result."))?;
     snapshot.manifest_complete = false;
     snapshot.diagnostics.push(SnapshotDiagnostic {
         path: String::new(),
@@ -198,33 +200,39 @@ fn capture_files(
                 );
                 snapshot.diagnostics.push(SnapshotDiagnostic {
                     path: candidate.path.display(),
-                    message: "Submodule: the recorded commit is shown; its checkout is not inspected.".into(),
+                    message:
+                        "Submodule: the recorded commit is shown; its checkout is not inspected."
+                            .into(),
                 });
                 continue;
             }
             if entry.skip_worktree {
-                snapshot
-                    .entries
-                    .insert(candidate.path, unavailable(UnavailableReason::NotMaterialized));
+                snapshot.entries.insert(
+                    candidate.path,
+                    unavailable(UnavailableReason::NotMaterialized),
+                );
                 continue;
             }
         }
         if collisions.contains(&candidate.path) {
-            snapshot
-                .entries
-                .insert(candidate.path, unavailable(UnavailableReason::CaseCollision));
+            snapshot.entries.insert(
+                candidate.path,
+                unavailable(UnavailableReason::CaseCollision),
+            );
             continue;
         }
         let Some(host_path) = candidate.path.to_host_path(root) else {
-            snapshot
-                .entries
-                .insert(candidate.path, unavailable(UnavailableReason::UnrepresentablePath));
+            snapshot.entries.insert(
+                candidate.path,
+                unavailable(UnavailableReason::UnrepresentablePath),
+            );
             continue;
         };
         if !parents_are_real_directories(root, &host_path, &mut safe_dirs) {
-            snapshot
-                .entries
-                .insert(candidate.path, unavailable(UnavailableReason::NotARegularFile));
+            snapshot.entries.insert(
+                candidate.path,
+                unavailable(UnavailableReason::NotARegularFile),
+            );
             continue;
         }
 
@@ -242,7 +250,9 @@ fn capture_files(
                 if candidate.conflicted {
                     snapshot.diagnostics.push(SnapshotDiagnostic {
                         path: candidate.path.display(),
-                        message: "Unresolved conflict: the on-disk file may contain conflict markers.".into(),
+                        message:
+                            "Unresolved conflict: the on-disk file may contain conflict markers."
+                                .into(),
                     });
                 }
                 snapshot.entries.insert(candidate.path, entry);
@@ -266,7 +276,10 @@ fn capture_files(
 fn case_collisions<'a>(paths: impl Iterator<Item = &'a RepoPath>) -> HashSet<RepoPath> {
     let mut groups: HashMap<String, Vec<&RepoPath>> = HashMap::new();
     for path in paths {
-        groups.entry(path.display().to_lowercase()).or_default().push(path);
+        groups
+            .entry(path.display().to_lowercase())
+            .or_default()
+            .push(path);
     }
     groups
         .into_values()
@@ -291,7 +304,9 @@ fn parents_are_real_directories(root: &Path, path: &Path, safe: &mut HashSet<Pat
             continue;
         }
         match std::fs::symlink_metadata(&current) {
-            Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() && !is_reparse_point(&meta) => {
+            Ok(meta)
+                if meta.is_dir() && !meta.file_type().is_symlink() && !is_reparse_point(&meta) =>
+            {
                 safe.insert(current.clone());
             }
             _ => return false,
@@ -370,14 +385,18 @@ fn read_entry(
             meta = match std::fs::symlink_metadata(path) {
                 Ok(fresh) if fresh.is_file() => fresh,
                 Ok(_) => return ReadResult::Unavailable(UnavailableReason::Unstable, None),
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return ReadResult::Absent,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    return ReadResult::Absent
+                }
                 Err(_) => return ReadResult::Unavailable(UnavailableReason::Unreadable, None),
             };
         }
         match read_stable(path, &meta_stamp(&meta), format, limits) {
             Ok(content) => return ReadResult::Entry(FileEntry { kind, content }),
             Err(ReadFailure::Changed) => {}
-            Err(ReadFailure::Unavailable(reason, size)) => return ReadResult::Unavailable(reason, size),
+            Err(ReadFailure::Unavailable(reason, size)) => {
+                return ReadResult::Unavailable(reason, size)
+            }
         }
     }
     ReadResult::Unavailable(UnavailableReason::Unstable, Some(meta.len()))
@@ -425,7 +444,10 @@ fn read_stable(
     limits: ReadLimits,
 ) -> Result<Content, ReadFailure> {
     if expected.len > limits.max_hash_bytes {
-        return Err(ReadFailure::Unavailable(UnavailableReason::TooLarge, Some(expected.len)));
+        return Err(ReadFailure::Unavailable(
+            UnavailableReason::TooLarge,
+            Some(expected.len),
+        ));
     }
     let mut file = File::open(path).map_err(|error| match error.kind() {
         std::io::ErrorKind::NotFound => ReadFailure::Changed,
@@ -442,13 +464,17 @@ fn read_stable(
 
     let keep = expected.len <= limits.max_file_bytes;
     let mut hasher = BlobHasher::new(format, expected.len);
-    let mut bytes = Vec::with_capacity(if keep { usize::try_from(expected.len).unwrap_or(0) } else { 0 });
+    let mut bytes = Vec::with_capacity(if keep {
+        usize::try_from(expected.len).unwrap_or(0)
+    } else {
+        0
+    });
     let mut buffer = vec![0_u8; 64 * 1024];
     let mut total: u64 = 0;
     loop {
-        let read = file
-            .read(&mut buffer)
-            .map_err(|_| ReadFailure::Unavailable(UnavailableReason::Unreadable, Some(expected.len)))?;
+        let read = file.read(&mut buffer).map_err(|_| {
+            ReadFailure::Unavailable(UnavailableReason::Unreadable, Some(expected.len))
+        })?;
         if read == 0 {
             break;
         }

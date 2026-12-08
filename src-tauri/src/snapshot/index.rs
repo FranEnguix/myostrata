@@ -7,7 +7,10 @@ use std::sync::Arc;
 
 use tokio_util::sync::CancellationToken;
 
-use super::{now_ms, Content, EntryKind, FileEntry, Snapshot, SnapshotDiagnostic, SnapshotSource, UnavailableReason};
+use super::{
+    now_ms, Content, EntryKind, FileEntry, Snapshot, SnapshotDiagnostic, SnapshotSource,
+    UnavailableReason,
+};
 use crate::error::AppResult;
 use crate::git::{split_nul, GitRuntime, ObjectFormat, ObjectId, RepoPath};
 
@@ -61,10 +64,14 @@ pub async fn list_index(
         match parse_ls_files_record(record) {
             Some((tag, mode, id, stage, raw_path)) => {
                 let display = String::from_utf8_lossy(raw_path).into_owned();
-                let (Some(path), Some(kind)) = (RepoPath::from_git_bytes(raw_path), EntryKind::from_mode(mode)) else {
+                let (Some(path), Some(kind)) = (
+                    RepoPath::from_git_bytes(raw_path),
+                    EntryKind::from_mode(mode),
+                ) else {
                     listing.diagnostics.push(SnapshotDiagnostic {
                         path: display,
-                        message: "The index entry has an unsupported path or mode and was skipped.".into(),
+                        message: "The index entry has an unsupported path or mode and was skipped."
+                            .into(),
                     });
                     continue;
                 };
@@ -96,7 +103,9 @@ pub async fn list_index(
 /// intent-to-add paths are explicit unavailable entries.
 pub fn index_snapshot(listing: &IndexListing) -> Snapshot {
     let mut snapshot = Snapshot::empty(SnapshotSource::Index);
-    snapshot.diagnostics.extend(listing.diagnostics.iter().cloned());
+    snapshot
+        .diagnostics
+        .extend(listing.diagnostics.iter().cloned());
     for entry in &listing.entries {
         let content = if entry.stage != 0 {
             Content::Unavailable {
@@ -131,15 +140,21 @@ pub fn index_snapshot(listing: &IndexListing) -> Snapshot {
     snapshot
 }
 
+/// `(tag, mode, id, stage, path)` of one `ls-files --stage -t` record.
+type LsFilesRecord<'a> = (u8, &'a [u8], ObjectId, u8, &'a [u8]);
+
 /// Parses `<tag> SP <mode> SP <id> SP <stage>\t<path>`.
-fn parse_ls_files_record(record: &[u8]) -> Option<(u8, &[u8], ObjectId, u8, &[u8])> {
+fn parse_ls_files_record(record: &[u8]) -> Option<LsFilesRecord<'_>> {
     let tab = record.iter().position(|&b| b == b'\t')?;
     let (meta, path) = (&record[..tab], &record[tab + 1..]);
     let mut fields = meta.split(|&b| b == b' ');
     let tag = *fields.next()?.first()?;
     let mode = fields.next()?;
     let id = ObjectId::parse_bytes(fields.next()?)?;
-    let stage = std::str::from_utf8(fields.next()?).ok()?.parse::<u8>().ok()?;
+    let stage = std::str::from_utf8(fields.next()?)
+        .ok()?
+        .parse::<u8>()
+        .ok()?;
     Some((tag, mode, id, stage, path))
 }
 
@@ -204,7 +219,10 @@ pub fn intent_to_add_paths(data: &[u8], format: ObjectFormat) -> Option<HashSet<
     let trailer = data.len().checked_sub(hash_len)?;
     while pos + 8 <= trailer {
         let signature = &data[pos..pos + 4];
-        let size = usize::try_from(u32::from_be_bytes(data.get(pos + 4..pos + 8)?.try_into().ok()?)).ok()?;
+        let size = usize::try_from(u32::from_be_bytes(
+            data.get(pos + 4..pos + 8)?.try_into().ok()?,
+        ))
+        .ok()?;
         if signature == b"link" {
             return None;
         }

@@ -1,0 +1,102 @@
+//! Application state shared by all windows and the IPC command layer.
+
+pub mod commands;
+pub mod dto;
+pub mod file_diff;
+pub mod session;
+pub mod windows;
+
+#[cfg(test)]
+mod tests;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use tokio::sync::{Mutex, RwLock};
+
+use crate::error::{AppError, AppResult, ErrorCode};
+use crate::git::executable::{detect_git, GitInstallation};
+use crate::git::GitRuntime;
+use crate::settings::Settings;
+use session::RepoSession;
+use windows::WindowRegistry;
+
+/// OS-specific directories owned by Myostrata (never inside a repository).
+#[derive(Debug, Clone)]
+pub struct AppPaths {
+    pub config_dir: PathBuf,
+    pub data_dir: PathBuf,
+}
+
+impl AppPaths {
+    /// Empty directory used as `core.hooksPath` for every Git command.
+    pub fn empty_hooks_dir(&self) -> PathBuf {
+        self.data_dir.join("empty-hooks")
+    }
+}
+
+type GitDetection = Result<(Arc<GitRuntime>, GitInstallation), AppError>;
+
+/// Backend state. One instance serves the main window and every comparison
+/// window, so analysis is never duplicated per WebView.
+pub struct AppState {
+    pub paths: AppPaths,
+    git: Mutex<Option<GitDetection>>,
+    session: RwLock<Option<Arc<RepoSession>>>,
+    pub settings: Mutex<Settings>,
+    pub settings_notice: Mutex<Option<String>>,
+    pub windows: WindowRegistry,
+}
+
+impl AppState {
+    pub fn new(paths: AppPaths) -> Self {
+        let loaded = crate::settings::load(&paths.config_dir);
+        Self {
+            paths,
+            git: Mutex::new(None),
+            session: RwLock::new(None),
+            settings: Mutex::new(loaded.settings),
+            settings_notice: Mutex::new(loaded.recovery_notice),
+            windows: WindowRegistry::default(),
+        }
+    }
+
+    /// Detects Git once, or again when `force` is set (after the user installs
+    /// or upgrades Git).
+    pub async fn git(&self, force: bool) -> GitDetection {
+        let mut slot = self.git.lock().await;
+        if force || slot.is_none() {
+            let hooks = self.paths.empty_hooks_dir();
+            if let Err(error) = std::fs::create_dir_all(&hooks) {
+                return Err(AppError::io("Preparing application data", &error));
+            }
+            *slot = Some(detect_git(None, hooks).await);
+        }
+        slot.clone()
+            .unwrap_or_else(|| Err(AppError::internal("Git detection did not run.")))
+    }
+
+    pub async fn runtime(&self) -> AppResult<Arc<GitRuntime>> {
+        self.git(false).await.map(|(runtime, _)| runtime)
+    }
+
+    /// The active session, verifying the caller's session ID.
+    pub async fn session(&self, session_id: &str) -> AppResult<Arc<RepoSession>> {
+        match self.session.read().await.as_ref() {
+            Some(session) if session.id == session_id => Ok(session.clone()),
+            _ => Err(AppError::new(
+                ErrorCode::SessionNotFound,
+                "This view belongs to a repository that is no longer open.",
+            )),
+        }
+    }
+
+    /// Replaces the active session, cancelling all work of the previous one.
+    pub async fn replace_session(&self, session: Option<Arc<RepoSession>>) {
+        let mut slot = self.session.write().await;
+        if let Some(previous) = slot.take() {
+            previous.close();
+        }
+        *slot = session;
+    }
+}

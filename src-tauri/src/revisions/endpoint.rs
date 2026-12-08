@@ -286,7 +286,10 @@ mod tests {
     #[test]
     fn serializes_as_tagged_union() {
         let json = serde_json::to_string(&branch("main")).unwrap();
-        assert_eq!(json, r#"{"kind":"localBranch","refName":"refs/heads/main"}"#);
+        assert_eq!(
+            json,
+            r#"{"kind":"localBranch","refName":"refs/heads/main"}"#
+        );
         let parsed: Endpoint = serde_json::from_str(r#"{"kind":"workingTree"}"#).unwrap();
         assert_eq!(parsed, Endpoint::WorkingTree);
     }

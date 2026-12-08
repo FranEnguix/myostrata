@@ -55,7 +55,14 @@ fn linked_worktree_has_its_own_head() {
     fx.write("a.txt", "2");
     fx.commit_all("second");
     let linked = fx.dir.path().join("linked");
-    fx.git(&["worktree", "add", "-q", "--detach", linked.to_str().unwrap(), first.as_str()]);
+    fx.git(&[
+        "worktree",
+        "add",
+        "-q",
+        "--detach",
+        linked.to_str().unwrap(),
+        first.as_str(),
+    ]);
 
     let runtime = fx.runtime();
     let location = block_on(discover(&runtime, &linked)).unwrap();
@@ -139,7 +146,13 @@ fn history_includes_all_refs_with_merge_lanes() {
     let runtime = fx.runtime();
     let reader = ObjectReader::new(runtime.clone(), &fx.root);
     let refs = block_on(read_refs(&runtime, &fx.root, &reader)).unwrap();
-    let commits = block_on(list_commits(&runtime, &fx.root, &refs.tip_commits(), CancellationToken::new())).unwrap();
+    let commits = block_on(list_commits(
+        &runtime,
+        &fx.root,
+        &refs.tip_commits(),
+        CancellationToken::new(),
+    ))
+    .unwrap();
     assert_eq!(commits.len(), 5);
     let graph = assign_lanes(commits, &HashSet::new());
     let merge_row = &graph.rows[graph.position(&merge).unwrap()];

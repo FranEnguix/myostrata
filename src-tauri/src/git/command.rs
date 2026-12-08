@@ -119,7 +119,11 @@ pub struct GitRuntime {
 }
 
 impl GitRuntime {
-    pub fn new(executable: PathBuf, empty_hooks_dir: PathBuf, supports_no_lazy_fetch: bool) -> Self {
+    pub fn new(
+        executable: PathBuf,
+        empty_hooks_dir: PathBuf,
+        supports_no_lazy_fetch: bool,
+    ) -> Self {
         Self {
             executable,
             empty_hooks_dir,
@@ -133,7 +137,10 @@ impl GitRuntime {
     #[cfg(test)]
     pub(crate) fn with_isolated_config(mut self, global_config: &Path) -> Self {
         self.extra_env = vec![
-            ("GIT_CONFIG_GLOBAL".into(), global_config.as_os_str().to_os_string()),
+            (
+                "GIT_CONFIG_GLOBAL".into(),
+                global_config.as_os_str().to_os_string(),
+            ),
             ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
         ];
         self
@@ -337,7 +344,10 @@ impl GitCommand {
             .ok_or_else(|| AppError::internal("Git stderr was not captured."))?;
 
         let work = async {
-            let (out, err) = tokio::join!(read_bounded(stdout, limit), read_bounded(stderr, STDERR_LIMIT));
+            let (out, err) = tokio::join!(
+                read_bounded(stdout, limit),
+                read_bounded(stderr, STDERR_LIMIT)
+            );
             let status = child.wait().await;
             (out, err, status)
         };
@@ -382,7 +392,10 @@ impl GitCommand {
 }
 
 /// Reads at most `limit` bytes; returns whether more data was available.
-async fn read_bounded<R: AsyncRead + Unpin>(reader: R, limit: usize) -> std::io::Result<(Vec<u8>, bool)> {
+async fn read_bounded<R: AsyncRead + Unpin>(
+    reader: R,
+    limit: usize,
+) -> std::io::Result<(Vec<u8>, bool)> {
     let mut buffer = Vec::new();
     let read_limit = u64::try_from(limit).unwrap_or(u64::MAX).saturating_add(1);
     let mut limited = reader.take(read_limit);
@@ -415,9 +428,15 @@ pub fn classify_failure(output: &GitOutput) -> AppError {
             "Git refused this repository because it is owned by another user. Review the ownership, or mark it safe yourself with `git config --global --add safe.directory`, then retry.",
         )
     } else if stderr.contains("not a git repository") {
-        (ErrorCode::NotARepository, "The folder is not inside a Git working tree.")
+        (
+            ErrorCode::NotARepository,
+            "The folder is not inside a Git working tree.",
+        )
     } else if stderr.contains("missing") && stderr.contains("object") {
-        (ErrorCode::ObjectMissing, "A required Git object is not available locally.")
+        (
+            ErrorCode::ObjectMissing,
+            "A required Git object is not available locally.",
+        )
     } else {
         (ErrorCode::GitCommandFailed, "A Git command failed.")
     };
@@ -454,12 +473,17 @@ mod tests {
             "credential.helper=",
             "protocol.allow=never",
         ] {
-            let index = args.iter().position(|a| a == required).unwrap_or(usize::MAX);
+            let index = args
+                .iter()
+                .position(|a| a == required)
+                .unwrap_or(usize::MAX);
             assert!(index < subcommand, "{required} must precede the subcommand");
         }
         let c_index = args.iter().position(|a| a == "-C").unwrap();
         assert_eq!(args[c_index + 1], "/repo");
-        assert!(args.iter().any(|a| a == "core.hooksPath=/nonexistent-hooks"));
+        assert!(args
+            .iter()
+            .any(|a| a == "core.hooksPath=/nonexistent-hooks"));
     }
 
     #[test]
@@ -495,6 +519,9 @@ mod tests {
             stdout: Vec::new(),
             stderr: "fatal: detected dubious ownership in repository at 'x'\n".into(),
         };
-        assert_eq!(classify_failure(&output).code, ErrorCode::UnsafeRepositoryOwnership);
+        assert_eq!(
+            classify_failure(&output).code,
+            ErrorCode::UnsafeRepositoryOwnership
+        );
     }
 }

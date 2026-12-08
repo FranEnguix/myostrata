@@ -46,13 +46,21 @@ fn parse_ls_tree_record(record: &[u8]) -> Result<(RepoPath, FileEntry), Snapshot
         path: String::new(),
         message: "Git returned a tree entry Myostrata could not read.".into(),
     };
-    let tab = record.iter().position(|&b| b == b'\t').ok_or_else(malformed)?;
+    let tab = record
+        .iter()
+        .position(|&b| b == b'\t')
+        .ok_or_else(malformed)?;
     let (meta, raw_path) = (&record[..tab], &record[tab + 1..]);
     let mut fields = meta.split(|&b| b == b' ').filter(|f| !f.is_empty());
     let mode = fields.next().ok_or_else(malformed)?;
     let _object_type = fields.next().ok_or_else(malformed)?;
-    let id = fields.next().and_then(ObjectId::parse_bytes).ok_or_else(malformed)?;
-    let size = fields.next().and_then(|s| std::str::from_utf8(s).ok()?.parse::<u64>().ok());
+    let id = fields
+        .next()
+        .and_then(ObjectId::parse_bytes)
+        .ok_or_else(malformed)?;
+    let size = fields
+        .next()
+        .and_then(|s| std::str::from_utf8(s).ok()?.parse::<u64>().ok());
 
     let display = String::from_utf8_lossy(raw_path).into_owned();
     let path = RepoPath::from_git_bytes(raw_path).ok_or_else(|| SnapshotDiagnostic {
@@ -82,9 +90,19 @@ pub async fn commit_tree(
             bytes,
         } => crate::revisions::commit::parse_commit(&bytes)
             .map(|c| c.tree)
-            .ok_or_else(|| AppError::new(ErrorCode::GitCommandFailed, "A commit object could not be read.")),
-        ObjectContent::Found { .. } => Err(AppError::invalid_argument("The object is not a commit.")),
-        ObjectContent::TooLarge { .. } => Err(AppError::new(ErrorCode::LimitExceeded, "A commit object is too large.")),
+            .ok_or_else(|| {
+                AppError::new(
+                    ErrorCode::GitCommandFailed,
+                    "A commit object could not be read.",
+                )
+            }),
+        ObjectContent::Found { .. } => {
+            Err(AppError::invalid_argument("The object is not a commit."))
+        }
+        ObjectContent::TooLarge { .. } => Err(AppError::new(
+            ErrorCode::LimitExceeded,
+            "A commit object is too large.",
+        )),
         ObjectContent::Missing => Err(AppError::new(
             ErrorCode::ObjectMissing,
             "The commit is not available locally. Fetch it explicitly to compare it.",

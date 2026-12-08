@@ -16,9 +16,7 @@ pub use repo_path::RepoPath;
 
 /// Splits NUL-terminated records, ignoring a trailing empty record.
 pub fn split_nul(bytes: &[u8]) -> impl Iterator<Item = &[u8]> {
-    bytes
-        .split(|&b| b == 0)
-        .filter(|record| !record.is_empty())
+    bytes.split(|&b| b == 0).filter(|record| !record.is_empty())
 }
 
 /// Splits newline-terminated text records, ignoring a trailing empty record.

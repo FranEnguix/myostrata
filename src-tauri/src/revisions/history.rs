@@ -206,11 +206,17 @@ pub async fn list_commits(
     for line in split_lines(&output) {
         let mut ids = line.split(|&b| b == b' ').map(ObjectId::parse_bytes);
         let id = ids.next().flatten().ok_or_else(|| {
-            AppError::new(ErrorCode::GitCommandFailed, "Unexpected history output from Git.")
+            AppError::new(
+                ErrorCode::GitCommandFailed,
+                "Unexpected history output from Git.",
+            )
         })?;
         let parents: Option<Vec<ObjectId>> = ids.collect();
         let parents = parents.ok_or_else(|| {
-            AppError::new(ErrorCode::GitCommandFailed, "Unexpected history output from Git.")
+            AppError::new(
+                ErrorCode::GitCommandFailed,
+                "Unexpected history output from Git.",
+            )
         })?;
         commits.push((id, parents));
     }
@@ -220,7 +226,11 @@ pub async fn list_commits(
 /// Reads the shallow boundary list (`<common dir>/shallow`), if any.
 pub fn read_shallow(common_dir: &Path) -> HashSet<ObjectId> {
     std::fs::read(common_dir.join("shallow"))
-        .map(|bytes| split_lines(&bytes).filter_map(ObjectId::parse_bytes).collect())
+        .map(|bytes| {
+            split_lines(&bytes)
+                .filter_map(ObjectId::parse_bytes)
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -244,7 +254,13 @@ mod tests {
     fn linear_history_stays_in_lane_zero() {
         let g = graph(&[(3, &[2]), (2, &[1]), (1, &[])]);
         assert!(g.rows.iter().all(|r| r.lane == 0 && r.color == 0));
-        assert_eq!(g.rows[2].segments, vec![Segment::In { from_lane: 0, color: 0 }]);
+        assert_eq!(
+            g.rows[2].segments,
+            vec![Segment::In {
+                from_lane: 0,
+                color: 0
+            }]
+        );
     }
 
     #[test]
@@ -252,9 +268,10 @@ mod tests {
         // 5 = merge(4, 3); 4 -> 2; 3 -> 2; 2 -> 1
         let g = graph(&[(5, &[4, 3]), (4, &[2]), (3, &[2]), (2, &[1]), (1, &[])]);
         assert_eq!(g.rows[0].lane, 0);
-        assert!(g.rows[0]
-            .segments
-            .contains(&Segment::Out { to_lane: 1, color: 1 }));
+        assert!(g.rows[0].segments.contains(&Segment::Out {
+            to_lane: 1,
+            color: 1
+        }));
         assert_eq!(g.rows[1].lane, 0);
         assert_eq!(g.rows[2].lane, 1);
         // Commit 2 is expected by both lanes: two lines converge into it.
