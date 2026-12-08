@@ -290,10 +290,7 @@ fn passive_analysis_runs_no_repository_programs_and_writes_nothing() {
                     .await
                     .unwrap();
             }
-            session
-                .compare_architecture(&comparison, CancellationToken::new(), None)
-                .await
-                .unwrap();
+            session.architecture(&comparison, None).await.unwrap();
         });
     }
     block_on(async {
@@ -375,4 +372,48 @@ fn symbols_follow_renamed_files_and_working_tree_edits() {
     assert_eq!(architecture.totals.edges_added, 0);
     assert_eq!(architecture.totals.edges_removed, 0);
     assert!(!architecture.limited);
+}
+
+#[test]
+fn architecture_is_built_once_per_generation_and_stops_when_superseded() {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::Arc;
+
+    let fx = Fixture::new();
+    fx.write("app/models.py", "class User:\n    pass\n");
+    fx.commit_all("base");
+    fx.write("app/models.py", "class User:\n    name = 1\n");
+    let session = open(&fx);
+    let first = compare(&session, Endpoint::Head, Endpoint::WorkingTree);
+    block_on(async {
+        let comparison = session.comparison(first.comparison_id).await.unwrap();
+        let reports = Arc::new(AtomicU32::new(0));
+        let counter = reports.clone();
+        let progress: super::session::ArchitectureProgress = Arc::new(move |_, _| {
+            counter.fetch_add(1, Ordering::Relaxed);
+        });
+        let one = session
+            .architecture(&comparison, Some(progress))
+            .await
+            .unwrap();
+        let two = session.architecture(&comparison, None).await.unwrap();
+        assert!(Arc::ptr_eq(&one, &two), "computed once");
+        assert!(reports.load(Ordering::Relaxed) > 0, "progress was reported");
+        let user = one
+            .nodes
+            .iter()
+            .find(|n| n.id == "app/models.py#class:User")
+            .unwrap();
+        assert_eq!(user.status, ChangeStatus::Modified);
+    });
+
+    // A newer generation stops the previous one's pending work.
+    let older = compare(&session, Endpoint::Head, Endpoint::WorkingTree);
+    let _newer = compare(&session, Endpoint::Head, Endpoint::Index);
+    block_on(async {
+        let comparison = session.comparison(older.comparison_id).await.unwrap();
+        let error = session.architecture(&comparison, None).await.unwrap_err();
+        assert_eq!(error.code, ErrorCode::Cancelled);
+        assert!(comparison.architecture.get().is_none(), "nothing cached");
+    });
 }

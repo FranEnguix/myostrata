@@ -659,6 +659,8 @@ mod tests {
             target: Arc::new(Snapshot::empty(SnapshotSource::EmptyTree)),
             files,
             created_at_ms: 0,
+            cancel: CancellationToken::new(),
+            architecture: Default::default(),
         }
     }
 

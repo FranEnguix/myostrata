@@ -1,17 +1,23 @@
 //! Comparing two snapshots: files now, symbols and relationships on top.
 
 pub mod architecture;
+pub mod diagram;
 pub mod files;
+#[cfg(test)]
+mod testing;
 pub mod tokens;
 
 use std::sync::Arc;
 
 use serde::Serialize;
+use tokio::sync::OnceCell;
+use tokio_util::sync::CancellationToken;
 use ts_rs::TS;
 
 use crate::git::ObjectId;
 use crate::revisions::{EffectivePair, Endpoint, Selection};
 use crate::snapshot::Snapshot;
+use diagram::ArchitectureDiagram;
 use files::FileChange;
 
 /// Human-readable identity of a resolved endpoint, frozen with its comparison.
@@ -43,4 +49,9 @@ pub struct Comparison {
     pub target: Arc<Snapshot>,
     pub files: Vec<FileChange>,
     pub created_at_ms: i64,
+    /// Cancelled when the generation is superseded or its owner goes away;
+    /// stops work derived from it, such as its architecture.
+    pub cancel: CancellationToken,
+    /// The combined architecture diagram, computed once on first request.
+    pub architecture: OnceCell<Arc<ArchitectureDiagram>>,
 }

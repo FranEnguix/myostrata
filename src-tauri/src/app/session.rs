@@ -7,8 +7,11 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
-use crate::analysis::snapshot::{AnalysisCache, AnalysisLimits, ProgressSink, SnapshotAnalysis};
+use crate::analysis::snapshot::{
+    AnalysisCache, AnalysisLimits, AnalysisProgress, ProgressSink, SnapshotAnalysis,
+};
 use crate::comparison::architecture::{compare_snapshots, ArchitectureComparison};
+use crate::comparison::diagram::{build_diagram, ArchitectureDiagram};
 use crate::comparison::files::compare_files;
 use crate::comparison::{Comparison, EndpointLabel};
 use crate::error::{AppError, AppResult, ErrorCode};
@@ -23,6 +26,18 @@ use crate::snapshot::index::index_snapshot;
 use crate::snapshot::tree::{capture_tree, commit_tree};
 use crate::snapshot::worktree::capture_worktree;
 use crate::snapshot::{now_ms, ReadLimits, Snapshot, SnapshotSource};
+
+/// Which snapshot of a comparison a report is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum ComparisonSide {
+    Base,
+    Target,
+}
+
+/// Receives analysis progress for either side of a comparison.
+pub type ArchitectureProgress = Arc<dyn Fn(ComparisonSide, AnalysisProgress) + Send + Sync>;
 
 /// Comparisons kept in memory for open views and windows.
 const RETAINED_COMPARISONS: usize = 8;
@@ -203,22 +218,77 @@ impl RepoSession {
         &self,
         comparison: &Comparison,
         cancel: CancellationToken,
-        progress: Option<ProgressSink>,
+        progress: Option<ArchitectureProgress>,
     ) -> AppResult<ArchitectureComparison> {
+        Ok(self
+            .analyze_comparison(comparison, cancel, progress)
+            .await?
+            .2)
+    }
+
+    /// The combined architecture diagram of a comparison generation,
+    /// computed once and shared by every caller. It stops, uncached, when
+    /// the generation is superseded or the session closes.
+    pub async fn architecture(
+        &self,
+        comparison: &Comparison,
+        progress: Option<ArchitectureProgress>,
+    ) -> AppResult<Arc<ArchitectureDiagram>> {
+        let cancel = comparison.cancel.clone();
+        let diagram = comparison
+            .architecture
+            .get_or_try_init(|| async {
+                let (base, target, changes) = self
+                    .analyze_comparison(comparison, cancel.clone(), progress)
+                    .await?;
+                let diagram = tokio::task::spawn_blocking(move || {
+                    build_diagram(&base.architecture, &target.architecture, &changes)
+                })
+                .await
+                .map_err(|_| AppError::internal("Building the diagram stopped unexpectedly."))?;
+                if cancel.is_cancelled() {
+                    return Err(AppError::cancelled());
+                }
+                Ok::<_, AppError>(Arc::new(diagram))
+            })
+            .await?;
+        Ok(diagram.clone())
+    }
+
+    async fn analyze_comparison(
+        &self,
+        comparison: &Comparison,
+        cancel: CancellationToken,
+        progress: Option<ArchitectureProgress>,
+    ) -> AppResult<(
+        Arc<SnapshotAnalysis>,
+        Arc<SnapshotAnalysis>,
+        ArchitectureComparison,
+    )> {
+        let sink = |side: ComparisonSide| {
+            progress.clone().map(|report| {
+                Arc::new(move |event: AnalysisProgress| report(side, event)) as ProgressSink
+            })
+        };
         let base = self
-            .analyze(&comparison.base, cancel.clone(), progress.clone())
+            .analyze(&comparison.base, cancel.clone(), sink(ComparisonSide::Base))
             .await?;
         let target = self
-            .analyze(&comparison.target, cancel.clone(), progress)
+            .analyze(
+                &comparison.target,
+                cancel.clone(),
+                sink(ComparisonSide::Target),
+            )
             .await?;
-        compare_snapshots(
-            (&comparison.base, base),
-            (&comparison.target, target),
+        let changes = compare_snapshots(
+            (&comparison.base, base.clone()),
+            (&comparison.target, target.clone()),
             &comparison.files,
             &self.store,
             &cancel,
         )
-        .await
+        .await?;
+        Ok((base, target, changes))
     }
 
     /// Compares the current selection as a new generation. Superseded
@@ -322,6 +392,8 @@ impl RepoSession {
                 target,
                 files,
                 created_at_ms: now_ms(),
+                cancel,
+                architecture: Default::default(),
             }),
             refs,
         ))

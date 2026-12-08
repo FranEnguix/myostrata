@@ -4,6 +4,8 @@
 use serde::Serialize;
 use ts_rs::TS;
 
+use super::session::ComparisonSide;
+use crate::analysis::snapshot::AnalysisProgress;
 use crate::comparison::files::{
     CountLimitation, FileChange, FileStatus, LineCounts, MatchStrategy,
 };
@@ -318,4 +320,16 @@ pub struct FileDiffDto {
     pub base: EndpointLabel,
     pub target: EndpointLabel,
     pub content: FileDiffContent,
+}
+
+/// Analysis progress for one side of a comparison's architecture.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ArchitectureProgressEvent {
+    pub comparison_id: u32,
+    pub side: ComparisonSide,
+    #[serde(flatten)]
+    #[ts(flatten)]
+    pub progress: AnalysisProgress,
 }

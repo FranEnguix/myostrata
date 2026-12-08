@@ -43,7 +43,7 @@ recorded manual evidence), `blocked` (with the reason).
 | Per-snapshot symbol tables and relationship resolution | done | scope-aware resolvers for Rust, Python and JavaScript/TypeScript with manifests read as data; whole-snapshot analysis on bounded workers with limits, cancellation, progress and in-flight de-duplication |
 | File pairing and rename detection | done | the file comparison's pairs (same path, identical content, similar content) relocate the declarations of renamed files |
 | Symbol matching (exact, semantic, structural fingerprint) | done | identity, relocation, qualified name (signature first for overloads), name, exact fingerprint, bounded local token similarity; one-to-one and deterministic |
-| Status, edge comparison and counts | in progress | symbol, member, relationship and external statuses with renamed, moved, structural and unknown flags, line counts and totals; group summaries and IPC pending |
+| Status, edge comparison and counts | done | symbol, member, relationship and external statuses with renamed, moved, structural, relocated and unknown states, line counts, totals and group summaries without double counting; the combined diagram is computed once per generation and served over IPC with progress events |
 | Golden language fixtures | in progress | extraction goldens for each language and a multi-file resolution project per language; matching covered by unit and repository tests, matching goldens pending |
 
 ## Phase 4 — Interactive UML
@@ -121,4 +121,5 @@ their reason.
 | 2026-12-08 | Files nested deeper than 1,024 syntax levels are not analyzed, and extraction runs on threads with a 64 MiB stack | Extraction walks declarations recursively; the bound makes stack use independent of untrusted input |
 | 2026-12-08 | Extracted models are cached by content, path and grammar rather than content alone | Identifiers embed the path; a renamed file is parsed again, which is rare and always correct |
 | 2026-12-08 | Modules and namespaces change through their rows (free functions and values) and relationships, not through every byte they enclose | Nested declarations are components of their own; comparing the enclosing text would mark every module touched by any change and count lines twice |
+| 2026-12-08 | The diagram payload carries no documentation or relationship evidence, and leaves out the member rows of unchanged declarations past 200,000 rows | Bounds IPC size by the model rather than the source; details are read per declaration on demand |
 | 2026-12-08 | Similarity scores are computed down to 0.75 although matches need 0.85 | A candidate just below the threshold is still a runner-up; ignoring it would accept matches that are not clearly better |

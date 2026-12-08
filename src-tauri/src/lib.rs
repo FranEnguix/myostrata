@@ -65,6 +65,7 @@ pub fn run() {
             app::commands::set_selection,
             app::commands::compare_selection,
             app::commands::get_file_diff,
+            app::commands::get_architecture,
             app::windows::open_file_comparison,
             app::windows::compare_window_state,
             app::windows::compare_window_refresh,

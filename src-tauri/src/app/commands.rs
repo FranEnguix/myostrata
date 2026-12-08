@@ -3,13 +3,15 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State, Window};
 
 use super::dto::*;
 use super::file_diff::file_diff;
-use super::session::RepoSession;
+use super::session::{ArchitectureProgress, RepoSession};
 use super::AppState;
+use crate::comparison::diagram::ArchitectureDiagram;
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::git::ObjectId;
 use crate::repository::discover;
@@ -21,6 +23,9 @@ pub const MAIN_WINDOW: &str = "main";
 pub const SETTINGS_CHANGED: &str = "settings-changed";
 /// Event sent after the main window publishes a new comparison generation.
 pub const MAIN_COMPARISON_CHANGED: &str = "main-comparison-changed";
+/// Event sent to the requesting window while a comparison's architecture
+/// is analyzed (payload: `ArchitectureProgressEvent`).
+pub const ARCHITECTURE_PROGRESS: &str = "architecture-progress";
 const MAX_HISTORY_PAGE: u32 = 500;
 
 pub fn require_main(window: &Window) -> AppResult<()> {
@@ -267,4 +272,39 @@ pub async fn get_file_diff(
         usize::try_from(file_id).unwrap_or(usize::MAX),
     )
     .await
+}
+
+/// The combined architecture diagram of a comparison generation. Analysis
+/// runs once per generation and is shared; progress is reported to the
+/// calling window, and a superseded generation fails as stale.
+#[tauri::command]
+pub async fn get_architecture(
+    window: Window,
+    state: State<'_, AppState>,
+    session_id: String,
+    comparison_id: u32,
+) -> AppResult<Arc<ArchitectureDiagram>> {
+    require_main(&window)?;
+    let session = state.session(&session_id).await?;
+    let comparison = session.comparison(comparison_id).await?;
+    let label = window.label().to_owned();
+    let emitter = window.clone();
+    let progress: ArchitectureProgress = Arc::new(move |side, progress| {
+        let _ = emitter.emit_to(
+            label.as_str(),
+            ARCHITECTURE_PROGRESS,
+            ArchitectureProgressEvent {
+                comparison_id,
+                side,
+                progress,
+            },
+        );
+    });
+    match session.architecture(&comparison, Some(progress)).await {
+        Err(error) if error.code == ErrorCode::Cancelled => Err(AppError::new(
+            ErrorCode::StaleGeneration,
+            "A newer comparison replaced this one.",
+        )),
+        result => result,
+    }
 }

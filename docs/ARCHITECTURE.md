@@ -203,6 +203,19 @@ compare by kind, paired endpoints and label; evidence positions never make an
 edge change. A missing budget or byte marks the result as limited, and the
 affected values are unknown, never zero.
 
+`comparison::diagram` turns the two analyses and their comparison into the
+combined diagram the interface draws: one node per paired declaration with
+B's definition and A's former name, qualified name and path; A-only
+declarations, members, relationships and groups with A's definitions,
+marked deleted; group summaries that count each node once and add line
+changes only for top-level declarations and module rows, so nested source
+is not counted twice. A comparison generation computes its diagram once, on
+first request (`get_architecture`), on blocking threads; progress goes to
+the requesting window as `architecture-progress` events, and superseding
+the generation cancels the work without caching anything. Documentation
+and relationship evidence stay out of the payload, and past 200,000 member
+rows the rows of unchanged declarations are left out (and marked so).
+
 ## Frontend (`src`)
 
 | Folder | Contents |

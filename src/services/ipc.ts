@@ -5,6 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type { AppError } from "../types/generated/AppError";
+import type { ArchitectureDiagram } from "../types/generated/ArchitectureDiagram";
 import type { CommitDetailsDto } from "../types/generated/CommitDetailsDto";
 import type { CompareWindowDto } from "../types/generated/CompareWindowDto";
 import type { CompareWindowSummary } from "../types/generated/CompareWindowSummary";
@@ -58,6 +59,9 @@ export const ipc = {
   compareSelection: (sessionId: string) => call<ComparisonDto>("compare_selection", { sessionId }),
   getFileDiff: (sessionId: string, comparisonId: number, fileId: number) =>
     call<FileDiffDto>("get_file_diff", { sessionId, comparisonId, fileId }),
+  /** Analyzes both snapshots once per generation; see `events.architectureProgress`. */
+  getArchitecture: (sessionId: string, comparisonId: number) =>
+    call<ArchitectureDiagram>("get_architecture", { sessionId, comparisonId }),
 
   // Comparison windows (main window side).
   openFileComparison: (sessionId: string, comparisonId: number, fileId: number) =>
@@ -75,10 +79,12 @@ export const ipc = {
   compareWindowRefs: () => call<RefSnapshot>("compare_window_refs"),
 };
 
-/** Events broadcast by the backend to every window. */
+/** Events sent by the backend (to every window unless noted). */
 export const events = {
   settingsChanged: "settings-changed",
   mainComparisonChanged: "main-comparison-changed",
+  /** To the window that requested an architecture (`ArchitectureProgressEvent`). */
+  architectureProgress: "architecture-progress",
 } as const;
 
 export function isAppError(value: unknown): value is AppError {
