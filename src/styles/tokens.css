@@ -54,6 +54,8 @@
   --diff-removed-bar: #c5221f;
   --diff-filler: #eef1f4;
   --heat: #f47230;
+  --heat-floor: 0.22;
+  --heat-ceiling: 0.62;
   --frozen-frame: #a8d8f0;
 
   --syntax-keyword: #8250df;
@@ -112,6 +114,7 @@
     --diff-removed-bar: #e5534b;
     --diff-filler: #262a31;
     --heat: #e76624;
+    --heat-floor: 0.16;
     --syntax-keyword: #d2a8ff;
     --syntax-string: #a5d6ff;
     --syntax-comment: #8b949e;
@@ -165,6 +168,7 @@
   --diff-removed-bar: #e5534b;
   --diff-filler: #262a31;
   --heat: #e76624;
+  --heat-floor: 0.16;
   --syntax-keyword: #d2a8ff;
   --syntax-string: #a5d6ff;
   --syntax-comment: #8b949e;

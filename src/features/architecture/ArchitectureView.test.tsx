@@ -7,6 +7,7 @@ import type { ArchitectureDiagram } from "../../types/generated/ArchitectureDiag
 import type { ComparisonDto } from "../../types/generated/ComparisonDto";
 import type { RepositorySummary } from "../../types/generated/RepositorySummary";
 import type { RefSnapshot } from "../../types/generated/RefSnapshot";
+import type { Settings } from "../../types/generated/Settings";
 import { ArchitectureDetails } from "./ArchitectureDetails";
 import { ArchitectureView } from "./ArchitectureView";
 import { DEFAULT_FILTERS } from "./model";
@@ -63,6 +64,7 @@ async function renderReady(response: ArchitectureDiagram = model) {
 }
 
 beforeEach(() => {
+  useMainStore.setState({ settings: null });
   getArchitecture.mockReset();
   useArchitectureStore.getState().reset();
   useArchitectureStore.setState({ filters: DEFAULT_FILTERS });
@@ -187,6 +189,46 @@ describe("search", () => {
   });
 });
 
+describe("dependency focus and heat map", () => {
+  it("shows only the neighborhood, and Escape clears the pin before the focus", async () => {
+    const canvas = await renderReady();
+    act(() => useArchitectureStore.getState().setFocus({ nodeId: "a.py#class:User", direction: "incoming", depth: 1 }));
+    expect(await screen.findByText(/Dependencies of User \(incoming, depth 1\): 2 components/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Audit/ })).toBeNull());
+    expect(box(/^Admin/)).toBeInTheDocument();
+
+    fireEvent.keyDown(canvas, { key: "Escape" });
+    expect(useArchitectureStore.getState().pinned).toBeNull();
+    expect(useArchitectureStore.getState().focus).not.toBeNull();
+    fireEvent.keyDown(canvas, { key: "Escape" });
+    expect(useArchitectureStore.getState().focus).toBeNull();
+    expect(await screen.findByRole("button", { name: /^Audit/ })).toBeInTheDocument();
+  });
+
+  it("tints changed declarations and explains the scale when the heat map is on", async () => {
+    const updateSettings = vi.fn(() => Promise.resolve());
+    useMainStore.setState({
+      settings: { heatMapEnabled: false, heatMetric: "changedLines", showExternalPlaceholders: true } as Settings,
+      updateSettings,
+    });
+    const withLines = {
+      ...model,
+      nodes: model.nodes.map((n) => (n.status === "modified" ? { ...n, lines: { added: 4, removed: 1 } } : n)),
+    };
+    await renderReady(withLines);
+    fireEvent.click(screen.getByRole("button", { name: "Heat map" }));
+    expect(updateSettings).toHaveBeenCalledWith({ heatMapEnabled: true });
+
+    act(() => useMainStore.setState({ settings: { ...useMainStore.getState().settings, heatMapEnabled: true } as Settings }));
+    expect(screen.getByRole("note", { name: "Heat map: Changed lines" })).toHaveTextContent("5");
+    expect(box(/^User/).querySelector(".heat")).not.toBeNull();
+    expect(box(/^Audit/)).toHaveClass("heat-faded");
+    // Added declarations keep their state cues and stay off the scale.
+    expect(box(/^Admin/).querySelector(".heat")).toBeNull();
+    expect(box(/^Admin/)).not.toHaveClass("heat-faded");
+  });
+});
+
 describe("ArchitectureDetails", () => {
   it("lists the pinned declaration's members and relationships, and reveals a related one", async () => {
     getArchitecture.mockResolvedValue(model);
@@ -195,7 +237,7 @@ describe("ArchitectureDetails", () => {
     useArchitectureStore.getState().pin("b.py#class:Admin");
     render(<ArchitectureDetails />);
     expect(screen.getByRole("heading", { name: /Admin/ })).toBeInTheDocument();
-    expect(screen.getByText("Outgoing")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Outgoing" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "User" }));
     expect(useArchitectureStore.getState().pinned).toBe("a.py#class:User");
     expect(useArchitectureStore.getState().revealRequest?.id).toBe("a.py#class:User");

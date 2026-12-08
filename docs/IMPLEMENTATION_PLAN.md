@@ -54,8 +54,8 @@ recorded manual evidence), `blocked` (with the reason).
 | ELK layout in a worker, layout validation | in progress | worker, superseding, validation exposed as `data-layout`; preferred positions and manual arrangement pending |
 | Hover, pin, details panel, search, group navigation | in progress | hover highlight, tooltips, pin, details with related-symbol links, search (Ctrl+K) with filter changes reported, Go to group done; right-click comparison pending symbol windows |
 | Semantic zoom, group collapse, visible-node budget | in progress | overview below 0.4×, member rows from 0.85×, both with hysteresis; level lock; collapse/expand; budget enforced by collapsing with a notice; offscreen culling; budget setting arrives with the Settings UI |
-| Dependency neighborhood focus | todo | |
-| Heat map and legends | todo | |
+| Dependency neighborhood focus | done | both, incoming or outgoing; depth 1, 2 or all; breadth-first with a visited set over the view's shown relationships; large neighborhoods aggregate by the budget |
+| Heat map and legends | done | changed lines, members or relations; remembered in settings; linear tint with theme floors; legend with range and scope |
 | Themes, accessibility, keyboard support | todo | |
 
 ## Phase 5 — Native comparison windows

@@ -202,6 +202,33 @@ export const enUS = {
       member: "member",
     },
     goToGroup: "Go to group",
+    heat: {
+      toggle: "Heat map",
+      metricLabel: "Heat-map metric",
+      metrics: {
+        changedLines: "Changed lines",
+        changedMembers: "Changed members",
+        changedRelations: "Changed relations",
+      },
+      none: "No measured changes for this metric.",
+      legend: (metric: string) => `Heat map: ${metric}`,
+      range: (min: number, max: number) =>
+        min === max ? `${max.toLocaleString("en-US")}` : `${min.toLocaleString("en-US")} to ${max.toLocaleString("en-US")}`,
+      scope: "Scale over the visible components present in A and B.",
+      states: "Added, deleted and unknown components keep their state outlines.",
+      faded: "Unchanged or zero",
+    },
+    focus: {
+      title: "Dependencies",
+      direction: "Direction",
+      depth: "Depth",
+      directions: { both: "Both directions", incoming: "Incoming", outgoing: "Outgoing" },
+      depths: { 1: "1", 2: "2", all: "All" },
+      show: "Show dependencies",
+      exit: "Exit focus",
+      banner: (name: string, direction: string, depth: string, n: number) =>
+        `Dependencies of ${name} (${direction.toLowerCase()}, depth ${depth}): ${n === 1 ? "1 component" : `${n.toLocaleString("en-US")} components`}.`,
+    },
     overview: "Overview",
     levelLock: "Lock detail",
     levelLockHint: "Keep the current groups open while zooming out, instead of switching to the overview",

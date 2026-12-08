@@ -1934,3 +1934,81 @@ input[type="text"] {
 .go-to-group {
   max-width: 200px;
 }
+
+/* Heat map */
+.arch-node .heat {
+  fill: var(--heat);
+  fill-opacity: calc(var(--heat-floor) + (var(--heat-ceiling) - var(--heat-floor)) * var(--heat-ratio));
+  pointer-events: none;
+}
+
+.arch-node.heat-faded,
+.arch-edge.heat-faded {
+  opacity: 0.45;
+}
+
+.heat-legend {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 10;
+  max-width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  background: var(--bg-surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
+}
+
+.heat-scale,
+.heat-swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.heat-gradient {
+  flex: 1;
+  height: 10px;
+  min-width: 80px;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+  background: var(--heat);
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--heat) calc(var(--heat-floor) * 100%), var(--node-body)),
+    color-mix(in srgb, var(--heat) calc(var(--heat-ceiling) * 100%), var(--node-body))
+  );
+}
+
+.heat-swatch {
+  display: inline-block;
+  width: 18px;
+  height: 10px;
+  border: 1px solid var(--border);
+  background: var(--node-body);
+  opacity: 0.45;
+}
+
+/* Dependency focus */
+.banner.focus {
+  background: var(--group-fill);
+  box-shadow: inset 3px 0 0 var(--focus);
+}
+
+.focus-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.focus-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}

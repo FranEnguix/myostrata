@@ -2,6 +2,8 @@
  * Right panel in the Architecture view: the pinned declaration's facts,
  * members and relationships, or how to read the diagram.
  */
+import { useState } from "react";
+
 import { currentResult, useMainStore } from "../../app/store";
 import { t } from "../../i18n/en-US";
 import type { ArchitectureDiagram } from "../../types/generated/ArchitectureDiagram";
@@ -14,6 +16,7 @@ import { ComparisonSummary } from "../comparison/ComparisonDetails";
 import { openFileComparison } from "../comparison/windows";
 import { linesText, statusText } from "./interaction";
 import { visibilityMarker } from "./model";
+import type { FocusDepth, FocusDirection } from "./neighborhood";
 import { useArchitectureStore } from "./store";
 
 const STATUSES: ChangeStatus[] = ["added", "deleted", "modified", "relocated", "unchanged", "unknown"];
@@ -154,6 +157,8 @@ function NodeDetails({ node, diagram }: { node: DiagramNode; diagram: Architectu
         </button>
       </div>
 
+      <FocusControls nodeId={node.id} />
+
       <h3>
         {t.architecture.details.members}
         {node.membersChanged > 0 ? (
@@ -197,6 +202,56 @@ function NodeDetails({ node, diagram }: { node: DiagramNode; diagram: Architectu
         <ul className="relation-list">{incoming.map((e) => relation(e, e.source, false))}</ul>
       )}
     </section>
+  );
+}
+
+const DIRECTIONS: FocusDirection[] = ["both", "incoming", "outgoing"];
+const DEPTHS: FocusDepth[] = [1, 2, "all"];
+
+/** Shows only the pinned declaration's dependency neighborhood. */
+function FocusControls({ nodeId }: { nodeId: string }) {
+  const focus = useArchitectureStore((s) => s.focus);
+  const setFocus = useArchitectureStore((s) => s.setFocus);
+  const clearFocus = useArchitectureStore((s) => s.clearFocus);
+  const [direction, setDirection] = useState<FocusDirection>(focus?.direction ?? "both");
+  const [depth, setDepth] = useState<FocusDepth>(focus?.depth ?? 1);
+  return (
+    <>
+      <h3>{t.architecture.focus.title}</h3>
+      <div className="focus-controls">
+        <label>
+          <span className="small muted">{t.architecture.focus.direction}</span>
+          <select value={direction} onChange={(event) => setDirection(event.target.value as FocusDirection)}>
+            {DIRECTIONS.map((d) => (
+              <option key={d} value={d}>
+                {t.architecture.focus.directions[d]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span className="small muted">{t.architecture.focus.depth}</span>
+          <select
+            value={String(depth)}
+            onChange={(event) => setDepth(event.target.value === "all" ? "all" : (Number(event.target.value) as 1 | 2))}
+          >
+            {DEPTHS.map((d) => (
+              <option key={d} value={String(d)}>
+                {t.architecture.focus.depths[d]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" onClick={() => setFocus({ nodeId, direction, depth })}>
+          {t.architecture.focus.show}
+        </button>
+        {focus ? (
+          <button type="button" onClick={clearFocus}>
+            {t.architecture.focus.exit}
+          </button>
+        ) : null}
+      </div>
+    </>
   );
 }
 

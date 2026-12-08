@@ -23,6 +23,7 @@ import {
   type DiagramFilters,
   type DiagramView,
 } from "./model";
+import type { DependencyFocus } from "./neighborhood";
 import { filtersRevealing } from "./search";
 import type { Transform } from "./viewport";
 
@@ -31,8 +32,6 @@ export type ArchitectureLoad =
   | { status: "loading"; comparisonId: number; progress: Partial<Record<ComparisonSide, AnalysisProgress>> }
   | { status: "ready"; comparisonId: number; diagram: ArchitectureDiagram }
   | { status: "error"; comparisonId: number; error: AppError };
-
-export type HeatMetric = "lines" | "members" | "relations";
 
 export interface RevealRequest {
   kind: "node" | "group";
@@ -64,8 +63,8 @@ interface ArchitectureState {
   budgetNotice: number | null;
   /** Keeps the current detail level while zooming out. */
   levelLock: boolean;
-  heat: boolean;
-  heatMetric: HeatMetric;
+  /** Shows only a declaration's dependency neighborhood. */
+  focus: DependencyFocus | null;
 
   request: (sessionId: string, comparisonId: number) => Promise<void>;
   reset: () => void;
@@ -84,7 +83,9 @@ interface ArchitectureState {
   dismissBudgetNotice: () => void;
   setLevelLock: (locked: boolean) => void;
   saveViewport: (viewport: Transform) => void;
-  setHeat: (on: boolean, metric?: HeatMetric) => void;
+  /** Focuses a declaration's dependencies: pins it and expands the groups around it. */
+  setFocus: (focus: DependencyFocus) => void;
+  clearFocus: () => void;
 }
 
 let request = 0;
@@ -117,8 +118,7 @@ export const useArchitectureStore = create<ArchitectureState>((set, get) => {
     budget: DEFAULT_VISIBLE_BUDGET,
     budgetNotice: null,
     levelLock: false,
-    heat: false,
-    heatMetric: "lines",
+    focus: null,
 
     async request(sessionId, comparisonId) {
       const current = ++request;
@@ -140,7 +140,8 @@ export const useArchitectureStore = create<ArchitectureState>((set, get) => {
             : new Set([...state.collapsed].filter((id) => groups.has(id)));
         // A pin survives only if its component still exists.
         const pinned = state.pinned && diagram.nodes.some((n) => n.id === state.pinned) ? state.pinned : null;
-        set({ load: { status: "ready", comparisonId, diagram }, shown: diagram, pinned });
+        const focus = state.focus && diagram.nodes.some((n) => n.id === state.focus?.nodeId) ? state.focus : null;
+        set({ load: { status: "ready", comparisonId, diagram }, shown: diagram, pinned, focus });
         collapse(collapsed, openAround(diagram, pinned ? diagram.nodes.find((n) => n.id === pinned)?.group : null));
       } catch (error) {
         if (current !== request) return;
@@ -165,6 +166,7 @@ export const useArchitectureStore = create<ArchitectureState>((set, get) => {
         revealNotice: null,
         viewport: null,
         budgetNotice: null,
+        focus: null,
       });
     },
 
@@ -249,8 +251,13 @@ export const useArchitectureStore = create<ArchitectureState>((set, get) => {
       set({ levelLock: locked });
     },
 
-    setHeat(on, metric) {
-      set({ heat: on, ...(metric ? { heatMetric: metric } : {}) });
+    setFocus(focus) {
+      set({ focus });
+      get().reveal(focus.nodeId);
+    },
+
+    clearFocus() {
+      set({ focus: null });
     },
   };
 });

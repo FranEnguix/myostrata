@@ -250,7 +250,11 @@ crosses into or out of the overview (`semantic.ts`: below 0.4× the first
 level of groups that splits the model is drawn as aggregates; the element
 at the center of the view is kept in place across the change). Expanding
 groups or showing more never exceeds the visible budget silently: further
-groups collapse, deepest first, and a notice says how many. The canvas
+groups collapse, deepest first, and a notice says how many.
+`neighborhood.ts` limits the drawn graph to a declaration's dependencies
+(by direction and depth, over the relationships the view shows), and
+`heat.ts` computes the heat map over the drawn boxes; neither lays out
+anything that the filters and groups would not. The canvas
 exposes the validation result as `data-layout` (`pending`, `ok`, `invalid`,
 `error` or `empty`).
 

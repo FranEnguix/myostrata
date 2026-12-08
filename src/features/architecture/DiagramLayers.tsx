@@ -4,12 +4,13 @@
  * attributes, so these elements carry no handlers and re-render only when
  * the layout, the culled area, the detail level or the highlight changes.
  */
-import { memo } from "react";
+import { memo, type CSSProperties } from "react";
 
 import { t } from "../../i18n/en-US";
 import type { ChangeStatus } from "../../types/generated/ChangeStatus";
 import type { EdgeStatus } from "../../types/generated/EdgeStatus";
 import type { RelationshipKind } from "../../types/generated/RelationshipKind";
+import type { Heat } from "./heat";
 import type { Highlight } from "./interaction";
 import type { DiagramLayout, PlacedEdge, PlacedGroup, PlacedNode, Point, Rect } from "./layout";
 import { BOX, aggregateLine, fit, nameLabel, rowLabel, stereotypeLabel, type TextMeasure } from "./measure";
@@ -84,11 +85,12 @@ export interface LayersProps {
   highlight: Highlight | null;
   pinned: string | null;
   pinnedRow: { node: string; row: string } | null;
+  heat: Heat | null;
   measure: TextMeasure;
 }
 
 export const DiagramLayers = memo(function DiagramLayers(props: LayersProps) {
-  const { layout, cull, rows, highlight, pinned, pinnedRow, measure } = props;
+  const { layout, cull, rows, highlight, pinned, pinnedRow, heat, measure } = props;
   const visible = (rect: Rect) => cull === null || intersects(cull, rect);
   return (
     <>
@@ -105,6 +107,7 @@ export const DiagramLayers = memo(function DiagramLayers(props: LayersProps) {
               key={placed.edge.id}
               placed={placed}
               faded={highlight !== null && !highlight.edges.has(placed.edge.id)}
+              heatFaded={!!heat?.fadedEdges.has(placed.edge.id) && !highlight?.edges.has(placed.edge.id)}
             />
           ))}
       </g>
@@ -116,6 +119,8 @@ export const DiagramLayers = memo(function DiagramLayers(props: LayersProps) {
             rows={rows}
             faded={highlight !== null && !highlight.nodes.has(placed.visual.id)}
             pinned={pinned === placed.visual.id}
+            heat={heat?.ratios.get(placed.visual.id) ?? null}
+            heatFaded={!!heat?.faded.has(placed.visual.id) && !highlight?.nodes.has(placed.visual.id)}
             highlightedRow={highlight?.row?.node === placed.visual.id ? highlight.row.row : null}
             pinnedRow={pinnedRow?.node === placed.visual.id ? pinnedRow.row : null}
             measure={measure}
@@ -196,7 +201,7 @@ function annotationPoint(points: Point[]): Point {
   return at;
 }
 
-function EdgePath({ placed, faded }: { placed: PlacedEdge; faded: boolean }) {
+function EdgePath({ placed, faded, heatFaded }: { placed: PlacedEdge; faded: boolean; heatFaded: boolean }) {
   const { edge, points, label } = placed;
   const d = edgePath(points);
   const marker = `url(#${markerId(edge.kind, edge.status)})`;
@@ -206,7 +211,7 @@ function EdgePath({ placed, faded }: { placed: PlacedEdge; faded: boolean }) {
   const at = annotationPoint(points);
   return (
     <g
-      className={`arch-edge ek-${edge.kind} es-${edge.status}${faded ? " faded" : ""}`}
+      className={`arch-edge ek-${edge.kind} es-${edge.status}${faded ? " faded" : heatFaded ? " heat-faded" : ""}`}
       data-target="edge"
       data-id={edge.id}
     >
@@ -246,12 +251,16 @@ interface NodeBoxProps {
   rows: boolean;
   faded: boolean;
   pinned: boolean;
+  /** Position on the heat scale, when heated. */
+  heat: number | null;
+  heatFaded: boolean;
   highlightedRow: string | null;
   pinnedRow: string | null;
   measure: TextMeasure;
 }
 
-function NodeBox({ placed, rows, faded, pinned, highlightedRow, pinnedRow, measure }: NodeBoxProps) {
+function NodeBox(props: NodeBoxProps) {
+  const { placed, rows, faded, pinned, heat, heatFaded, highlightedRow, pinnedRow, measure } = props;
   const { x, y, width: w, height: h, visual, box } = placed;
   const status: ChangeStatus =
     visual.type === "symbol" ? visual.node.status : visual.type === "aggregate" ? visual.group.status : "unchanged";
@@ -263,6 +272,7 @@ function NodeBox({ placed, rows, faded, pinned, highlightedRow, pinnedRow, measu
     if (visual.node.isAbstract) classes.push("abstract");
   }
   if (faded) classes.push("faded");
+  else if (heatFaded) classes.push("heat-faded");
   if (pinned) classes.push("pinned");
   const stereotype = stereotypeLabel(visual);
   const textRoom = w - 2 * BOX.padX - BOX.badge;
@@ -290,6 +300,17 @@ function NodeBox({ placed, rows, faded, pinned, highlightedRow, pinnedRow, measu
       ) : null}
       <rect className="box" x={x} y={y} width={w} height={h} rx={4} />
       <path className="header" d={topRounded(x, y, w, box.header, 4)} />
+      {heat !== null ? (
+        <rect
+          className="heat"
+          x={x}
+          y={y}
+          width={w}
+          height={h}
+          rx={4}
+          style={{ "--heat-ratio": heat } as CSSProperties}
+        />
+      ) : null}
       {stereotype ? (
         <text className="stereotype" x={cx} y={top + 11} textAnchor="middle">
           {fit(stereotype, textRoom, "label", measure)}

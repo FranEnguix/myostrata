@@ -116,6 +116,8 @@ export interface VisibleGraph {
   shownNodes: number;
   /** Diagram nodes the filters hide. */
   filteredNodes: number;
+  /** Diagram nodes outside the dependency neighborhood in focus. */
+  outsideFocus: number;
 }
 
 const ROW_KINDS: ReadonlySet<SymbolKind> = new Set(["function", "constant", "static", "variable"]);
@@ -282,10 +284,13 @@ export function visibleGraph(
   diagram: ArchitectureDiagram,
   filters: DiagramFilters,
   collapsed: ReadonlySet<string>,
+  /** Only these declarations (a dependency neighborhood), when given. */
+  only?: ReadonlySet<string>,
 ): VisibleGraph {
   const groups = new Map(diagram.groups.map((g) => [g.id, g]));
   const byId = new Map(diagram.nodes.map((n) => [n.id, n]));
-  const shown = diagram.nodes.filter((n) => passes(n, filters));
+  const passing = diagram.nodes.filter((n) => passes(n, filters));
+  const shown = only ? passing.filter((n) => only.has(n.id)) : passing;
   const shownIds = new Set(shown.map((n) => n.id));
 
   // The outermost collapsed group around a node, if any.
@@ -419,7 +424,8 @@ export function visibleGraph(
     groups: visualGroups,
     edges: [...edges.values()],
     shownNodes: shown.length,
-    filteredNodes: diagram.nodes.length - shown.length,
+    filteredNodes: diagram.nodes.length - passing.length,
+    outsideFocus: passing.length - shown.length,
   };
 }
 

@@ -9,6 +9,7 @@ import { currentResult, useMainStore } from "../../app/store";
 import { t } from "../../i18n/en-US";
 import type { ArchitectureDiagram } from "../../types/generated/ArchitectureDiagram";
 import type { ChangeStatus } from "../../types/generated/ChangeStatus";
+import type { HeatMetric } from "../../types/generated/HeatMetric";
 import type { RelationshipKind } from "../../types/generated/RelationshipKind";
 import type { SourceLanguage } from "../../types/generated/SourceLanguage";
 import { DiagramLayers, DiagramMarkers } from "./DiagramLayers";
@@ -24,7 +25,9 @@ import {
 } from "./interaction";
 import { LayoutSuperseded, layoutDiagram, type DiagramLayout } from "./layout";
 import { createMeasure } from "./measure";
+import { heatOf, type Heat } from "./heat";
 import { chain, overviewGroups, visibleGraph, type DiagramView, type VisibleGraph } from "./model";
+import { neighborhood } from "./neighborhood";
 import { AGGREGATE_THRESHOLD, OVERVIEW_MAX_ZOOM, anchorAt, locate, zoomedOut, type Anchor } from "./semantic";
 import { useArchitectureStore, type ArchitectureLoad, type RevealRequest } from "./store";
 import {
@@ -46,6 +49,7 @@ const VIEWS: DiagramView[] = ["combined", "base", "target", "changed"];
 const STATUSES: ChangeStatus[] = ["added", "deleted", "modified", "relocated", "unchanged", "unknown"];
 const RELATIONS: RelationshipKind[] = ["generalization", "realization", "association", "dependency", "composition", "aggregation"];
 const PAN_KEY_STEP = 48;
+const HEAT_METRICS: HeatMetric[] = ["changedLines", "changedMembers", "changedRelations"];
 
 function afterFrame(callback: () => void) {
   if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => callback());
@@ -92,6 +96,19 @@ export function ArchitectureView() {
   const pin = useArchitectureStore((s) => s.pin);
   const toggleGroup = useArchitectureStore((s) => s.toggleGroup);
   const levelLock = useArchitectureStore((s) => s.levelLock);
+  const focus = useArchitectureStore((s) => s.focus);
+  const clearFocus = useArchitectureStore((s) => s.clearFocus);
+  const settings = useMainStore((s) => s.settings);
+  const heatOn = settings?.heatMapEnabled ?? false;
+  const heatMetric = settings?.heatMetric ?? "changedLines";
+
+  // External placeholders follow the remembered setting.
+  const showExternals = settings?.showExternalPlaceholders;
+  useEffect(() => {
+    if (showExternals === undefined) return;
+    const { filters: current, setFilters } = useArchitectureStore.getState();
+    if (current.showExternals !== showExternals) setFilters({ showExternals });
+  }, [showExternals]);
 
   // Ask for the diagram of the comparison on display.
   useEffect(() => {
@@ -124,9 +141,13 @@ export function ArchitectureView() {
     return extra.length === 0 ? base : new Set([...base, ...extra]);
   }, [collapsed, view.aggregated, levelLock, overview, pinnedGroups]);
   const overviewShown = effectiveCollapsed !== (collapsed ?? NO_GROUPS);
+  const hood = useMemo(
+    () => (diagram && focus ? neighborhood(diagram, filters, focus) : null),
+    [diagram, filters, focus],
+  );
   const graph = useMemo(
-    () => (diagram ? visibleGraph(diagram, filters, effectiveCollapsed) : null),
-    [diagram, filters, effectiveCollapsed],
+    () => (diagram ? visibleGraph(diagram, filters, effectiveCollapsed, hood?.nodes) : null),
+    [diagram, filters, effectiveCollapsed, hood],
   );
   const viewRef = useRef(view);
   const fitPending = useRef(useArchitectureStore.getState().viewport === null);
@@ -490,8 +511,10 @@ export function ArchitectureView() {
         zoomBy(1 / ZOOM_STEP);
         break;
       case "Escape":
+        // The pin first, then the dependency focus.
         setHover(null);
-        pin(null);
+        if (pinned !== null) pin(null);
+        else if (focus) clearFocus();
         break;
       case "ArrowLeft":
         apply({ ...current, x: current.x + PAN_KEY_STEP });
@@ -531,6 +554,17 @@ export function ArchitectureView() {
   );
   const focusTarget = hover ?? pinnedOn;
   const highlight = useMemo(() => highlightOf(layout, focusTarget), [layout, focusTarget]);
+  const heat: Heat | null = useMemo(
+    () =>
+      heatOn && layout
+        ? heatOf(
+            layout.nodes.map((n) => n.visual),
+            layout.edges.map((e) => e.edge),
+            heatMetric,
+          )
+        : null,
+    [heatOn, heatMetric, layout],
+  );
   const tooltip: TooltipContent | null = useMemo(
     () => (hover && layout && diagram && !panning ? describe(hover, diagram, layout) : null),
     [hover, layout, diagram, panning],
@@ -559,7 +593,12 @@ export function ArchitectureView() {
         onZoomOut={() => zoomBy(1 / ZOOM_STEP)}
         onFit={fitAll}
       />
-      <ArchitectureBanners diagram={diagram} layout={layout} arrangedError={arranged?.error ?? null} />
+      <ArchitectureBanners
+        diagram={diagram}
+        layout={layout}
+        arrangedError={arranged?.error ?? null}
+        focusSize={hood?.nodes.size ?? 0}
+      />
       <div
         ref={containerRef}
         className="diagram-canvas"
@@ -597,6 +636,7 @@ export function ArchitectureView() {
                 highlight={highlight}
                 pinned={pinnedOn?.type === "node" ? pinnedOn.id : null}
                 pinnedRow={pinnedRow}
+                heat={heat}
                 measure={measure}
               />
             </g>
@@ -629,6 +669,7 @@ export function ArchitectureView() {
         {layout && !empty && (arranging || load.status === "loading") ? (
           <span className="badge stale diagram-stale">{t.architecture.stale}</span>
         ) : null}
+        {heat && layout && !empty ? <HeatLegend heat={heat} /> : null}
         {tooltip && pointer ? <DiagramTooltip content={tooltip} x={pointer.x} y={pointer.y} /> : null}
       </div>
     </div>
@@ -693,6 +734,8 @@ function ArchitectureToolbar({
   const setCollapsed = useArchitectureStore((s) => s.setCollapsed);
   const levelLock = useArchitectureStore((s) => s.levelLock);
   const setLevelLock = useArchitectureStore((s) => s.setLevelLock);
+  const settings = useMainStore((s) => s.settings);
+  const updateSettings = useMainStore((s) => s.updateSettings);
   const languages = useMemo(
     () => [...new Set<SourceLanguage>(diagram?.nodes.map((n) => n.language) ?? [])].sort(),
     [diagram],
@@ -769,7 +812,10 @@ function ArchitectureToolbar({
               <input
                 type="checkbox"
                 checked={filters.showExternals}
-                onChange={() => setFilters({ showExternals: !filters.showExternals })}
+                onChange={() => {
+                  setFilters({ showExternals: !filters.showExternals });
+                  void updateSettings({ showExternalPlaceholders: !filters.showExternals });
+                }}
               />
               {t.architecture.externals}
             </label>
@@ -794,6 +840,27 @@ function ArchitectureToolbar({
       >
         {t.architecture.levelLock}
       </button>
+      <button
+        type="button"
+        aria-pressed={settings?.heatMapEnabled ?? false}
+        disabled={!settings}
+        onClick={() => void updateSettings({ heatMapEnabled: !settings?.heatMapEnabled })}
+      >
+        {t.architecture.heat.toggle}
+      </button>
+      {settings?.heatMapEnabled ? (
+        <select
+          aria-label={t.architecture.heat.metricLabel}
+          value={settings.heatMetric}
+          onChange={(event) => void updateSettings({ heatMetric: event.target.value as HeatMetric })}
+        >
+          {HEAT_METRICS.map((metric) => (
+            <option key={metric} value={metric}>
+              {t.architecture.heat.metrics[metric]}
+            </option>
+          ))}
+        </select>
+      ) : null}
       <span className="toolbar-spacer" />
       {overview ? <span className="chip subtle">{t.architecture.overview}</span> : null}
       {graph ? (
@@ -819,11 +886,15 @@ function ArchitectureBanners({
   diagram,
   layout,
   arrangedError,
+  focusSize,
 }: {
   diagram: ArchitectureDiagram | null;
   layout: DiagramLayout | null;
   arrangedError: string | null;
+  focusSize: number;
 }) {
+  const focus = useArchitectureStore((s) => s.focus);
+  const clearFocus = useArchitectureStore((s) => s.clearFocus);
   const load = useArchitectureStore((s) => s.load);
   const revealNotice = useArchitectureStore((s) => s.revealNotice);
   const dismissRevealNotice = useArchitectureStore((s) => s.dismissRevealNotice);
@@ -836,8 +907,24 @@ function ArchitectureBanners({
     diagram.baseCoverage.notAnalyzed +
     diagram.targetCoverage.partial +
     diagram.targetCoverage.notAnalyzed;
+  const focused = focus ? diagram.nodes.find((n) => n.id === focus.nodeId) : undefined;
   return (
     <>
+      {focus && focused ? (
+        <div className="banner focus" role="status">
+          <span>
+            {t.architecture.focus.banner(
+              focused.name,
+              t.architecture.focus.directions[focus.direction],
+              t.architecture.focus.depths[focus.depth],
+              focusSize,
+            )}
+          </span>
+          <button type="button" onClick={clearFocus}>
+            {t.architecture.focus.exit}
+          </button>
+        </div>
+      ) : null}
       {revealNotice ? (
         <div className="banner info" role="status">
           <span>{t.architecture.search.revealed(revealNotice.join(", "))}</span>
@@ -917,6 +1004,29 @@ function DiagramTooltip({ content, x, y }: { content: TooltipContent; x: number;
           {line}
         </div>
       ))}
+    </div>
+  );
+}
+
+function HeatLegend({ heat }: { heat: Heat }) {
+  const title = t.architecture.heat.legend(t.architecture.heat.metrics[heat.metric]);
+  return (
+    <div className="heat-legend" role="note" aria-label={title}>
+      <strong className="small">{title}</strong>
+      {heat.values.size === 0 ? (
+        <div className="small">{t.architecture.heat.none}</div>
+      ) : (
+        <div className="heat-scale small">
+          <span>{heat.min.toLocaleString("en-US")}</span>
+          <span className="heat-gradient" aria-hidden="true" />
+          <span>{heat.max.toLocaleString("en-US")}</span>
+        </div>
+      )}
+      <div className="heat-swatches small">
+        <span className="heat-swatch" aria-hidden="true" /> {t.architecture.heat.faded}
+      </div>
+      <div className="muted small">{t.architecture.heat.scope}</div>
+      <div className="muted small">{t.architecture.heat.states}</div>
     </div>
   );
 }
