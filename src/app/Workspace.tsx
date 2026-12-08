@@ -11,6 +11,7 @@ import { ComparisonDetails } from "../features/comparison/ComparisonDetails";
 import { CompareWindowsMenu } from "../features/comparison/CompareWindowsMenu";
 import { HistoryPanel } from "../features/git-history/HistoryPanel";
 import { pickAndOpenRepository } from "../features/repository/WelcomeScreen";
+import { WorktreesDialog } from "../features/worktrees/WorktreesDialog";
 import { t } from "../i18n/en-US";
 import { events, ipc } from "../services/ipc";
 import type { LiveStateDto } from "../types/generated/LiveStateDto";
@@ -103,6 +104,7 @@ export function Workspace() {
   const panels = settings?.panels;
   const [leftWidth, setLeftWidth] = useState(panels?.leftWidth ?? 300);
   const [rightWidth, setRightWidth] = useState(panels?.rightWidth ?? 380);
+  const [worktreesOpen, setWorktreesOpen] = useState(false);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -186,6 +188,9 @@ export function Workspace() {
           ))}
         </div>
         <CompareWindowsMenu />
+        <button type="button" onClick={() => setWorktreesOpen(true)} title={t.worktrees.toolbarHint}>
+          {t.worktrees.toolbar}
+        </button>
         <select
           aria-label="Theme"
           value={settings.theme}
@@ -274,6 +279,7 @@ export function Workspace() {
         <span className="status-spacer" />
         <LiveStatus live={live} />
       </footer>
+      {worktreesOpen ? <WorktreesDialog onClose={() => setWorktreesOpen(false)} /> : null}
     </div>
   );
 }

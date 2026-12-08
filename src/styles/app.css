@@ -2257,3 +2257,46 @@ input[type="text"] {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Temporary worktrees */
+.selectable-path {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.worktree-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.worktree-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.worktree-row p {
+  margin: 0;
+}
+
+.worktree-heading,
+.worktree-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.worktree-state.clean {
+  color: var(--added-text);
+}
+
+.worktree-state.protected,
+.worktree-state.creating {
+  color: var(--modified-text);
+}

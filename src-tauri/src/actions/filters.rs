@@ -112,37 +112,66 @@ impl FilterDrivers {
         paths: &[&[u8]],
         cancel: CancellationToken,
     ) -> AppResult<Vec<String>> {
-        if self.is_empty() || paths.is_empty() {
+        if self.is_empty() {
             return Ok(Vec::new());
         }
-        let mut input = Vec::new();
-        for path in paths {
-            input.extend_from_slice(path);
-            input.push(0);
-        }
-        let mut command = runtime
-            .command(root)
-            .plain_paths()
-            .args(["check-attr", "-z", "--stdin"]);
-        if let Some(source) = source {
-            command = command.arg(format!("--source={source}"));
-        }
-        let output = command
-            .arg("filter")
-            .stdin(input)
-            .output_limit(256 * 1024 * 1024)
-            .cancel_token(cancel)
-            .run_success()
-            .await?;
-        // Records: path, attribute, value.
-        let fields: Vec<&[u8]> = split_nul(&output).collect();
-        Ok(fields
-            .chunks(3)
-            .filter(|record| record.len() == 3)
-            .filter(|record| std::str::from_utf8(record[2]).is_ok_and(|v| self.contains(v)))
-            .map(|record| String::from_utf8_lossy(record[0]).into_owned())
+        Ok(filter_attributes(runtime, root, source, paths, cancel)
+            .await?
+            .into_iter()
+            .filter(|(_, driver)| self.contains(driver))
+            .map(|(path, _)| path)
             .collect())
     }
+}
+
+/// `(path, driver)` for each of `paths` whose `filter` attribute names a
+/// driver, configured or not. Attributes come from `source` (a tree) when
+/// given, and from the index and working tree otherwise.
+pub async fn filter_attributes(
+    runtime: &Arc<GitRuntime>,
+    root: &Path,
+    source: Option<&str>,
+    paths: &[&[u8]],
+    cancel: CancellationToken,
+) -> AppResult<Vec<(String, String)>> {
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut input = Vec::new();
+    for path in paths {
+        input.extend_from_slice(path);
+        input.push(0);
+    }
+    let mut command = runtime
+        .command(root)
+        .plain_paths()
+        .args(["check-attr", "-z", "--stdin"]);
+    if let Some(source) = source {
+        command = command.arg(format!("--source={source}"));
+    }
+    let output = command
+        .arg("filter")
+        .stdin(input)
+        .output_limit(256 * 1024 * 1024)
+        .cancel_token(cancel)
+        .run_success()
+        .await?;
+    // Records: path, attribute, value. `set`, `unset` and `unspecified` name
+    // no driver.
+    let fields: Vec<&[u8]> = split_nul(&output).collect();
+    Ok(fields
+        .chunks(3)
+        .filter(|record| record.len() == 3)
+        .filter_map(|record| {
+            let driver = std::str::from_utf8(record[2]).ok()?;
+            (!matches!(driver, "set" | "unset" | "unspecified")).then(|| {
+                (
+                    String::from_utf8_lossy(record[0]).into_owned(),
+                    driver.to_owned(),
+                )
+            })
+        })
+        .collect())
 }
 
 #[cfg(test)]

@@ -28,7 +28,7 @@ use tauri::{Manager, WindowEvent};
 
 /// Starts the desktop application.
 pub fn run() {
-    let result = tauri::Builder::default()
+    let built = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let resolver = app.path();
@@ -74,6 +74,10 @@ pub fn run() {
             app::commands::get_disk_cache_usage,
             app::commands::check_branch_switch,
             app::commands::switch_branch,
+            app::commands::open_worktree,
+            app::commands::list_worktrees,
+            app::commands::remove_worktree,
+            app::commands::reveal_worktree,
             app::commands::clear_disk_cache,
             app::live::get_live_state,
             app::live::set_updates_paused,
@@ -90,9 +94,19 @@ pub fn run() {
             app::windows::focus_compare_window,
             app::windows::close_compare_windows,
         ])
-        .run(tauri::generate_context!());
-    if let Err(error) = result {
-        eprintln!("Myostrata failed to start: {error}");
-        std::process::exit(1);
-    }
+        .build(tauri::generate_context!());
+    let app = match built {
+        Ok(app) => app,
+        Err(error) => {
+            eprintln!("Myostrata failed to start: {error}");
+            std::process::exit(1);
+        }
+    };
+    app.run(|handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            if let Some(state) = handle.try_state::<app::AppState>() {
+                tauri::async_runtime::block_on(state.shut_down());
+            }
+        }
+    });
 }

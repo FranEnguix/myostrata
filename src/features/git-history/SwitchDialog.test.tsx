@@ -26,9 +26,11 @@ const ready: SwitchCheck = {
 
 const refresh = vi.fn(() => Promise.resolve());
 
+const onOpenWorktree = vi.fn();
+
 function open() {
   const onClose = vi.fn();
-  render(<SwitchDialog refName="refs/heads/feature" onClose={onClose} />);
+  render(<SwitchDialog refName="refs/heads/feature" onClose={onClose} onOpenWorktree={onOpenWorktree} />);
   return onClose;
 }
 
@@ -75,6 +77,8 @@ describe("SwitchDialog", () => {
     expect(screen.getByText("and 5 more")).toBeTruthy();
     expect(screen.getByText("A rebase is in progress. Finish or abort it first.")).toBeTruthy();
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Switch" }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Open in temporary worktree" }));
+    expect(onOpenWorktree).toHaveBeenCalledWith("2222222bbbb", "feature");
 
     vi.mocked(ipc.checkBranchSwitch).mockResolvedValueOnce(ready);
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));

@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 use tokio::sync::{Mutex, RwLock};
 
+use crate::actions::worktrees::Worktrees;
 use crate::analysis::disk_cache::DiskCache;
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::git::executable::{detect_git, GitInstallation};
@@ -59,12 +60,16 @@ pub struct AppState {
     disk_cache: std::sync::Mutex<Option<Arc<DiskCache>>>,
     /// Held by every action that changes a repository, so they never overlap.
     pub actions: Mutex<()>,
+    /// Temporary worktrees created on request, across repositories.
+    pub worktrees: Worktrees,
 }
 
 impl AppState {
     pub fn new(paths: AppPaths) -> Self {
         let loaded = crate::settings::load(&paths.config_dir);
         let live = live::LiveHub::new(!loaded.settings.automatic_updates);
+        let worktrees = Worktrees::new(&paths.data_dir);
+        worktrees.start_session();
         Self {
             paths,
             git: Mutex::new(None),
@@ -75,6 +80,7 @@ impl AppState {
             live,
             disk_cache: std::sync::Mutex::new(None),
             actions: Mutex::new(()),
+            worktrees,
         }
     }
 
@@ -131,6 +137,17 @@ impl AppState {
         let cache = Arc::new(DiskCache::new(self.paths.models_cache_dir(), limit));
         *slot = Some(cache.clone());
         Some(cache)
+    }
+
+    /// Ends the application's work: cancels the session, waits for an action
+    /// in progress to finish, then removes the temporary worktrees that are
+    /// still unchanged. Changed or uncertain ones are kept.
+    pub async fn shut_down(&self) {
+        self.replace_session(None).await;
+        let _action = self.actions.lock().await;
+        if let Ok(runtime) = self.runtime().await {
+            self.worktrees.clean_up(&runtime).await;
+        }
     }
 
     /// Replaces the active session, cancelling all work of the previous one.

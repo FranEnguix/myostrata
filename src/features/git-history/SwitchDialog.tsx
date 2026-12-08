@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 
 import { useMainStore } from "../../app/store";
 import { Modal } from "../../components/Modal";
+import { PathList } from "../../components/PathList";
 import { t } from "../../i18n/en-US";
 import { ipc, toAppError } from "../../services/ipc";
 import type { AppError } from "../../types/generated/AppError";
-import type { PathList } from "../../types/generated/PathList";
 import type { SwitchBlocker } from "../../types/generated/SwitchBlocker";
 import type { SwitchCheck } from "../../types/generated/SwitchCheck";
 
@@ -25,20 +25,6 @@ function headLabel(check: SwitchCheck): string {
   return check.currentCommit ? t.switchBranch.detached(check.currentCommit.slice(0, 7)) : "—";
 }
 
-function Paths({ paths }: { paths: PathList }) {
-  const rest = paths.count - paths.examples.length;
-  return (
-    <ul className="path-list">
-      {paths.examples.map((path) => (
-        <li key={path}>
-          <code>{path}</code>
-        </li>
-      ))}
-      {rest > 0 ? <li className="muted">{t.switchBranch.more(rest)}</li> : null}
-    </ul>
-  );
-}
-
 function Blocker({ blocker }: { blocker: SwitchBlocker }) {
   const text = t.switchBranch.blockers;
   switch (blocker.kind) {
@@ -55,14 +41,23 @@ function Blocker({ blocker }: { blocker: SwitchBlocker }) {
       return (
         <li>
           {text[blocker.kind]}
-          <Paths paths={blocker.paths} />
+          <PathList paths={blocker.paths} />
         </li>
       );
   }
 }
 
 /** Confirms switching the open worktree to a local branch. */
-export function SwitchDialog({ refName, onClose }: { refName: string; onClose: () => void }) {
+export function SwitchDialog({
+  refName,
+  onClose,
+  onOpenWorktree,
+}: {
+  refName: string;
+  onClose: () => void;
+  /** Offered instead when switching is blocked. */
+  onOpenWorktree: (commit: string, label: string) => void;
+}) {
   const sessionId = useMainStore((s) => s.session?.id);
   const refresh = useMainStore((s) => s.refresh);
   const [state, setState] = useState<Phase>({ phase: "checking" });
@@ -113,6 +108,7 @@ export function SwitchDialog({ refName, onClose }: { refName: string; onClose: (
   const busy = state.phase === "switching";
   const check = "check" in state ? state.check : null;
   const canSwitch = state.phase === "ready" && state.check.blockers.length === 0;
+  const alternative = state.phase === "ready" && !canSwitch ? state.check.destinationCommit : null;
 
   return (
     <Modal
@@ -125,6 +121,11 @@ export function SwitchDialog({ refName, onClose }: { refName: string; onClose: (
           {state.phase === "failed" || state.phase === "error" || (state.phase === "ready" && !canSwitch) ? (
             <button type="button" onClick={recheck}>
               {t.switchBranch.recheck}
+            </button>
+          ) : null}
+          {alternative ? (
+            <button type="button" onClick={() => onOpenWorktree(alternative, name)}>
+              {t.switchBranch.worktreeInstead}
             </button>
           ) : null}
           <span className="toolbar-spacer" />

@@ -23,12 +23,12 @@ Status legend: `todo`, `partial` (some evidence, gaps listed), `pass`, `blocked`
 | GIT-10 | Authorized manual fetch updates only intended remote refs/objects | todo | |
 | GIT-11 | Safe clean branch switch with confirmation | partial | `actions::switch::tests::switches_a_clean_worktree_to_an_existing_branch`, `SwitchDialog.test.tsx`; manual UI check pending |
 | GIT-12 | Dirty/staged/untracked/conflict/ignored collision/branch-in-use blocks switching | partial | `actions::switch::tests::{reports_every_kind_of_local_work_and_never_switches_over_it, refuses_operations_flags_and_branches_used_elsewhere, refuses_to_write_over_or_into_ignored_files_and_to_change_submodules, finds_ignored_entries_in_the_way, finds_paths_that_differ_only_in_case}`; conflict fixture pending |
-| WT-01 | Temporary detached worktree while original is dirty leaves original intact | todo | |
-| WT-02 | Same clean commit reuses the worktree during the session | todo | |
-| WT-03 | Worktree stays at original commit after its branch advances | todo | |
-| WT-04 | Clean exit removes verified clean owned worktrees using Git only | todo | |
-| WT-05 | Modified, ignored, untracked or ambiguous worktrees are preserved and reported | todo | |
-| WT-06 | Crash recovery protects uncertain data and never touches external worktrees | todo | |
+| WT-01 | Temporary detached worktree while original is dirty leaves original intact | partial | `actions::worktrees::tests::creates_reuses_and_removes_a_clean_worktree`; manual UI check pending |
+| WT-02 | Same clean commit reuses the worktree during the session | partial | `actions::worktrees::tests::{creates_reuses_and_removes_a_clean_worktree, stays_at_its_commit_when_the_branch_advances}` |
+| WT-03 | Worktree stays at original commit after its branch advances | partial | `actions::worktrees::tests::stays_at_its_commit_when_the_branch_advances` |
+| WT-04 | Clean exit removes verified clean owned worktrees using Git only | partial | `actions::worktrees::tests::cleans_up_clean_worktrees_and_keeps_the_rest` (`AppState::shut_down` on exit); manual exit check pending |
+| WT-05 | Modified, ignored, untracked or ambiguous worktrees are preserved and reported | partial | `actions::worktrees::tests::keeps_every_kind_of_change_and_never_reuses_a_changed_worktree`, `worktrees.test.tsx` |
+| WT-06 | Crash recovery protects uncertain data and never touches external worktrees | partial | `actions::worktrees::tests::{reconciles_leftovers_after_a_restart, never_manages_unrecorded_folders_and_sets_a_damaged_manifest_aside}` |
 | AUTH-01 | Browser sign-in once; restart reuses stored helper credentials | todo | |
 | AUTH-02 | Fine-grained PAT works within scope; session-only fallback without keychain | todo | |
 | AUTH-03 | Expired/revoked/wrong-host token gives recoverable error; shared credentials untouched | todo | |

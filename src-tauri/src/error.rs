@@ -35,6 +35,8 @@ pub enum ErrorCode {
     SessionNotFound,
     StaleGeneration,
     LimitExceeded,
+    /// An action was refused to protect the user's work.
+    ActionBlocked,
     Io,
     Settings,
     Internal,

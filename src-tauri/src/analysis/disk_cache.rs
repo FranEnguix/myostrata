@@ -238,7 +238,7 @@ pub fn clear(dir: &Path) -> AppResult<()> {
 
 /// Creates a folder only the current user can read (where the platform
 /// supports permissions; per-user application data elsewhere).
-fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+pub(crate) fn create_private_dir(dir: &Path) -> std::io::Result<()> {
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]

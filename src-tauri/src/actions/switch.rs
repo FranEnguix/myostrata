@@ -52,7 +52,7 @@ pub struct PathList {
 }
 
 impl PathList {
-    fn of(paths: impl IntoIterator<Item = String>) -> Option<Self> {
+    pub(crate) fn of(paths: impl IntoIterator<Item = String>) -> Option<Self> {
         let mut list = Self::default();
         for path in paths {
             list.count = list.count.saturating_add(1);

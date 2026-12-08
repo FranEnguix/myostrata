@@ -32,7 +32,7 @@ over a small set of IPC commands and sends back only explicit user actions.
 | `analysis` | Parses Rust, Python, JavaScript and TypeScript with bundled Tree-sitter grammars and extracts each file's declarations, members, imports, exports and the names they mention. |
 | `settings` | Versioned settings stored outside any repository, with atomic writes and corruption recovery. |
 | `live` | Watches the open repository (working tree and the Git metadata that decides what endpoints resolve to), debounces and classifies changes, and falls back to periodic fingerprint checks when notifications are unreliable. |
-| `actions` | Explicit actions that change the repository (branch switching), with the checks they run first and the overrides that keep repository-configured programs (content filters, hooks) from running. |
+| `actions` | Explicit actions that change the repository (branch switching, temporary worktrees), with the checks they run first and the overrides that keep repository-configured programs (content filters, hooks) from running. |
 | `layouts` | Manual diagram positions per repository (keyed by the Git common directory) in the application data folder, validated on load and save, written atomically. |
 | `app` | Application state, the open session, IPC commands, DTOs and the comparison-window registry. |
 
@@ -86,6 +86,26 @@ current and destination trees). Git then runs `switch --no-guess
 disabled and `core.protectNTFS`/`core.protectHFS` on. The switch is never
 cancelled, forced or rolled back; afterwards HEAD is read again and a failure
 reports where it stands.
+
+Temporary worktrees (`actions::worktrees`) are detached checkouts of one
+commit in `<data>/worktrees/<random id>/<repository name>`, recorded in
+`<data>/worktrees/manifest.json` before `git worktree add --detach` runs (with
+hooks and every content filter disabled). Creation is refused when the commit
+is missing, when a configured content filter applies to any of its files,
+when there is not enough free space, or when the folder is a link or lies
+inside the repository; files whose filter is not configured (such as LFS
+pointers) are reported. A clean worktree of the same commit is reused. Each
+worktree is checked again whenever it is listed, reused or removed: still a
+plain folder where it was created, registered to the same common directory,
+detached at its commit with a single HEAD reflog entry, and free of
+operations, flagged index entries, staged, modified, untracked or ignored
+files and submodule content. Only then does `git worktree remove` (without
+force) run, on request or when the application exits (`AppState::shut_down`
+on `RunEvent::Exit`); the empty parent folder is then removed with a
+non-recursive call. Everything else is kept, marked protected with the reason,
+and listed with its path. Records are dropped only when both the folder and
+Git's registration are gone; a damaged manifest is set aside, which leaves its
+worktrees unmanaged and therefore untouched.
 
 ## Comparisons and generations
 

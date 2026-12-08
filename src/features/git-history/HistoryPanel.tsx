@@ -7,6 +7,7 @@ import type { HistoryRowDto } from "../../types/generated/HistoryRowDto";
 import type { RefEntry } from "../../types/generated/RefEntry";
 import type { RefLabelDto } from "../../types/generated/RefLabelDto";
 import { GraphCell, ROW_HEIGHT } from "./GraphCell";
+import { OpenWorktreeDialog } from "../worktrees/OpenWorktreeDialog";
 import { SwitchDialog } from "./SwitchDialog";
 
 const OVERSCAN = 12;
@@ -77,7 +78,37 @@ function PointRow({ endpoint, label, detail }: { endpoint: Endpoint; label: stri
   );
 }
 
-function RefRow({ entry, onSwitch }: { entry: RefEntry; onSwitch?: () => void }) {
+/** A row button that never selects the row it sits in. */
+function RowButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      className="icon-button row-menu"
+      aria-label={label}
+      title={label}
+      onClick={(event) => {
+        event.stopPropagation();
+        onClick();
+      }}
+      onKeyDown={(event) => event.stopPropagation()}
+      onContextMenu={(event) => event.stopPropagation()}
+    >
+      {children}
+    </button>
+  );
+}
+
+type WorktreeRequest = { commit: string; label: string };
+
+function RefRow({
+  entry,
+  onSwitch,
+  onWorktree,
+}: {
+  entry: RefEntry;
+  onSwitch?: () => void;
+  onWorktree: (request: WorktreeRequest) => void;
+}) {
   const endpoint = refEndpoint(entry);
   const disabled = !entry.commit;
   const handlers = useSelectHandlers(endpoint, disabled);
@@ -101,21 +132,18 @@ function RefRow({ entry, onSwitch }: { entry: RefEntry; onSwitch?: () => void })
       {upstream.state === "gone" ? <span className="muted small">{t.history.upstreamGone}</span> : null}
       {entry.commit ? <code className="short-hash">{entry.commit.slice(0, 7)}</code> : null}
       <AbMarkers endpoint={endpoint} />
-      {onSwitch ? (
-        <button
-          type="button"
-          className="icon-button row-menu"
-          aria-label={t.switchBranch.action(entry.shortName)}
-          title={t.switchBranch.action(entry.shortName)}
-          onClick={(event) => {
-            event.stopPropagation();
-            onSwitch();
-          }}
-          onKeyDown={(event) => event.stopPropagation()}
-          onContextMenu={(event) => event.stopPropagation()}
+      {entry.commit ? (
+        <RowButton
+          label={t.worktrees.open(entry.shortName)}
+          onClick={() => onWorktree({ commit: entry.commit ?? "", label: entry.shortName })}
         >
+          ▣
+        </RowButton>
+      ) : null}
+      {onSwitch ? (
+        <RowButton label={t.switchBranch.action(entry.shortName)} onClick={onSwitch}>
           ⇄
-        </button>
+        </RowButton>
       ) : null}
     </div>
   );
@@ -143,7 +171,17 @@ function formatDate(seconds: number): string {
   return new Date(seconds * 1000).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
 }
 
-function CommitRow({ row, graphWidth, top }: { row: HistoryRowDto; graphWidth: number; top: number }) {
+function CommitRow({
+  row,
+  graphWidth,
+  top,
+  onWorktree,
+}: {
+  row: HistoryRowDto;
+  graphWidth: number;
+  top: number;
+  onWorktree: (request: WorktreeRequest) => void;
+}) {
   const endpoint: Endpoint = { kind: "commit", id: row.id };
   const handlers = useSelectHandlers(endpoint);
   const author = row.author;
@@ -173,6 +211,9 @@ function CommitRow({ row, graphWidth, top }: { row: HistoryRowDto; graphWidth: n
       <AbMarkers endpoint={endpoint} />
       <code className="short-hash">{row.shortId}</code>
       {author ? <span className="muted small commit-date">{formatDate(author.time)}</span> : null}
+      <RowButton label={t.worktrees.open(row.shortId)} onClick={() => onWorktree({ commit: row.id, label: row.shortId })}>
+        ▣
+      </RowButton>
       <button
         type="button"
         className="icon-button row-menu"
@@ -208,6 +249,7 @@ export function HistoryPanel() {
   const loadHistory = useMainStore((s) => s.loadHistory);
   const [filter, setFilter] = useState("");
   const [switchTo, setSwitchTo] = useState<string | null>(null);
+  const [worktree, setWorktree] = useState<WorktreeRequest | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const commitsTop = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState({ top: 0, height: 600, offset: 0 });
@@ -292,17 +334,18 @@ export function HistoryPanel() {
             key={r.refName}
             entry={r}
             onSwitch={head.state === "branch" && head.refName === r.refName ? undefined : () => setSwitchTo(r.refName)}
+            onWorktree={setWorktree}
           />
         ))}
       </Section>
       <Section title={t.history.remoteBranches} count={visibleRefs("remoteBranch").length}>
         {visibleRefs("remoteBranch").map((r) => (
-          <RefRow key={r.refName} entry={r} />
+          <RefRow key={r.refName} entry={r} onWorktree={setWorktree} />
         ))}
       </Section>
       <Section title={t.history.tags} count={visibleRefs("tag").length}>
         {visibleRefs("tag").map((r) => (
-          <RefRow key={r.refName} entry={r} />
+          <RefRow key={r.refName} entry={r} onWorktree={setWorktree} />
         ))}
       </Section>
       <h3 className="commits-heading">
@@ -316,10 +359,22 @@ export function HistoryPanel() {
       ) : null}
       <div ref={commitsTop} className="commit-list" style={{ height: total * ROW_HEIGHT }} role="list" aria-label={t.history.commits}>
         {rows.map(({ index, row }) => (
-          <CommitRow key={row.id} row={row} graphWidth={graphWidth} top={index * ROW_HEIGHT} />
+          <CommitRow key={row.id} row={row} graphWidth={graphWidth} top={index * ROW_HEIGHT} onWorktree={setWorktree} />
         ))}
       </div>
-      {switchTo ? <SwitchDialog refName={switchTo} onClose={() => setSwitchTo(null)} /> : null}
+      {switchTo ? (
+        <SwitchDialog
+          refName={switchTo}
+          onClose={() => setSwitchTo(null)}
+          onOpenWorktree={(commit, label) => {
+            setSwitchTo(null);
+            setWorktree({ commit, label });
+          }}
+        />
+      ) : null}
+      {worktree ? (
+        <OpenWorktreeDialog commit={worktree.commit} label={worktree.label} onClose={() => setWorktree(null)} />
+      ) : null}
     </div>
   );
 }

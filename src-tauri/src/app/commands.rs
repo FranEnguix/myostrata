@@ -12,6 +12,7 @@ use super::file_diff::file_diff;
 use super::session::{ArchitectureProgress, RepoSession};
 use super::AppState;
 use crate::actions::switch::{self, SwitchCheck, SwitchOutcome};
+use crate::actions::worktrees::{ManagedWorktree, OpenedWorktree};
 use crate::analysis::disk_cache::{self, DiskCache};
 use crate::comparison::diagram::{ArchitectureDiagram, Perspective};
 use crate::error::{AppError, AppResult, ErrorCode};
@@ -136,6 +137,77 @@ pub async fn switch_branch(
         &session.cancel,
     )
     .await
+}
+
+/// A temporary worktree of `commit`: a clean existing one, or a new one.
+#[tauri::command]
+pub async fn open_worktree(
+    window: Window,
+    state: State<'_, AppState>,
+    session_id: String,
+    commit: ObjectId,
+    label: String,
+) -> AppResult<OpenedWorktree> {
+    require_main(&window)?;
+    let session = state.session(&session_id).await?;
+    let label: String = label
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(200)
+        .collect();
+    let _action = state.actions.lock().await;
+    state
+        .worktrees
+        .open(
+            &session.runtime,
+            &session.location,
+            &commit,
+            &label,
+            &session.cancel,
+        )
+        .await
+}
+
+/// Every temporary worktree, checked again now.
+#[tauri::command]
+pub async fn list_worktrees(
+    window: Window,
+    state: State<'_, AppState>,
+) -> AppResult<Vec<ManagedWorktree>> {
+    require_main(&window)?;
+    let runtime = state.runtime().await?;
+    let _action = state.actions.lock().await;
+    state.worktrees.list(&runtime).await
+}
+
+/// Removes a temporary worktree that is still unchanged.
+#[tauri::command]
+pub async fn remove_worktree(
+    window: Window,
+    state: State<'_, AppState>,
+    id: String,
+) -> AppResult<ManagedWorktree> {
+    require_main(&window)?;
+    let runtime = state.runtime().await?;
+    let _action = state.actions.lock().await;
+    state.worktrees.remove(&runtime, &id).await
+}
+
+/// Shows a temporary worktree in the system file manager.
+#[tauri::command]
+pub async fn reveal_worktree(
+    window: Window,
+    state: State<'_, AppState>,
+    id: String,
+) -> AppResult<()> {
+    require_main(&window)?;
+    let path = state.worktrees.location(&id)?;
+    tauri_plugin_opener::reveal_item_in_dir(&path).map_err(|_| {
+        AppError::new(
+            ErrorCode::Io,
+            "The file manager could not show the worktree.",
+        )
+    })
 }
 
 /// Bytes used by the disk cache of extracted models.

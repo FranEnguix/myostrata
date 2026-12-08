@@ -14,10 +14,12 @@ import type { EnvironmentDto } from "../types/generated/EnvironmentDto";
 import type { FileDiffDto } from "../types/generated/FileDiffDto";
 import type { HistoryPageDto } from "../types/generated/HistoryPageDto";
 import type { LiveStateDto } from "../types/generated/LiveStateDto";
+import type { ManagedWorktree } from "../types/generated/ManagedWorktree";
 import type { MemberRef } from "../types/generated/MemberRef";
 import type { ModeChange } from "../types/generated/ModeChange";
 import type { ObjectId } from "../types/generated/ObjectId";
 import type { OpenedRepositoryDto } from "../types/generated/OpenedRepositoryDto";
+import type { OpenedWorktree } from "../types/generated/OpenedWorktree";
 import type { Perspective } from "../types/generated/Perspective";
 import type { RefSnapshot } from "../types/generated/RefSnapshot";
 import type { SavedPosition } from "../types/generated/SavedPosition";
@@ -82,6 +84,11 @@ export const ipc = {
   checkBranchSwitch: (sessionId: string, refName: string) =>
     call<SwitchCheck>("check_branch_switch", { sessionId, refName }),
   switchBranch: (sessionId: string, refName: string) => call<SwitchOutcome>("switch_branch", { sessionId, refName }),
+  openWorktree: (sessionId: string, commit: ObjectId, label: string) =>
+    call<OpenedWorktree>("open_worktree", { sessionId, commit, label }),
+  listWorktrees: () => call<ManagedWorktree[]>("list_worktrees"),
+  removeWorktree: (id: string) => call<ManagedWorktree>("remove_worktree", { id }),
+  revealWorktree: (id: string) => call<null>("reveal_worktree", { id }),
   /** Bytes used by the disk cache of extracted models. */
   getDiskCacheUsage: () => call<number>("get_disk_cache_usage"),
   clearDiskCache: () => call<null>("clear_disk_cache"),

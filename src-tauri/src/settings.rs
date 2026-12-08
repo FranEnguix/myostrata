@@ -87,6 +87,8 @@ pub struct Settings {
     pub disk_cache_mib: u32,
     pub update_checks: bool,
     pub panels: PanelSettings,
+    /// The explanation of temporary worktrees was shown and accepted.
+    pub worktree_intro_seen: bool,
 }
 
 impl Default for Settings {
@@ -110,6 +112,7 @@ impl Default for Settings {
             disk_cache_mib: 512,
             update_checks: false,
             panels: PanelSettings::default(),
+            worktree_intro_seen: false,
         }
     }
 }
