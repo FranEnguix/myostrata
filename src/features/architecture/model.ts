@@ -170,7 +170,7 @@ function symbolRow(node: DiagramNode): Row {
 }
 
 /** Group identifiers from a group up to its root. */
-function chain(groups: Map<string, DiagramGroup>, start: string | null | undefined): string[] {
+export function chain(groups: ReadonlyMap<string, DiagramGroup>, start: string | null | undefined): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   let current = start ?? null;
@@ -183,6 +183,27 @@ function chain(groups: Map<string, DiagramGroup>, start: string | null | undefin
 }
 
 /**
+ * The groups holding shown declarations by depth, and the shallowest depth
+ * with more than one of them (the first level that splits the model).
+ */
+function groupLevels(diagram: ArchitectureDiagram, filters: DiagramFilters) {
+  const groups = new Map(diagram.groups.map((g) => [g.id, g]));
+  const counted = new Set<string>();
+  for (const node of diagram.nodes) {
+    if (!passes(node, filters)) continue;
+    for (const id of chain(groups, node.group)) counted.add(id);
+  }
+  const byDepth = new Map<number, string[]>();
+  for (const id of counted) {
+    const depth = chain(groups, id).length - 1;
+    byDepth.set(depth, [...(byDepth.get(depth) ?? []), id]);
+  }
+  const levels = [...byDepth.keys()].sort((a, b) => a - b);
+  const splitting = levels.find((level) => (byDepth.get(level)?.length ?? 0) > 1) ?? null;
+  return { byDepth, levels, splitting };
+}
+
+/**
  * The collapsed groups to start with: none for a small model; otherwise the
  * shallowest level that splits the model, then larger groups until the
  * visible budget is met.
@@ -192,30 +213,68 @@ export function initialCollapsed(
   filters: DiagramFilters,
   budget = DEFAULT_VISIBLE_BUDGET,
 ): Set<string> {
-  const groups = new Map(diagram.groups.map((g) => [g.id, g]));
   const shown = diagram.nodes.filter((n) => passes(n, filters));
   if (shown.length <= OPEN_DETAIL_LIMIT) return new Set();
-  const counts = new Map<string, number>();
-  for (const node of shown) {
-    for (const id of chain(groups, node.group)) counts.set(id, (counts.get(id) ?? 0) + 1);
-  }
-  const depth = (id: string) => chain(groups, id).length - 1;
-  const byDepth = new Map<number, string[]>();
-  for (const id of counts.keys()) {
-    const level = byDepth.get(depth(id)) ?? [];
-    level.push(id);
-    byDepth.set(depth(id), level);
-  }
-  const levels = [...byDepth.keys()].sort((a, b) => a - b);
-  const splitting = levels.find((level) => (byDepth.get(level)?.length ?? 0) > 1) ?? levels[0] ?? 0;
-  const collapsed = new Set((byDepth.get(splitting) ?? []).sort());
+  const { byDepth, levels, splitting } = groupLevels(diagram, filters);
+  const level = splitting ?? levels[0] ?? 0;
+  const collapsed = new Set([...(byDepth.get(level) ?? [])].sort());
   // Still too many boxes: collapse the parents of the largest groups.
   let graph = visibleGraph(diagram, filters, collapsed);
-  for (let level = splitting - 1; level >= 0 && graph.nodes.length > budget; level -= 1) {
-    for (const id of [...(byDepth.get(level) ?? [])].sort()) collapsed.add(id);
+  for (let parent = level - 1; parent >= 0 && graph.nodes.length > budget; parent -= 1) {
+    for (const id of [...(byDepth.get(parent) ?? [])].sort()) collapsed.add(id);
     graph = visibleGraph(diagram, filters, collapsed);
   }
   return collapsed;
+}
+
+/**
+ * The groups drawn as aggregates in the zoomed-out overview: the first
+ * level that splits the model, or none when no level does.
+ */
+export function overviewGroups(diagram: ArchitectureDiagram, filters: DiagramFilters): Set<string> {
+  const { byDepth, splitting } = groupLevels(diagram, filters);
+  return new Set(splitting === null ? [] : (byDepth.get(splitting) ?? []));
+}
+
+/**
+ * Collapses further groups, deepest and largest first, until at most
+ * `budget` boxes are drawn. Groups in `keepOpen` stay open, so the result
+ * may stay above the budget; nothing is ever dropped.
+ */
+export function withinBudget(
+  diagram: ArchitectureDiagram,
+  filters: DiagramFilters,
+  collapsed: ReadonlySet<string>,
+  budget: number,
+  keepOpen: ReadonlySet<string> = new Set(),
+): Set<string> {
+  const result = new Set(collapsed);
+  let graph = visibleGraph(diagram, filters, result);
+  if (graph.nodes.length <= budget) return result;
+  const groups = new Map(diagram.groups.map((g) => [g.id, g]));
+  const depth = (id: string) => chain(groups, id).length - 1;
+  while (graph.nodes.length > budget) {
+    // Boxes drawn inside each open group, at any depth.
+    const counts = new Map<string, number>();
+    for (const visual of graph.nodes) {
+      const start = visual.type === "symbol" ? visual.group : visual.type === "aggregate" ? visual.parentGroup : null;
+      for (const id of chain(groups, start)) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    const candidates = [...counts.entries()]
+      .filter(([id, count]) => count > 1 && !keepOpen.has(id) && !result.has(id))
+      .sort(([a, ca], [b, cb]) => depth(b) - depth(a) || cb - ca || a.localeCompare(b));
+    if (candidates.length === 0) break;
+    // Collapse the deepest level's groups, largest first, as far as needed.
+    const level = depth(candidates[0]?.[0] ?? "");
+    let excess = graph.nodes.length - budget;
+    for (const [id, count] of candidates) {
+      if (excess <= 0 || depth(id) !== level) break;
+      result.add(id);
+      excess -= count - 1;
+    }
+    graph = visibleGraph(diagram, filters, result);
+  }
+  return result;
 }
 
 /** The drawable graph for a view, its filters and the collapsed groups. */

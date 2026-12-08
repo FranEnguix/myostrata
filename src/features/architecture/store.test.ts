@@ -86,6 +86,30 @@ describe("architecture store", () => {
     expect(state.pinnedMember).toBeNull();
   });
 
+  it("collapses groups again to stay within the budget, and says so", async () => {
+    const big = diagram({
+      groups: [group("p1"), group("p2")],
+      nodes: [
+        node("a", { group: "p1" }),
+        node("b", { group: "p1" }),
+        node("c", { group: "p2" }),
+        node("d", { group: "p2" }),
+      ],
+    });
+    getArchitecture.mockResolvedValueOnce(big);
+    await useArchitectureStore.getState().request("s", 1);
+    useArchitectureStore.setState({ budget: 3 });
+    useArchitectureStore.getState().setCollapsed(new Set());
+    expect([...(useArchitectureStore.getState().collapsed ?? [])]).toEqual(["p1"]);
+    expect(useArchitectureStore.getState().budgetNotice).toBe(1);
+
+    // Expanding a group keeps it open and collapses another instead.
+    useArchitectureStore.getState().toggleGroup("p1");
+    expect([...(useArchitectureStore.getState().collapsed ?? [])]).toEqual(["p2"]);
+    useArchitectureStore.getState().dismissBudgetNotice();
+    expect(useArchitectureStore.getState().budgetNotice).toBeNull();
+  });
+
   it("goes to a group by expanding it and its ancestors", async () => {
     getArchitecture.mockResolvedValueOnce(model);
     await useArchitectureStore.getState().request("s", 1);

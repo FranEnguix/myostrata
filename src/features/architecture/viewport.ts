@@ -32,12 +32,12 @@ export function zoomAt(t: Transform, factor: number, px: number, py: number, flo
   return { k, x: px - (px - t.x) * ratio, y: py - (py - t.y) * ratio };
 }
 
-/** The transform showing all of `bounds` centered in a `width × height` view, never above 1×. */
-export function fitTransform(bounds: Rect, width: number, height: number): Transform {
+/** The transform showing all of `bounds` centered in a `width × height` view, never above `maxK` (1×). */
+export function fitTransform(bounds: Rect, width: number, height: number, maxK = 1): Transform {
   if (bounds.width <= 0 || bounds.height <= 0 || width <= 0 || height <= 0) return IDENTITY;
   const k = Math.max(
     MIN_FIT_ZOOM,
-    Math.min(1, (width - 2 * FIT_MARGIN) / bounds.width, (height - 2 * FIT_MARGIN) / bounds.height),
+    Math.min(maxK, (width - 2 * FIT_MARGIN) / bounds.width, (height - 2 * FIT_MARGIN) / bounds.height),
   );
   return {
     k,

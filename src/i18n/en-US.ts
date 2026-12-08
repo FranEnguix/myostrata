@@ -202,6 +202,11 @@ export const enUS = {
       member: "member",
     },
     goToGroup: "Go to group",
+    overview: "Overview",
+    levelLock: "Lock detail",
+    levelLockHint: "Keep the current groups open while zooming out, instead of switching to the overview",
+    budgetCollapsed: (groups: number, budget: number) =>
+      `${groups === 1 ? "1 group was" : `${groups.toLocaleString("en-US")} groups were`} collapsed to keep at most ${budget.toLocaleString("en-US")} components on screen.`,
     goToGroupLabel: "Go to a group and fit the view to it",
     statusLegend: "Status legend",
   },

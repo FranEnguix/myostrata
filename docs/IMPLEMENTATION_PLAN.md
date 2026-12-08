@@ -53,7 +53,7 @@ recorded manual evidence), `blocked` (with the reason).
 | Combined/base/target/changed views and filters | in progress | views and language, status, relationship-kind and external filters done; group/path filter pending |
 | ELK layout in a worker, layout validation | in progress | worker, superseding, validation exposed as `data-layout`; preferred positions and manual arrangement pending |
 | Hover, pin, details panel, search, group navigation | in progress | hover highlight, tooltips, pin, details with related-symbol links, search (Ctrl+K) with filter changes reported, Go to group done; right-click comparison pending symbol windows |
-| Semantic zoom, group collapse, visible-node budget | in progress | member rows hidden below 0.85× with hysteresis, collapse/expand, initial collapse by budget, offscreen culling; aggregate level below 0.4× pending |
+| Semantic zoom, group collapse, visible-node budget | in progress | overview below 0.4×, member rows from 0.85×, both with hysteresis; level lock; collapse/expand; budget enforced by collapsing with a notice; offscreen culling; budget setting arrives with the Settings UI |
 | Dependency neighborhood focus | todo | |
 | Heat map and legends | todo | |
 | Themes, accessibility, keyboard support | todo | |
@@ -125,3 +125,5 @@ their reason.
 | 2026-12-08 | Similarity scores are computed down to 0.75 although matches need 0.85 | A candidate just below the threshold is still a runner-up; ignoring it would accept matches that are not clearly better |
 | 2026-12-08 | Zooming out keeps box sizes and shows member rows as placeholders instead of re-laying out | Layout runs only when the drawn graph changes, never for zoom, hover or pin; positions stay stable while zooming |
 | 2026-12-08 | Collapsed groups expand on click; a pinned declaration's links reveal it by expanding its groups | No collapsed group is a dead end, and following a relationship never lands on a hidden box |
+| 2026-12-08 | Switching detail levels keeps the element under the view's center in place, and clicking an overview aggregate zooms in on it | Each level has its own layout; anchoring by identity avoids losing the user's place, and zooming in is how the overview opens |
+| 2026-12-08 | The budget collapses the deepest open groups first, largest first, and never the groups being expanded or holding the pinned declaration | Keeps the higher-level structure visible, honors the user's explicit expansion, and never drops nodes; the diagram may exceed the budget rather than hide what was asked for |

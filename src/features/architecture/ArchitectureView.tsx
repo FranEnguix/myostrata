@@ -24,7 +24,8 @@ import {
 } from "./interaction";
 import { LayoutSuperseded, layoutDiagram, type DiagramLayout } from "./layout";
 import { createMeasure } from "./measure";
-import { visibleGraph, type DiagramView, type VisibleGraph } from "./model";
+import { chain, overviewGroups, visibleGraph, type DiagramView, type VisibleGraph } from "./model";
+import { AGGREGATE_THRESHOLD, OVERVIEW_MAX_ZOOM, anchorAt, locate, zoomedOut, type Anchor } from "./semantic";
 import { useArchitectureStore, type ArchitectureLoad, type RevealRequest } from "./store";
 import {
   IDENTITY,
@@ -67,6 +68,8 @@ interface Arranged {
 interface ViewState {
   t: Transform;
   rows: boolean;
+  /** Zoomed out far enough for the aggregated overview. */
+  aggregated: boolean;
   cull: Rect | null;
   cullK: number;
 }
@@ -88,6 +91,7 @@ export function ArchitectureView() {
   const request = useArchitectureStore((s) => s.request);
   const pin = useArchitectureStore((s) => s.pin);
   const toggleGroup = useArchitectureStore((s) => s.toggleGroup);
+  const levelLock = useArchitectureStore((s) => s.levelLock);
 
   // Ask for the diagram of the comparison on display.
   useEffect(() => {
@@ -97,18 +101,33 @@ export function ArchitectureView() {
   }, [sessionId, comparisonId, requestedSession, requestedComparison, request]);
 
   const measure = measureText();
-  const graph = useMemo(
-    () => (diagram ? visibleGraph(diagram, filters, collapsed ?? NO_GROUPS) : null),
-    [diagram, filters, collapsed],
-  );
-
   const containerRef = useRef<HTMLDivElement>(null);
   const sizeRef = useRef({ width: 0, height: 0 });
   // Resume where the view was left, e.g. after visiting Changed files.
   const [view, setViewState] = useState<ViewState>(() => {
     const saved = useArchitectureStore.getState().viewport;
-    return { t: saved ?? IDENTITY, rows: showsRows(saved?.k ?? 1, true), cull: null, cullK: saved?.k ?? 1 };
+    const k = saved?.k ?? 1;
+    return { t: saved ?? IDENTITY, rows: showsRows(k, true), aggregated: zoomedOut(k, false), cull: null, cullK: k };
   });
+
+  // Zoomed out, the first splitting level of groups is drawn as aggregates,
+  // except around the pinned declaration and unless the level is locked.
+  const overview = useMemo(() => (diagram ? overviewGroups(diagram, filters) : NO_GROUPS), [diagram, filters]);
+  const pinnedGroups = useMemo(() => {
+    const node = pinned ? diagram?.nodes.find((n) => n.id === pinned) : undefined;
+    return new Set(diagram && node ? chain(new Map(diagram.groups.map((g) => [g.id, g])), node.group) : []);
+  }, [diagram, pinned]);
+  const effectiveCollapsed = useMemo(() => {
+    const base = collapsed ?? NO_GROUPS;
+    if (!view.aggregated || levelLock || overview.size < 2) return base;
+    const extra = [...overview].filter((id) => !base.has(id) && !pinnedGroups.has(id));
+    return extra.length === 0 ? base : new Set([...base, ...extra]);
+  }, [collapsed, view.aggregated, levelLock, overview, pinnedGroups]);
+  const overviewShown = effectiveCollapsed !== (collapsed ?? NO_GROUPS);
+  const graph = useMemo(
+    () => (diagram ? visibleGraph(diagram, filters, effectiveCollapsed) : null),
+    [diagram, filters, effectiveCollapsed],
+  );
   const viewRef = useRef(view);
   const fitPending = useRef(useArchitectureStore.getState().viewport === null);
   /** The last layout drawn and the graph it is for, for handlers outside React's render. */
@@ -117,6 +136,14 @@ export function ArchitectureView() {
   const graphRef = useRef<VisibleGraph | null>(null);
   /** A declaration or group to show once the layout reflecting the reveal is drawn. */
   const pendingReveal = useRef<RevealRequest | null>(null);
+  /** What was at the center when the detail level switched, to keep it there after the new layout. */
+  const pendingAnchor = useRef<{ anchor: Anchor | null; fit: boolean } | null>(null);
+  /** Set while a fit is applied, so a level switch it causes fits the new layout too. */
+  const fitting = useRef(false);
+  const levelLockRef = useRef(levelLock);
+  useEffect(() => {
+    levelLockRef.current = levelLock;
+  }, [levelLock]);
 
   const apply = useCallback((next: Transform) => {
     const previous = viewRef.current;
@@ -132,10 +159,34 @@ export function ArchitectureView() {
     } else {
       cull = null;
     }
-    const state = { t: next, rows: showsRows(next.k, previous.rows), cull, cullK };
+    const aggregated = zoomedOut(next.k, previous.aggregated);
+    if (aggregated !== previous.aggregated && layoutRef.current && width > 0 && height > 0) {
+      const center = { x: (width / 2 - next.x) / next.k, y: (height / 2 - next.y) / next.k };
+      const switched = { anchor: anchorAt(layoutRef.current, center), fit: fitting.current };
+      pendingAnchor.current = switched;
+      // Without a new layout (nothing to aggregate, or a locked level) there is nothing to keep.
+      afterFrame(() => {
+        if (pendingAnchor.current === switched && arrangedFor.current === graphRef.current) pendingAnchor.current = null;
+      });
+    }
+    const state = { t: next, rows: showsRows(next.k, previous.rows), aggregated, cull, cullK };
     viewRef.current = state;
     setViewState(state);
   }, []);
+
+  /** Fits a layout, staying in the overview when it is the one drawn. */
+  const fitLayout = useCallback(
+    (placed: DiagramLayout, overviewDrawn: boolean) => {
+      const { width, height } = sizeRef.current;
+      if (width === 0 || height === 0) return;
+      fitting.current = true;
+      apply(
+        fitTransform({ x: 0, y: 0, width: placed.width, height: placed.height }, width, height, overviewDrawn ? OVERVIEW_MAX_ZOOM : 1),
+      );
+      fitting.current = false;
+    },
+    [apply],
+  );
 
   /**
    * Fits the view to a revealed group, or centers a revealed declaration's
@@ -147,7 +198,19 @@ export function ArchitectureView() {
       if (width === 0 || height === 0) return;
       if (reveal.kind === "group") {
         const frame = placedLayout.groups.find((g) => g.group.id === reveal.id);
-        if (frame) apply(fitTransform(expand(frame, 0.04), width, height));
+        if (!frame) return;
+        const fit = fitTransform(expand(frame, 0.04), width, height);
+        // A group too large to fit above the overview is centered just above it, so it stays open.
+        const floor = levelLockRef.current ? 0 : AGGREGATE_THRESHOLD * 1.1;
+        if (fit.k >= floor) {
+          apply(fit);
+        } else {
+          apply({
+            k: floor,
+            x: width / 2 - (frame.x + frame.width / 2) * floor,
+            y: height / 2 - (frame.y + frame.height / 2) * floor,
+          });
+        }
         return;
       }
       const target = pinnedTarget(placedLayout, reveal.id);
@@ -189,8 +252,8 @@ export function ArchitectureView() {
     const { width, height } = sizeRef.current;
     if (!fitPending.current || !placed || width === 0 || height === 0) return;
     fitPending.current = false;
-    apply(fitTransform({ x: 0, y: 0, width: placed.width, height: placed.height }, width, height));
-  }, [apply]);
+    fitLayout(placed, false);
+  }, [fitLayout]);
 
   useEffect(() => {
     if (!graph || graph.nodes.length === 0) return;
@@ -202,6 +265,22 @@ export function ArchitectureView() {
         layoutRef.current = next;
         arrangedFor.current = graph;
         fitIfPending();
+        const switched = pendingAnchor.current;
+        pendingAnchor.current = null;
+        if (switched?.fit) {
+          fitLayout(next, viewRef.current.aggregated && !levelLockRef.current);
+        } else if (switched?.anchor && diagram) {
+          const rect = locate(next, switched.anchor, diagram);
+          const { width, height } = sizeRef.current;
+          const current = viewRef.current.t;
+          if (rect && width > 0) {
+            apply({
+              k: current.k,
+              x: width / 2 - (rect.x + rect.width / 2) * current.k,
+              y: height / 2 - (rect.y + rect.height / 2) * current.k,
+            });
+          }
+        }
         const reveal = pendingReveal.current;
         pendingReveal.current = null;
         if (reveal) showRevealed(next, reveal);
@@ -215,7 +294,7 @@ export function ArchitectureView() {
     return () => {
       live = false;
     };
-  }, [graph, measure, showRevealed, fitIfPending]);
+  }, [graph, diagram, measure, apply, showRevealed, fitIfPending, fitLayout]);
 
   // Keep the diagram's center when the panels or the window resize.
   useEffect(() => {
@@ -266,10 +345,8 @@ export function ArchitectureView() {
   );
 
   const fitAll = useCallback(() => {
-    const { width, height } = sizeRef.current;
-    if (!layout || width === 0 || height === 0) return;
-    apply(fitTransform({ x: 0, y: 0, width: layout.width, height: layout.height }, width, height));
-  }, [apply, layout]);
+    if (layout) fitLayout(layout, overviewShown);
+  }, [fitLayout, layout, overviewShown]);
 
   // Show a revealed declaration or group: after the next frame, either the
   // drawn layout already reflects the reveal, or a new layout will show it.
@@ -349,8 +426,22 @@ export function ArchitectureView() {
         return;
       case "node": {
         const placed = layout?.nodes.find((n) => n.visual.id === target.id);
-        if (placed?.visual.type === "aggregate") toggleGroup(placed.visual.group.id);
-        else if (placed?.visual.type === "symbol") pin(target.id);
+        if (placed?.visual.type === "aggregate") {
+          if (collapsed?.has(placed.visual.group.id)) {
+            toggleGroup(placed.visual.group.id);
+          } else {
+            // An overview aggregate opens by zooming in on it, past the overview.
+            const { width, height } = sizeRef.current;
+            const k = AGGREGATE_THRESHOLD * 1.15;
+            apply({
+              k,
+              x: width / 2 - (placed.x + placed.width / 2) * k,
+              y: height / 2 - (placed.y + placed.height / 2) * k,
+            });
+          }
+        } else if (placed?.visual.type === "symbol") {
+          pin(target.id);
+        }
         return;
       }
       case "row": {
@@ -463,6 +554,7 @@ export function ArchitectureView() {
       <ArchitectureToolbar
         graph={graph}
         diagram={diagram}
+        overview={overviewShown}
         onZoomIn={() => zoomBy(ZOOM_STEP)}
         onZoomOut={() => zoomBy(1 / ZOOM_STEP)}
         onFit={fitAll}
@@ -583,12 +675,14 @@ export function AnalysisProgressText({ load }: { load: ArchitectureLoad }) {
 function ArchitectureToolbar({
   graph,
   diagram,
+  overview,
   onZoomIn,
   onZoomOut,
   onFit,
 }: {
   graph: VisibleGraph | null;
   diagram: ArchitectureDiagram | null;
+  overview: boolean;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onFit: () => void;
@@ -597,6 +691,8 @@ function ArchitectureToolbar({
   const setView = useArchitectureStore((s) => s.setView);
   const setFilters = useArchitectureStore((s) => s.setFilters);
   const setCollapsed = useArchitectureStore((s) => s.setCollapsed);
+  const levelLock = useArchitectureStore((s) => s.levelLock);
+  const setLevelLock = useArchitectureStore((s) => s.setLevelLock);
   const languages = useMemo(
     () => [...new Set<SourceLanguage>(diagram?.nodes.map((n) => n.language) ?? [])].sort(),
     [diagram],
@@ -690,7 +786,16 @@ function ArchitectureToolbar({
       <button type="button" onClick={() => setCollapsed(new Set())} disabled={!diagram}>
         {t.architecture.expandAll}
       </button>
+      <button
+        type="button"
+        aria-pressed={levelLock}
+        onClick={() => setLevelLock(!levelLock)}
+        title={t.architecture.levelLockHint}
+      >
+        {t.architecture.levelLock}
+      </button>
       <span className="toolbar-spacer" />
+      {overview ? <span className="chip subtle">{t.architecture.overview}</span> : null}
       {graph ? (
         <span className="muted small" aria-live="polite">
           {t.architecture.components(graph.shownNodes)}
@@ -722,6 +827,9 @@ function ArchitectureBanners({
   const load = useArchitectureStore((s) => s.load);
   const revealNotice = useArchitectureStore((s) => s.revealNotice);
   const dismissRevealNotice = useArchitectureStore((s) => s.dismissRevealNotice);
+  const budgetNotice = useArchitectureStore((s) => s.budgetNotice);
+  const budget = useArchitectureStore((s) => s.budget);
+  const dismissBudgetNotice = useArchitectureStore((s) => s.dismissBudgetNotice);
   if (!diagram) return null;
   const incomplete =
     diagram.baseCoverage.partial +
@@ -734,6 +842,14 @@ function ArchitectureBanners({
         <div className="banner info" role="status">
           <span>{t.architecture.search.revealed(revealNotice.join(", "))}</span>
           <button type="button" onClick={dismissRevealNotice}>
+            {t.common.close}
+          </button>
+        </div>
+      ) : null}
+      {budgetNotice ? (
+        <div className="banner info" role="status">
+          <span>{t.architecture.budgetCollapsed(budgetNotice, budget)}</span>
+          <button type="button" onClick={dismissBudgetNotice}>
             {t.common.close}
           </button>
         </div>

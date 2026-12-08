@@ -13,7 +13,16 @@ import type { AppError } from "../../types/generated/AppError";
 import type { ArchitectureDiagram } from "../../types/generated/ArchitectureDiagram";
 import type { ArchitectureProgressEvent } from "../../types/generated/ArchitectureProgressEvent";
 import type { ComparisonSide } from "../../types/generated/ComparisonSide";
-import { DEFAULT_FILTERS, initialCollapsed, perspectiveOf, type DiagramFilters, type DiagramView } from "./model";
+import {
+  DEFAULT_FILTERS,
+  DEFAULT_VISIBLE_BUDGET,
+  chain,
+  initialCollapsed,
+  perspectiveOf,
+  withinBudget,
+  type DiagramFilters,
+  type DiagramView,
+} from "./model";
 import { filtersRevealing } from "./search";
 import type { Transform } from "./viewport";
 
@@ -49,6 +58,12 @@ interface ArchitectureState {
   revealNotice: string[] | null;
   /** Pan and zoom kept while the view is hidden, e.g. in Changed files. */
   viewport: Transform | null;
+  /** Most boxes drawn at once; further groups collapse to meet it. */
+  budget: number;
+  /** Groups the budget collapsed in the last change, until dismissed. */
+  budgetNotice: number | null;
+  /** Keeps the current detail level while zooming out. */
+  levelLock: boolean;
   heat: boolean;
   heatMetric: HeatMetric;
 
@@ -66,144 +81,184 @@ interface ArchitectureState {
   /** Expands a group and its ancestors and fits the view to it. */
   revealGroup: (groupId: string) => void;
   dismissRevealNotice: () => void;
+  dismissBudgetNotice: () => void;
+  setLevelLock: (locked: boolean) => void;
   saveViewport: (viewport: Transform) => void;
   setHeat: (on: boolean, metric?: HeatMetric) => void;
 }
 
 let request = 0;
 
-export const useArchitectureStore = create<ArchitectureState>((set, get) => ({
-  sessionId: null,
-  comparisonId: null,
-  load: { status: "idle" },
-  shown: null,
-  filters: DEFAULT_FILTERS,
-  collapsed: null,
-  pinned: null,
-  pinnedMember: null,
-  revealRequest: null,
-  revealNotice: null,
-  viewport: null,
-  heat: false,
-  heatMetric: "lines",
-
-  async request(sessionId, comparisonId) {
-    const current = ++request;
-    const sameSession = get().sessionId === sessionId;
-    set({
-      sessionId,
-      comparisonId,
-      load: { status: "loading", comparisonId, progress: {} },
-      ...(sameSession ? {} : { shown: null, collapsed: null, pinned: null }),
-    });
-    try {
-      const diagram = await ipc.getArchitecture(sessionId, comparisonId, perspectiveOf(get().filters.view));
-      if (current !== request) return;
-      const state = get();
-      const groups = new Set(diagram.groups.map((g) => g.id));
-      const collapsed =
-        state.collapsed === null
-          ? initialCollapsed(diagram, state.filters)
-          : new Set([...state.collapsed].filter((id) => groups.has(id)));
-      // A pin survives only if its component still exists.
-      const pinned = state.pinned && diagram.nodes.some((n) => n.id === state.pinned) ? state.pinned : null;
-      set({ load: { status: "ready", comparisonId, diagram }, shown: diagram, collapsed, pinned });
-    } catch (error) {
-      if (current !== request) return;
-      const appError = error as AppError;
-      // A newer comparison is on its way; it will be requested separately.
-      if (appError.code === "STALE_GENERATION") return;
-      set({ load: { status: "error", comparisonId, error: appError } });
+export const useArchitectureStore = create<ArchitectureState>((set, get) => {
+  /** Sets the collapsed groups, collapsing more if the budget requires it, and says how many. */
+  function collapse(collapsed: ReadonlySet<string>, keepOpen: ReadonlySet<string>) {
+    const { shown, filters, budget } = get();
+    if (!shown) {
+      set({ collapsed });
+      return;
     }
-  },
+    const bounded = withinBudget(shown, filters, collapsed, budget, keepOpen);
+    const added = bounded.size - collapsed.size;
+    set({ collapsed: bounded, budgetNotice: added > 0 ? added : null });
+  }
 
-  reset() {
-    request += 1;
-    set({
-      sessionId: null,
-      comparisonId: null,
-      load: { status: "idle" },
-      shown: null,
-      collapsed: null,
-      pinned: null,
-      pinnedMember: null,
-      revealRequest: null,
-      revealNotice: null,
-      viewport: null,
-    });
-  },
+  return {
+    sessionId: null,
+    comparisonId: null,
+    load: { status: "idle" },
+    shown: null,
+    filters: DEFAULT_FILTERS,
+    collapsed: null,
+    pinned: null,
+    pinnedMember: null,
+    revealRequest: null,
+    revealNotice: null,
+    viewport: null,
+    budget: DEFAULT_VISIBLE_BUDGET,
+    budgetNotice: null,
+    levelLock: false,
+    heat: false,
+    heatMetric: "lines",
 
-  saveViewport(viewport) {
-    set({ viewport });
-  },
+    async request(sessionId, comparisonId) {
+      const current = ++request;
+      const sameSession = get().sessionId === sessionId;
+      set({
+        sessionId,
+        comparisonId,
+        load: { status: "loading", comparisonId, progress: {} },
+        ...(sameSession ? {} : { shown: null, collapsed: null, pinned: null }),
+      });
+      try {
+        const diagram = await ipc.getArchitecture(sessionId, comparisonId, perspectiveOf(get().filters.view));
+        if (current !== request) return;
+        const state = get();
+        const groups = new Set(diagram.groups.map((g) => g.id));
+        const collapsed =
+          state.collapsed === null
+            ? initialCollapsed(diagram, state.filters, state.budget)
+            : new Set([...state.collapsed].filter((id) => groups.has(id)));
+        // A pin survives only if its component still exists.
+        const pinned = state.pinned && diagram.nodes.some((n) => n.id === state.pinned) ? state.pinned : null;
+        set({ load: { status: "ready", comparisonId, diagram }, shown: diagram, pinned });
+        collapse(collapsed, openAround(diagram, pinned ? diagram.nodes.find((n) => n.id === pinned)?.group : null));
+      } catch (error) {
+        if (current !== request) return;
+        const appError = error as AppError;
+        // A newer comparison is on its way; it will be requested separately.
+        if (appError.code === "STALE_GENERATION") return;
+        set({ load: { status: "error", comparisonId, error: appError } });
+      }
+    },
 
-  setView(view) {
-    const previous = get().filters;
-    set({ filters: { ...previous, view } });
-    const { sessionId, comparisonId } = get();
-    if (perspectiveOf(previous.view) !== perspectiveOf(view) && sessionId && comparisonId !== null) {
-      void get().request(sessionId, comparisonId);
-    }
-  },
+    reset() {
+      request += 1;
+      set({
+        sessionId: null,
+        comparisonId: null,
+        load: { status: "idle" },
+        shown: null,
+        collapsed: null,
+        pinned: null,
+        pinnedMember: null,
+        revealRequest: null,
+        revealNotice: null,
+        viewport: null,
+        budgetNotice: null,
+      });
+    },
 
-  setFilters(patch) {
-    set({ filters: { ...get().filters, ...patch } });
-  },
+    saveViewport(viewport) {
+      set({ viewport });
+    },
 
-  toggleGroup(groupId) {
-    const collapsed = new Set(get().collapsed ?? []);
-    if (collapsed.has(groupId)) collapsed.delete(groupId);
-    else collapsed.add(groupId);
-    set({ collapsed });
-  },
+    setView(view) {
+      const previous = get().filters;
+      set({ filters: { ...previous, view } });
+      const { sessionId, comparisonId } = get();
+      if (perspectiveOf(previous.view) !== perspectiveOf(view) && sessionId && comparisonId !== null) {
+        void get().request(sessionId, comparisonId);
+      }
+    },
 
-  setCollapsed(groups) {
-    set({ collapsed: new Set(groups) });
-  },
+    setFilters(patch) {
+      set({ filters: { ...get().filters, ...patch } });
+      const { collapsed, shown } = get();
+      // Showing more can exceed the budget.
+      if (collapsed && shown) collapse(collapsed, new Set());
+    },
 
-  pin(nodeId) {
-    set({ pinned: nodeId, pinnedMember: null });
-  },
+    toggleGroup(groupId) {
+      const collapsed = new Set(get().collapsed ?? []);
+      if (collapsed.has(groupId)) {
+        collapsed.delete(groupId);
+        const shown = get().shown;
+        collapse(collapsed, shown ? openAround(shown, groupId) : new Set());
+      } else {
+        collapsed.add(groupId);
+        set({ collapsed, budgetNotice: null });
+      }
+    },
 
-  reveal(nodeId) {
-    const { shown, revealRequest } = get();
-    const node = shown?.nodes.find((n) => n.id === nodeId);
-    if (!shown || !node) return;
-    set({
-      pinned: nodeId,
-      pinnedMember: null,
-      collapsed: expandAround(shown, get().collapsed, node.group),
-      revealRequest: { kind: "node", id: nodeId, sequence: (revealRequest?.sequence ?? 0) + 1 },
-    });
-  },
+    setCollapsed(groups) {
+      collapse(new Set(groups), new Set());
+    },
 
-  revealResult(nodeId, memberId = null) {
-    const node = get().shown?.nodes.find((n) => n.id === nodeId);
-    if (!node) return;
-    const change = filtersRevealing(node, get().filters);
-    set({ revealNotice: change && change.changes.length > 0 ? change.changes : null });
-    if (change) get().setFilters(change.filters);
-    get().reveal(nodeId);
-    set({ pinnedMember: memberId });
-  },
+    pin(nodeId) {
+      set({ pinned: nodeId, pinnedMember: null });
+    },
 
-  revealGroup(groupId) {
-    const { shown, revealRequest } = get();
-    if (!shown?.groups.some((g) => g.id === groupId)) return;
-    set({
-      collapsed: expandAround(shown, get().collapsed, groupId),
-      revealRequest: { kind: "group", id: groupId, sequence: (revealRequest?.sequence ?? 0) + 1 },
-    });
-  },
+    reveal(nodeId) {
+      const { shown, revealRequest } = get();
+      const node = shown?.nodes.find((n) => n.id === nodeId);
+      if (!shown || !node) return;
+      collapse(expandAround(shown, get().collapsed, node.group), openAround(shown, node.group));
+      set({
+        pinned: nodeId,
+        pinnedMember: null,
+        revealRequest: { kind: "node", id: nodeId, sequence: (revealRequest?.sequence ?? 0) + 1 },
+      });
+    },
 
-  dismissRevealNotice() {
-    set({ revealNotice: null });
-  },
+    revealResult(nodeId, memberId = null) {
+      const node = get().shown?.nodes.find((n) => n.id === nodeId);
+      if (!node) return;
+      const change = filtersRevealing(node, get().filters);
+      set({ revealNotice: change && change.changes.length > 0 ? change.changes : null });
+      if (change) get().setFilters(change.filters);
+      get().reveal(nodeId);
+      set({ pinnedMember: memberId });
+    },
 
-  setHeat(on, metric) {
-    set({ heat: on, ...(metric ? { heatMetric: metric } : {}) });
-  },
-}));
+    revealGroup(groupId) {
+      const { shown, revealRequest } = get();
+      if (!shown?.groups.some((g) => g.id === groupId)) return;
+      collapse(expandAround(shown, get().collapsed, groupId), openAround(shown, groupId));
+      set({ revealRequest: { kind: "group", id: groupId, sequence: (revealRequest?.sequence ?? 0) + 1 } });
+    },
+
+    dismissRevealNotice() {
+      set({ revealNotice: null });
+    },
+
+    dismissBudgetNotice() {
+      set({ budgetNotice: null });
+    },
+
+    setLevelLock(locked) {
+      set({ levelLock: locked });
+    },
+
+    setHeat(on, metric) {
+      set({ heat: on, ...(metric ? { heatMetric: metric } : {}) });
+    },
+  };
+});
+
+/** A group and its ancestors, which the budget must leave open. */
+function openAround(diagram: ArchitectureDiagram, group: string | null | undefined): Set<string> {
+  return new Set(chain(new Map(diagram.groups.map((g) => [g.id, g])), group));
+}
 
 /** The collapsed groups without `group` and its ancestors. */
 function expandAround(

@@ -245,7 +245,12 @@ attributes; `viewport.ts` holds the pan, zoom, fit and culling math, and
 global search (exact names first, then prefixes, qualified and former
 names, members, paths, kinds and states, in a stable order). Choosing a
 result changes only the filters that hid it, and says so. Layout runs only when the
-drawn graph changes: hover, pin and zoom never trigger it. The canvas
+drawn graph changes: hover and pin never trigger it, and zoom only when it
+crosses into or out of the overview (`semantic.ts`: below 0.4× the first
+level of groups that splits the model is drawn as aggregates; the element
+at the center of the view is kept in place across the change). Expanding
+groups or showing more never exceeds the visible budget silently: further
+groups collapse, deepest first, and a notice says how many. The canvas
 exposes the validation result as `data-layout` (`pending`, `ok`, `invalid`,
 `error` or `empty`).
 
