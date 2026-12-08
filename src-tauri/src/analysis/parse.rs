@@ -16,7 +16,7 @@ pub enum SourceLanguage {
 }
 
 /// The grammar variant used to parse a file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Grammar {
     Rust,
     Python,
@@ -98,23 +98,55 @@ pub fn parse(
     Some(Parsed { tree, has_errors })
 }
 
-/// Byte ranges of `ERROR` and `MISSING` nodes, for partial-analysis diagnostics.
-pub fn error_ranges(tree: &Tree) -> Vec<std::ops::Range<usize>> {
-    fn walk(node: Node<'_>, out: &mut Vec<std::ops::Range<usize>>) {
-        if node.is_error() || node.is_missing() {
-            out.push(node.byte_range());
-            return;
+/// Syntax trees nested deeper than this are not analyzed. Extraction walks
+/// declarations and name paths recursively; this bound keeps that recursion
+/// well inside [`EXTRACTION_STACK_BYTES`] for any input.
+pub const MAX_TREE_DEPTH: usize = 1024;
+
+/// Stack size of the threads that extract and resolve files.
+pub const EXTRACTION_STACK_BYTES: usize = 64 * 1024 * 1024;
+
+/// Whether any node lies deeper than `limit` below the root. Iterative, so
+/// it is safe on arbitrarily nested input.
+pub fn exceeds_depth(tree: &Tree, limit: usize) -> bool {
+    let mut cursor = tree.walk();
+    let mut depth = 0usize;
+    loop {
+        if cursor.goto_first_child() {
+            depth += 1;
+            if depth > limit {
+                return true;
+            }
+            continue;
         }
-        if !node.has_error() {
-            return;
-        }
-        let mut cursor = node.walk();
-        for child in node.children(&mut cursor) {
-            walk(child, out);
+        loop {
+            if cursor.goto_next_sibling() {
+                break;
+            }
+            if !cursor.goto_parent() {
+                return false;
+            }
+            depth -= 1;
         }
     }
+}
+
+/// Byte ranges of `ERROR` and `MISSING` nodes, for partial-analysis diagnostics.
+pub fn error_ranges(tree: &Tree) -> Vec<std::ops::Range<usize>> {
     let mut out = Vec::new();
-    walk(tree.root_node(), &mut out);
+    let mut stack = vec![tree.root_node()];
+    while let Some(node) = stack.pop() {
+        if node.is_error() || node.is_missing() {
+            out.push(node.byte_range());
+            continue;
+        }
+        if !node.has_error() {
+            continue;
+        }
+        let mut cursor = node.walk();
+        let children: Vec<Node<'_>> = node.children(&mut cursor).collect();
+        stack.extend(children.into_iter().rev());
+    }
     out
 }
 

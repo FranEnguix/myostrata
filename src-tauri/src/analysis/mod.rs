@@ -9,6 +9,7 @@ pub mod parse;
 mod python;
 mod resolve;
 mod rust;
+pub mod snapshot;
 mod syntax;
 
 #[cfg(test)]
@@ -53,6 +54,18 @@ pub fn extract_file(
         newlines + 1
     };
     model.lines = u32::try_from(lines.max(1)).unwrap_or(u32::MAX);
+    if parse::exceeds_depth(&parsed.tree, parse::MAX_TREE_DEPTH) {
+        model.status = AnalysisStatus::TooDeep;
+        model.diagnostics.push(Diagnostic {
+            code: DiagnosticCode::NotAnalyzed,
+            message: format!(
+                "Nested more than {} levels deep; the file is not analyzed",
+                parse::MAX_TREE_DEPTH
+            ),
+            span: Some(file_start(file)),
+        });
+        return model;
+    }
     let mut cx = Context::new(Source::new(text, file), path_component(path), model);
     let root = parsed.tree.root_node();
     match grammar {
@@ -79,10 +92,21 @@ pub fn extract_file(
                 "{} more syntax errors are not listed",
                 total - MAX_SYNTAX_DIAGNOSTICS
             ),
-            span: None,
+            span: Some(file_start(file)),
         });
     }
     cx.model
+}
+
+/// An empty span at the start of a file, for file-level diagnostics.
+pub fn file_start(file: u32) -> model::SourceSpan {
+    model::SourceSpan {
+        file,
+        start: 0,
+        end: 0,
+        start_line: 1,
+        end_line: 1,
+    }
 }
 
 #[cfg(test)]

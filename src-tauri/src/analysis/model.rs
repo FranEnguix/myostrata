@@ -365,6 +365,9 @@ pub enum DiagnosticCode {
     Unresolved,
     /// A reference that matches several declarations equally well.
     Ambiguous,
+    /// The file was not analyzed (unavailable content, a size or nesting
+    /// limit, or a path that cannot be analyzed).
+    NotAnalyzed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -389,6 +392,13 @@ pub enum AnalysisStatus {
     NotUtf8,
     /// The parser gave up (cancellation or time budget).
     Stopped,
+    /// Nested deeper than the analyzer's limit; not analyzed.
+    TooDeep,
+    /// Larger than the per-file analysis limit; not parsed.
+    TooLarge,
+    /// The content or path could not be read for analysis; a diagnostic
+    /// gives the reason.
+    Unavailable,
 }
 
 /// Everything extracted from one file.
@@ -431,6 +441,38 @@ impl FileModel {
             exports: Vec::new(),
             references: Vec::new(),
             diagnostics: Vec::new(),
+        }
+    }
+
+    /// Moves the model to another file number, as when a model extracted
+    /// for one snapshot is reused in another. Identifiers carry the path, not
+    /// the number, so only spans change.
+    pub fn renumber(&mut self, file: u32) {
+        if self.file == file {
+            return;
+        }
+        self.file = file;
+        let members = |members: &mut [Member]| {
+            for member in members {
+                member.spans.iter_mut().for_each(|s| s.file = file);
+            }
+        };
+        for symbol in &mut self.symbols {
+            symbol.spans.iter_mut().for_each(|s| s.file = file);
+            members(&mut symbol.members);
+        }
+        for block in &mut self.impls {
+            block.span.file = file;
+            members(&mut block.members);
+        }
+        self.submodules.iter_mut().for_each(|m| m.span.file = file);
+        self.imports.iter_mut().for_each(|i| i.span.file = file);
+        self.exports.iter_mut().for_each(|e| e.span.file = file);
+        self.references.iter_mut().for_each(|r| r.span.file = file);
+        for diagnostic in &mut self.diagnostics {
+            if let Some(span) = &mut diagnostic.span {
+                span.file = file;
+            }
         }
     }
 }

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
+use crate::analysis::snapshot::{AnalysisCache, AnalysisLimits, ProgressSink, SnapshotAnalysis};
 use crate::comparison::files::compare_files;
 use crate::comparison::{Comparison, EndpointLabel};
 use crate::error::{AppError, AppResult, ErrorCode};
@@ -55,6 +56,8 @@ pub struct RepoSession {
     pub runtime: Arc<GitRuntime>,
     pub reader: Arc<ObjectReader>,
     pub store: Arc<ContentStore>,
+    /// Extracted models and snapshot analyses, shared by every window.
+    pub analysis: Arc<AnalysisCache>,
     /// Cancelled when the session closes; parent of all session work.
     pub cancel: CancellationToken,
     limits: ReadLimits,
@@ -81,6 +84,7 @@ impl RepoSession {
             runtime,
             reader,
             store,
+            analysis: Arc::new(AnalysisCache::new(AnalysisLimits::default())),
             cancel: CancellationToken::new(),
             limits,
             state: Mutex::new(SessionState {
@@ -177,6 +181,19 @@ impl RepoSession {
         }
         cache.insert(id.clone(), commit.clone());
         Ok(commit)
+    }
+
+    /// The architecture of a snapshot, computed at most once per distinct
+    /// set of inputs and shared across windows.
+    pub async fn analyze(
+        &self,
+        snapshot: &Snapshot,
+        cancel: CancellationToken,
+        progress: Option<ProgressSink>,
+    ) -> AppResult<Arc<SnapshotAnalysis>> {
+        self.analysis
+            .analyze(snapshot, &self.store, cancel, progress)
+            .await
     }
 
     /// Compares the current selection as a new generation. Superseded

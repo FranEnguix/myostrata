@@ -3,4 +3,4 @@
 /**
  * Why a supported file has no (or only a partial) model.
  */
-export type AnalysisStatus = "complete" | "partial" | "notUtf8" | "stopped";
+export type AnalysisStatus = "complete" | "partial" | "notUtf8" | "stopped" | "tooDeep" | "tooLarge" | "unavailable";

@@ -40,7 +40,7 @@ recorded manual evidence), `blocked` (with the reason).
 |---|---|---|
 | Unified model (symbols, members, relationships, groups, spans) | done | per-file models with deterministic IDs; per-snapshot architecture with crate, package, directory and module groups, qualified names, attached impl blocks, externals, and relationships with provenance and evidence |
 | Rust, Python, JavaScript, TypeScript extractors (Tree-sitter) | done | declarations, members, docs, attributes and decorators, visibility as written, imports and exports, references with evidence; partial results around syntax errors |
-| Per-snapshot symbol tables and relationship resolution | in progress | scope-aware resolvers for Rust, Python and JavaScript/TypeScript with manifests read as data; loading snapshots, caching and cancellation pending |
+| Per-snapshot symbol tables and relationship resolution | done | scope-aware resolvers for Rust, Python and JavaScript/TypeScript with manifests read as data; whole-snapshot analysis on bounded workers with limits, cancellation, progress and in-flight de-duplication |
 | File pairing and rename detection | todo | |
 | Symbol matching (exact, semantic, structural fingerprint) | todo | |
 | Status, edge comparison and counts | todo | |
@@ -73,7 +73,7 @@ recorded manual evidence), `blocked` (with the reason).
 |---|---|---|
 | Filesystem and Git metadata watching with reconciliation | todo | |
 | Generations, cancellation, stale-result rejection | in progress | done for main and comparison windows; watcher pending |
-| Shared caches with budgets and eviction | todo | |
+| Shared caches with budgets and eviction | in progress | blob, commit-snapshot, extracted-model and snapshot-analysis caches in memory; optional disk cache pending |
 | Pause/resume semantics across windows | todo | |
 
 ## Phase 7 — Authentication and Git actions
@@ -118,3 +118,5 @@ their reason.
 | 2026-12-08 | Text diffs compare exact bytes; with `core.autocrlf` a `HEAD → Working tree` diff can show line-ending-only changes, labelled as such | The specification forbids silent newline normalization; Git's conversion is not applied implicitly |
 | 2026-12-08 | A frozen comparison window keeps the rendered diff (text and labels) in memory rather than a reference to live snapshots | The frozen view must stay byte-identical even if caches are evicted or files change |
 | 2026-12-08 | Comparison windows track a file subject by exact path identity (same pair, then same side, then other side) | Paths are unique per side, so the match is never ambiguous |
+| 2026-12-08 | Files nested deeper than 1,024 syntax levels are not analyzed, and extraction runs on threads with a 64 MiB stack | Extraction walks declarations recursively; the bound makes stack use independent of untrusted input |
+| 2026-12-08 | Extracted models are cached by content, path and grammar rather than content alone | Identifiers embed the path; a renamed file is parsed again, which is rare and always correct |

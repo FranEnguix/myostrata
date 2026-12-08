@@ -11,11 +11,17 @@ use super::{
     ModuleInfo, Target, MAX_DEPTH,
 };
 use crate::analysis::architecture::{Group, GroupKind, ProjectInput};
-use crate::analysis::model::{FileModel, ImportName, ImportSource, ReferenceKind, SymbolKind};
+use crate::analysis::model::{
+    Diagnostic, DiagnosticCode, FileModel, ImportName, ImportSource, ReferenceKind, SymbolKind,
+};
 use crate::analysis::parse::SourceLanguage;
 use crate::analysis::syntax::path_component;
 
 /// Crates of the standard distribution.
+/// Files reached through chains of `mod name;` declarations are followed
+/// this many modules deep; the walk recurses once per level.
+const MAX_MODULE_DEPTH: usize = 256;
+
 const STANDARD_CRATES: &[&str] = &["std", "core", "alloc", "proc_macro", "test"];
 
 /// Names in scope everywhere through the standard prelude.
@@ -512,6 +518,16 @@ impl Resolver<'_> {
                 .filter_map(|candidate| self.file_of_path.get(candidate).copied())
                 .find(|candidate| !self.assigned.contains(candidate));
             match found {
+                Some(_) if self.modules[owner].path.len() >= MAX_MODULE_DEPTH => {
+                    self.out.diagnostics.push(Diagnostic {
+                        code: DiagnosticCode::Unsupported,
+                        message: format!(
+                            "`mod {}` is nested more than {MAX_MODULE_DEPTH} modules deep and is not followed",
+                            submodule.name
+                        ),
+                        span: Some(submodule.span),
+                    });
+                }
                 Some(child) => {
                     let mut child_path = self.modules[owner].path.clone();
                     child_path.push(submodule.name.clone());

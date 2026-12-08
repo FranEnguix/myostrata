@@ -140,6 +140,25 @@ constructions, calls, decorators, imports) is a dependency. Body uses,
 constructions and calls are marked `Inferred`; the rest are `Declared`.
 Identical edges are merged and keep every evidence span.
 
+A snapshot is analyzed as a whole (`analysis::snapshot::AnalysisCache`): every
+regular or executable file with a supported extension, plus manifests, in path
+order. Symbolic links and submodules are never followed. Files over the
+per-file limit (5 MiB), files whose content is unavailable, files that are not
+UTF-8, files nested deeper than 1,024 syntax levels and paths that are not
+UTF-8 are listed with an explicit status and diagnostic instead of being
+dropped. Extraction runs on min(cores - 1, 4) worker threads with a 64 MiB
+stack, which the nesting limit keeps out of reach; a file whose extraction
+fails yields an unavailable model rather than failing the analysis.
+
+Two in-memory caches, both bounded and least-recently-used, make repeated
+analysis cheap. Extracted models are keyed by content identity, path and
+grammar and are reused by unchanged files in any snapshot; resolution always
+runs again, because a change in one file can change what names mean in
+another. Whole analyses are keyed by a digest of every input (paths, content
+identities, limits and the analyzer version), so an unchanged snapshot costs a
+lookup, and concurrent requests for the same inputs share one computation.
+A cancelled analysis caches nothing.
+
 ## Frontend (`src`)
 
 | Folder | Contents |
