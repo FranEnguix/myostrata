@@ -1,0 +1,86 @@
+/**
+ * Typed wrappers around the backend's IPC commands. The backend validates all
+ * arguments; these wrappers only give the calls precise TypeScript types.
+ */
+import { invoke } from "@tauri-apps/api/core";
+
+import type { AppError } from "../types/generated/AppError";
+import type { CommitDetailsDto } from "../types/generated/CommitDetailsDto";
+import type { CompareWindowDto } from "../types/generated/CompareWindowDto";
+import type { CompareWindowSummary } from "../types/generated/CompareWindowSummary";
+import type { ComparisonDto } from "../types/generated/ComparisonDto";
+import type { EnvironmentDto } from "../types/generated/EnvironmentDto";
+import type { FileDiffDto } from "../types/generated/FileDiffDto";
+import type { HistoryPageDto } from "../types/generated/HistoryPageDto";
+import type { ModeChange } from "../types/generated/ModeChange";
+import type { ObjectId } from "../types/generated/ObjectId";
+import type { OpenedRepositoryDto } from "../types/generated/OpenedRepositoryDto";
+import type { RefSnapshot } from "../types/generated/RefSnapshot";
+import type { Selection } from "../types/generated/Selection";
+import type { SelectionDto } from "../types/generated/SelectionDto";
+import type { Settings } from "../types/generated/Settings";
+
+/** Normalizes any rejection into the backend's error shape. */
+export function toAppError(error: unknown): AppError {
+  if (typeof error === "object" && error !== null && "code" in error && "message" in error) {
+    return error as AppError;
+  }
+  return {
+    code: "INTERNAL",
+    message: typeof error === "string" ? error : "An unexpected error occurred.",
+    retryable: false,
+  };
+}
+
+async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(command, args);
+  } catch (error) {
+    // Rejections carry the backend's serializable error shape by design.
+    // eslint-disable-next-line @typescript-eslint/only-throw-error
+    throw toAppError(error);
+  }
+}
+
+export const ipc = {
+  getEnvironment: (retryGit = false) => call<EnvironmentDto>("get_environment", { retryGit }),
+  saveSettings: (settings: Settings) => call<Settings>("save_settings", { settings }),
+  forgetRecentRepository: (path: string | null) => call<Settings>("forget_recent_repository", { path }),
+  openRepository: (path: string) => call<OpenedRepositoryDto>("open_repository", { path }),
+  closeRepository: (sessionId: string) => call<null>("close_repository", { sessionId }),
+  refreshRefs: (sessionId: string) => call<RefSnapshot>("refresh_refs", { sessionId }),
+  getHistoryPage: (sessionId: string, offset: number, limit: number) =>
+    call<HistoryPageDto>("get_history_page", { sessionId, offset, limit }),
+  getCommitDetails: (sessionId: string, commitId: ObjectId) =>
+    call<CommitDetailsDto>("get_commit_details", { sessionId, commitId }),
+  setSelection: (sessionId: string, selection: Selection) =>
+    call<SelectionDto>("set_selection", { sessionId, selection }),
+  compareSelection: (sessionId: string) => call<ComparisonDto>("compare_selection", { sessionId }),
+  getFileDiff: (sessionId: string, comparisonId: number, fileId: number) =>
+    call<FileDiffDto>("get_file_diff", { sessionId, comparisonId, fileId }),
+
+  // Comparison windows (main window side).
+  openFileComparison: (sessionId: string, comparisonId: number, fileId: number) =>
+    call<string>("open_file_comparison", { sessionId, comparisonId, fileId }),
+  listCompareWindows: () => call<CompareWindowSummary[]>("list_compare_windows"),
+  focusCompareWindow: (label: string) => call<null>("focus_compare_window", { label }),
+  closeCompareWindows: (label: string | null) => call<null>("close_compare_windows", { label }),
+
+  // Comparison windows (called from inside the window; it is identified by its label).
+  compareWindowState: () => call<CompareWindowDto>("compare_window_state"),
+  compareWindowRefresh: () => call<CompareWindowDto>("compare_window_refresh"),
+  compareWindowSetMode: (change: ModeChange) => call<CompareWindowDto>("compare_window_set_mode", { change }),
+  compareWindowSetSelection: (selection: Selection) =>
+    call<CompareWindowDto>("compare_window_set_selection", { selection }),
+  compareWindowRefs: () => call<RefSnapshot>("compare_window_refs"),
+};
+
+/** Events broadcast by the backend to every window. */
+export const events = {
+  settingsChanged: "settings-changed",
+  mainComparisonChanged: "main-comparison-changed",
+} as const;
+
+export function isAppError(value: unknown): value is AppError {
+  return typeof value === "object" && value !== null && "code" in value && "message" in value;
+}

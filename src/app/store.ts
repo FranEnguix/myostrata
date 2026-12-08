@@ -1,0 +1,309 @@
+/**
+ * Main-window state. The backend owns comparison semantics; this store keeps
+ * what is displayed and sequences requests so that an older response can never
+ * replace a newer one.
+ */
+import { ask } from "@tauri-apps/plugin-dialog";
+import { create } from "zustand";
+
+import { t } from "../i18n/en-US";
+import { ipc } from "../services/ipc";
+import type { AppError } from "../types/generated/AppError";
+import type { ComparisonDto } from "../types/generated/ComparisonDto";
+import type { Endpoint } from "../types/generated/Endpoint";
+import type { EnvironmentDto } from "../types/generated/EnvironmentDto";
+import type { HistoryRowDto } from "../types/generated/HistoryRowDto";
+import type { RefSnapshot } from "../types/generated/RefSnapshot";
+import type { RepositorySummary } from "../types/generated/RepositorySummary";
+import type { Selection } from "../types/generated/Selection";
+import type { SelectionDto } from "../types/generated/SelectionDto";
+import type { Settings } from "../types/generated/Settings";
+import { applyTheme } from "./theme";
+
+export const HISTORY_PAGE_SIZE = 200;
+
+export type CenterView = "architecture" | "files";
+
+export type ComparisonState =
+  | { status: "idle" }
+  | { status: "loading"; previous: ComparisonDto | null }
+  | { status: "ready"; result: ComparisonDto }
+  | { status: "error"; error: AppError; previous: ComparisonDto | null };
+
+export interface SessionInfo {
+  id: string;
+  repository: RepositorySummary;
+  refs: RefSnapshot;
+}
+
+export interface HistoryState {
+  total: number | null;
+  rows: Map<number, HistoryRowDto>;
+  loadingOffsets: Set<number>;
+  error: AppError | null;
+}
+
+interface MainState {
+  environment: EnvironmentDto | null;
+  fatalError: AppError | null;
+  settings: Settings | null;
+  notice: string | null;
+  openError: AppError | null;
+  opening: boolean;
+  session: SessionInfo | null;
+  selection: SelectionDto | null;
+  comparison: ComparisonState;
+  view: CenterView;
+  history: HistoryState;
+  selectedFileId: number | null;
+
+  init: (retryGit?: boolean) => Promise<void>;
+  updateSettings: (patch: Partial<Settings>) => Promise<void>;
+  openRepository: (path: string) => Promise<void>;
+  closeRepository: () => Promise<void>;
+  forgetRecent: (path: string | null) => Promise<void>;
+  selectA: (endpoint: Endpoint) => Promise<void>;
+  selectB: (endpoint: Endpoint) => Promise<void>;
+  swap: () => Promise<void>;
+  resetSelection: () => Promise<void>;
+  refresh: () => Promise<void>;
+  loadHistory: (offset: number) => Promise<void>;
+  setView: (view: CenterView) => void;
+  selectFile: (fileId: number | null) => void;
+  dismissNotice: () => void;
+}
+
+const emptyHistory = (): HistoryState => ({
+  total: null,
+  rows: new Map(),
+  loadingOffsets: new Set(),
+  error: null,
+});
+
+let compareRequest = 0;
+
+export const useMainStore = create<MainState>((set, get) => {
+  async function applySelection(selection: Selection): Promise<void> {
+    const session = get().session;
+    if (!session) return;
+    const dto = await ipc.setSelection(session.id, selection);
+    if (get().session?.id !== session.id) return;
+    set({ selection: dto });
+    await get().refresh();
+  }
+
+  return {
+    environment: null,
+    fatalError: null,
+    settings: null,
+    notice: null,
+    openError: null,
+    opening: false,
+    session: null,
+    selection: null,
+    comparison: { status: "idle" },
+    view: "files",
+    history: emptyHistory(),
+    selectedFileId: null,
+
+    async init(retryGit = false) {
+      try {
+        const environment = await ipc.getEnvironment(retryGit);
+        applyTheme(environment.settings.theme, environment.settings.uiScale);
+        set({
+          environment,
+          settings: environment.settings,
+          notice: environment.settingsNotice ?? null,
+          fatalError: null,
+        });
+      } catch (error) {
+        set({ fatalError: error as AppError });
+      }
+    },
+
+    async updateSettings(patch) {
+      const current = get().settings;
+      if (!current) return;
+      const next = { ...current, ...patch };
+      set({ settings: next });
+      applyTheme(next.theme, next.uiScale);
+      try {
+        set({ settings: await ipc.saveSettings(next) });
+      } catch (error) {
+        set({ notice: (error as AppError).message });
+      }
+    },
+
+    async openRepository(path) {
+      if (get().session && !(await confirmCloseCompareWindows())) return;
+      set({ opening: true, openError: null });
+      try {
+        const opened = await ipc.openRepository(path);
+        compareRequest += 1;
+        set({
+          session: { id: opened.sessionId, repository: opened.repository, refs: opened.refs },
+          selection: opened.selection,
+          comparison: { status: "idle" },
+          history: emptyHistory(),
+          selectedFileId: null,
+          opening: false,
+        });
+        const environment = await ipc.getEnvironment(false);
+        set({ settings: environment.settings });
+        await Promise.all([get().refresh(), get().loadHistory(0)]);
+      } catch (error) {
+        set({ opening: false, openError: error as AppError });
+      }
+    },
+
+    async closeRepository() {
+      const session = get().session;
+      if (session && !(await confirmCloseCompareWindows())) return;
+      compareRequest += 1;
+      set({
+        session: null,
+        selection: null,
+        comparison: { status: "idle" },
+        history: emptyHistory(),
+        selectedFileId: null,
+      });
+      if (session) {
+        await ipc.closeRepository(session.id).catch(() => undefined);
+      }
+    },
+
+    async forgetRecent(path) {
+      try {
+        set({ settings: await ipc.forgetRecentRepository(path) });
+      } catch (error) {
+        set({ notice: (error as AppError).message });
+      }
+    },
+
+    async selectA(endpoint) {
+      const current = get().selection;
+      if (!current) return;
+      await applySelection({ a: endpoint, b: current.selection.b });
+    },
+
+    async selectB(endpoint) {
+      const current = get().selection;
+      if (!current) return;
+      await applySelection({ a: current.selection.a, b: endpoint });
+    },
+
+    async swap() {
+      const current = get().selection;
+      if (!current) return;
+      // Inverting assigns the reversed *effective* pair (backend semantics).
+      await applySelection({ a: current.effective.target, b: current.effective.base });
+    },
+
+    async resetSelection() {
+      await applySelection({ a: { kind: "head" }, b: { kind: "workingTree" } });
+    },
+
+    async refresh() {
+      const session = get().session;
+      if (!session) return;
+      const request = ++compareRequest;
+      const previous = currentResult(get().comparison);
+      set({ comparison: { status: "loading", previous } });
+      try {
+        const result = await ipc.compareSelection(session.id);
+        if (request !== compareRequest || get().session?.id !== session.id) return;
+        const refs = await ipc.refreshRefs(session.id).catch(() => session.refs);
+        set({
+          comparison: { status: "ready", result },
+          session: { ...session, refs },
+        });
+        // A new ref set can change the reachable history.
+        if (JSON.stringify(refs) !== JSON.stringify(session.refs)) {
+          set({ history: emptyHistory() });
+          await get().loadHistory(0);
+        }
+      } catch (error) {
+        const appError = error as AppError;
+        if (request !== compareRequest || appError.code === "STALE_GENERATION") return;
+        set({ comparison: { status: "error", error: appError, previous } });
+      }
+    },
+
+    async loadHistory(offset) {
+      const session = get().session;
+      if (!session) return;
+      const history = get().history;
+      const pageOffset = Math.floor(offset / HISTORY_PAGE_SIZE) * HISTORY_PAGE_SIZE;
+      if (history.loadingOffsets.has(pageOffset) || history.rows.has(pageOffset)) return;
+      if (history.total !== null && pageOffset >= history.total) return;
+      set({ history: { ...history, loadingOffsets: new Set(history.loadingOffsets).add(pageOffset) } });
+      try {
+        const page = await ipc.getHistoryPage(session.id, pageOffset, HISTORY_PAGE_SIZE);
+        if (get().session?.id !== session.id) return;
+        const current = get().history;
+        const rows = new Map(current.rows);
+        page.rows.forEach((row, index) => rows.set(page.offset + index, row));
+        const loading = new Set(current.loadingOffsets);
+        loading.delete(pageOffset);
+        set({ history: { total: page.total, rows, loadingOffsets: loading, error: null } });
+      } catch (error) {
+        const current = get().history;
+        const loading = new Set(current.loadingOffsets);
+        loading.delete(pageOffset);
+        set({ history: { ...current, loadingOffsets: loading, error: error as AppError } });
+      }
+    },
+
+    setView(view) {
+      set({ view });
+    },
+
+    selectFile(fileId) {
+      set({ selectedFileId: fileId });
+    },
+
+    dismissNotice() {
+      set({ notice: null });
+    },
+  };
+});
+
+/**
+ * Asks before a repository switch or close closes comparison windows (and so
+ * drops their frozen views). Returns whether the caller may proceed.
+ */
+async function confirmCloseCompareWindows(): Promise<boolean> {
+  const windows = await ipc.listCompareWindows().catch(() => []);
+  if (windows.length === 0) return true;
+  return ask(t.compare.confirmClose(windows.length), { title: t.app.name, kind: "warning" });
+}
+
+export function currentResult(state: ComparisonState): ComparisonDto | null {
+  switch (state.status) {
+    case "ready":
+      return state.result;
+    case "loading":
+    case "error":
+      return state.previous;
+    case "idle":
+      return null;
+  }
+}
+
+/** Canonical endpoint identity, mirroring the backend's equality. */
+export function endpointKey(endpoint: Endpoint): string {
+  switch (endpoint.kind) {
+    case "commit":
+      return `commit:${endpoint.id}`;
+    case "localBranch":
+    case "remoteBranch":
+    case "tag":
+      return `${endpoint.kind}:${endpoint.refName}`;
+    default:
+      return endpoint.kind;
+  }
+}
+
+export function sameEndpoint(a: Endpoint, b: Endpoint): boolean {
+  return endpointKey(a) === endpointKey(b);
+}

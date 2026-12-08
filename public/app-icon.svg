@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Myostrata</title>
+  <!-- Original Myostrata mark: a symmetrical bat whose wings are stacked strata. -->
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="#16181c"/>
+  <g transform="translate(512 542) scale(1.15) translate(-512 -512)">
+  <g id="wing">
+    <!-- Upper stratum (back layer) -->
+    <path fill="#3d6f96" d="M452 420 C392 356 268 318 130 352 C176 382 196 420 200 462 C236 440 272 446 300 478 C330 452 368 458 392 494 C412 476 436 476 456 492 Z"/>
+    <!-- Middle stratum -->
+    <path fill="#6aa9d2" d="M452 488 C398 446 300 424 196 444 C236 470 254 504 256 540 C286 522 318 528 340 556 C366 536 398 542 416 574 C430 560 446 560 460 572 Z"/>
+    <!-- Lower stratum (front layer) -->
+    <path fill="#a8d8f0" d="M456 560 C414 530 346 516 272 530 C302 550 316 578 318 606 C344 594 370 600 386 622 C410 610 432 616 446 640 C452 632 458 630 466 634 Z"/>
+  </g>
+  <use href="#wing" transform="translate(1024 0) scale(-1 1)"/>
+  <!-- Body with two ears -->
+  <path fill="#e6e8eb" d="M462 330 L484 404 Q512 394 540 404 L562 330 L586 424 Q596 520 556 612 Q536 664 512 696 Q488 664 468 612 Q428 520 438 424 Z"/>
+  <!-- Eyes -->
+  <circle cx="490" cy="448" r="11" fill="#16181c"/>
+  <circle cx="534" cy="448" r="11" fill="#16181c"/>
+  </g>
+</svg>

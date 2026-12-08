@@ -1,0 +1,188 @@
+/*
+ * Design tokens. Light values are the default; dark values apply when the OS
+ * prefers dark (theme "system") or when the user chose "dark" explicitly.
+ * Colors are paired with text, icons or patterns wherever they carry meaning.
+ */
+:root {
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --ui-scale: 1;
+  --font-size-ui: calc(14px * var(--ui-scale));
+  --font-size-small: calc(12px * var(--ui-scale));
+  --font-size-node-name: calc(13.5px * var(--ui-scale));
+  --font-size-member: 12px;
+  --font-size-label: 11px;
+  --font-size-code: 12px;
+  --line-height-code: 1.5;
+  --radius: 6px;
+  --rail-width: 44px;
+
+  --bg-page: #f6f7f9;
+  --bg-surface: #ffffff;
+  --bg-surface-raised: #ffffff;
+  --bg-hover: #eef1f4;
+  --text-primary: #1f2328;
+  --text-secondary: #5f6368;
+  --border: #d0d7de;
+  --uml-line: #57606a;
+  --node-body: #ffffff;
+  --node-header: #f6f8fa;
+  --focus: #1a73e8;
+  --focus-ring: 0 0 0 2px #1a73e8;
+
+  --added-text: #137333;
+  --added-fill: #e6f4ea;
+  --modified-text: #a05a00;
+  --modified-fill: #fef3dc;
+  --deleted-text: #a52620;
+  --deleted-fill: #fce8e6;
+  --unchanged-text: #57606a;
+  --unchanged-fill: #eef1f4;
+  --renamed-text: #6f42c1;
+  --moved-text: #0b63c4;
+  --unknown-text: #5f6368;
+
+  --group-fill: #eaf1fb;
+  --group-stroke: #9db8e0;
+  --group-external-fill: #fdf1e6;
+  --group-external-stroke: #e3b48a;
+
+  --diff-bg: #ffffff;
+  --diff-added-tint: #e6f4ea;
+  --diff-added-bar: #1a7f37;
+  --diff-removed-tint: #fce8e6;
+  --diff-removed-bar: #c5221f;
+  --diff-filler: #eef1f4;
+  --heat: #f47230;
+  --frozen-frame: #a8d8f0;
+
+  --syntax-keyword: #8250df;
+  --syntax-string: #0a3069;
+  --syntax-comment: #57606a;
+  --syntax-number: #0550ae;
+  --syntax-type: #953800;
+  --syntax-function: #6639ba;
+
+  --lane-0: #1a73e8;
+  --lane-1: #e8710a;
+  --lane-2: #12a4af;
+  --lane-3: #c09b00;
+  --lane-4: #d01884;
+  --lane-5: #1e8e3e;
+  --lane-6: #9334e6;
+  --lane-7: #d93025;
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg-page: #16181c;
+    --bg-surface: #1f2227;
+    --bg-surface-raised: #262a30;
+    --bg-hover: #2b3037;
+    --text-primary: #e6e8eb;
+    --text-secondary: #9aa1a9;
+    --border: #3a3f46;
+    --uml-line: #9aa1a9;
+    --node-body: #23272d;
+    --node-header: #2b3037;
+    --focus: #8ab4f8;
+    --focus-ring: 0 0 0 2px #8ab4f8;
+    --added-text: #81c995;
+    --added-fill: #1e3a29;
+    --modified-text: #f2b866;
+    --modified-fill: #3d2d12;
+    --deleted-text: #ff9b95;
+    --deleted-fill: #3a1f22;
+    --unchanged-text: #a8b0b9;
+    --unchanged-fill: #2b3037;
+    --renamed-text: #c8a7ff;
+    --moved-text: #8ab4f8;
+    --unknown-text: #9aa1a9;
+    --group-fill: #1b2533;
+    --group-stroke: #3d5a85;
+    --group-external-fill: #2e2419;
+    --group-external-stroke: #8a6440;
+    --diff-bg: #1b1e23;
+    --diff-added-tint: #182c21;
+    --diff-added-bar: #57ab5a;
+    --diff-removed-tint: #3a1f22;
+    --diff-removed-bar: #e5534b;
+    --diff-filler: #262a31;
+    --heat: #e76624;
+    --syntax-keyword: #d2a8ff;
+    --syntax-string: #a5d6ff;
+    --syntax-comment: #8b949e;
+    --syntax-number: #79c0ff;
+    --syntax-type: #ffa657;
+    --syntax-function: #d2a8ff;
+    --lane-0: #8ab4f8;
+    --lane-1: #fcad70;
+    --lane-2: #78d9ec;
+    --lane-3: #fdd663;
+    --lane-4: #ff8bcb;
+    --lane-5: #81c995;
+    --lane-6: #c58af9;
+    --lane-7: #f28b82;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-page: #16181c;
+  --bg-surface: #1f2227;
+  --bg-surface-raised: #262a30;
+  --bg-hover: #2b3037;
+  --text-primary: #e6e8eb;
+  --text-secondary: #9aa1a9;
+  --border: #3a3f46;
+  --uml-line: #9aa1a9;
+  --node-body: #23272d;
+  --node-header: #2b3037;
+  --focus: #8ab4f8;
+  --focus-ring: 0 0 0 2px #8ab4f8;
+  --added-text: #81c995;
+  --added-fill: #1e3a29;
+  --modified-text: #f2b866;
+  --modified-fill: #3d2d12;
+  --deleted-text: #ff9b95;
+  --deleted-fill: #3a1f22;
+  --unchanged-text: #a8b0b9;
+  --unchanged-fill: #2b3037;
+  --renamed-text: #c8a7ff;
+  --moved-text: #8ab4f8;
+  --unknown-text: #9aa1a9;
+  --group-fill: #1b2533;
+  --group-stroke: #3d5a85;
+  --group-external-fill: #2e2419;
+  --group-external-stroke: #8a6440;
+  --diff-bg: #1b1e23;
+  --diff-added-tint: #182c21;
+  --diff-added-bar: #57ab5a;
+  --diff-removed-tint: #3a1f22;
+  --diff-removed-bar: #e5534b;
+  --diff-filler: #262a31;
+  --heat: #e76624;
+  --syntax-keyword: #d2a8ff;
+  --syntax-string: #a5d6ff;
+  --syntax-comment: #8b949e;
+  --syntax-number: #79c0ff;
+  --syntax-type: #ffa657;
+  --syntax-function: #d2a8ff;
+  --lane-0: #8ab4f8;
+  --lane-1: #fcad70;
+  --lane-2: #78d9ec;
+  --lane-3: #fdd663;
+  --lane-4: #ff8bcb;
+  --lane-5: #81c995;
+  --lane-6: #c58af9;
+  --lane-7: #f28b82;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --transition: 0s;
+  }
+}

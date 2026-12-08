@@ -8,18 +8,18 @@ Status legend: `todo`, `partial` (some evidence, gaps listed), `pass`, `blocked`
 | ID | Scenario | Status | Evidence |
 |---|---|---|---|
 | APP-01 | First launch, no account: open local repository, initial `HEAD → Working tree`, no network | todo | |
-| APP-02 | Open a subdirectory or linked worktree: correct root and per-worktree HEAD/index | todo | |
+| APP-02 | Open a subdirectory or linked worktree: correct root and per-worktree HEAD/index | partial | `revisions::tests::discovers_root_from_subdirectory`, `linked_worktree_has_its_own_head`, `rejects_bare_repository_and_git_dir`; manual UI check pending |
 | APP-03 | Repository switch with open comparison windows: cancel preserves, confirm closes and isolates | todo | |
-| APP-04 | Corrupt settings or cache recover safely without touching source or worktrees | todo | |
-| GIT-01 | Primary/secondary click on divergent points compares exact A→B (no merge-base, no checkout) | todo | |
-| GIT-02 | Same point chosen for A and B compares A → Working tree with explicit labels | todo | |
-| GIT-03 | Different refs at an identical hash show no differences | todo | |
-| GIT-04 | Repeated A selection keeps B; swap reverses the effective pair; reset restores defaults | todo | |
-| GIT-05 | HEAD, index and disk hold independent values; untracked included, ignored untracked excluded | todo | |
-| GIT-06 | Tracked ignored file, staged deletion, symlink, gitlink handled without following links or recursing | todo | |
+| APP-04 | Corrupt settings or cache recover safely without touching source or worktrees | partial | `settings::tests::corrupt_file_is_backed_up_and_defaults_used`; disk cache not implemented yet |
+| GIT-01 | Primary/secondary click on divergent points compares exact A→B (no merge-base, no checkout) | partial | `app::tests::divergent_branches_compare_exact_endpoints_without_merge_base`; manual UI check pending |
+| GIT-02 | Same point chosen for A and B compares A → Working tree with explicit labels | partial | `app::tests::same_point_compares_against_working_tree`, `revisions::endpoint::tests::same_point_compares_to_working_tree` |
+| GIT-03 | Different refs at an identical hash show no differences | partial | `app::tests::different_refs_at_same_commit_show_no_differences` |
+| GIT-04 | Repeated A selection keeps B; swap reverses the effective pair; reset restores defaults | partial | `revisions::endpoint::tests::{primary_and_secondary_replace_only_their_side, swap_reverses_the_effective_pair, reset_restores_default_pair}` |
+| GIT-05 | HEAD, index and disk hold independent values; untracked included, ignored untracked excluded | partial | `snapshot::tests::head_index_and_working_tree_hold_independent_values` |
+| GIT-06 | Tracked ignored file, staged deletion, symlink, gitlink handled without following links or recursing | partial | `snapshot::tests::{staged_deletion_and_deleted_files, intent_to_add_skip_worktree_gitlink_and_nested_repository, symlinked_parent_directory_is_never_read_through, junctioned_parent_directory_is_never_read_through}` |
 | GIT-07 | Hovering merge/root/shallow commits uses first parent/empty tree/unknown; selection unchanged | todo | |
 | GIT-08 | 100k-commit DAG scrolls and filters with correct lanes and stable pagination | todo | |
-| GIT-09 | Named ref advances or is deleted: live update or unavailable, no silent fallback | todo | |
+| GIT-09 | Named ref advances or is deleted: live update or unavailable, no silent fallback | partial | `app::tests::deleted_ref_is_unavailable_not_substituted`; live update pending |
 | GIT-10 | Authorized manual fetch updates only intended remote refs/objects | todo | |
 | GIT-11 | Safe clean branch switch with confirmation | todo | |
 | GIT-12 | Dirty/staged/untracked/conflict/ignored collision/branch-in-use blocks switching | todo | |
@@ -48,19 +48,19 @@ Status legend: `todo`, `partial` (some evidence, gaps listed), `pass`, `blocked`
 | DIFF-02 | Independent windows keep endpoints; follow mode tracks main; unlink retains context | todo | |
 | DIFF-03 | Frozen comparisons stay byte-identical through edits/commits/switches; thaw resumes | todo | |
 | DIFF-04 | Frozen frame highlight setting; maximize and monitor moves | todo | |
-| DIFF-05 | Left/Split/Right, separator, wrapping, restored ratio and scroll anchor | todo | |
+| DIFF-05 | Left/Split/Right, separator, wrapping, restored ratio and scroll anchor | partial | `DiffView.test.tsx` (single-pane filler removal); manual window check pending |
 | DIFF-06 | Added/deleted/moved/multi-file/unchanged/unknown subjects render correctly; exact copy | todo | |
-| DIFF-07 | Hunk navigation ring and counter; disabled for zero changes | todo | |
+| DIFF-07 | Hunk navigation ring and counter; disabled for zero changes | partial | `DiffView.test.tsx` (cyclic navigation and counter) |
 | DIFF-08 | Full file diff for unsupported language and binary files | todo | |
 | DIFF-09 | External editor for historical/current/frozen/staged content | todo | |
 | LIVE-01 | External saves, commits and branch switches update incrementally | todo | |
-| LIVE-02 | Rapid A/B changes and repository switch reject stale generations | todo | |
+| LIVE-02 | Rapid A/B changes and repository switch reject stale generations | partial | `app::tests::superseded_generation_is_rejected` |
 | LIVE-03 | Pause, edits, manual refresh, resume; frozen never changes | todo | |
 | LIVE-04 | Cache disabled/evicted and memory pressure with frozen windows | todo | |
 | EXP-01 | SVG, PNG, PDF export for three scopes | todo | |
 | EXP-02 | Hidden groups, metadata off, oversized export, cancel | todo | |
-| SEC-01 | Malicious hooks/filters/helpers/attributes/config execute nothing during passive analysis | todo | |
-| SEC-02 | Traversal/symlink/unusual names/malicious IPC rejected gracefully | todo | |
+| SEC-01 | Malicious hooks/filters/helpers/attributes/config execute nothing during passive analysis | partial | `app::tests::passive_analysis_runs_no_repository_programs_and_writes_nothing`, `snapshot::tests::passive_capture_leaves_repository_state_untouched`; credential helpers are covered with fetch (Phase 7) |
+| SEC-02 | Traversal/symlink/unusual names/malicious IPC rejected gracefully | partial | `git::repo_path::tests::*`, `git::object_id::tests::rejects_abbreviated_uppercase_and_options`, `revisions::endpoint::tests::validates_reference_names` |
 | SEC-03 | No secrets in logs, cache, diagnostics or process arguments | todo | |
 | A11Y-01 | Keyboard-only operation in both themes with visible focus and noncolor cues | todo | |
 | REL-01 | Installers build and run on target OSs without developer tools | todo | |
