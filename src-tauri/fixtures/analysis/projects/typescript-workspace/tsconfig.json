@@ -1,0 +1,7 @@
+{
+  // Path aliases resolve from the repository root.
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": { "@app/*": ["src/*"], },
+  },
+}

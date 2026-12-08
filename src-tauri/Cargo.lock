@@ -1897,6 +1897,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "toml",
  "tree-sitter",
  "tree-sitter-javascript",
  "tree-sitter-python",

@@ -1,0 +1,106 @@
+file app/__init__.py Python Complete module app/__init__.py#
+file app/models.py Python Complete module app/models.py#
+file app/services/__init__.py Python Complete module app/services/__init__.py#
+file app/services/store.py Python Complete module app/services/store.py#
+file scripts/run.py Python Complete module scripts/run.py#
+group pyroot: Package "/"
+  group module:app/__init__.py# Module "app" for app/__init__.py#
+    group module:app/models.py# Module "models" for app/models.py#
+    group module:app/services/__init__.py# Module "services" for app/services/__init__.py#
+      group module:app/services/store.py# Module "store" for app/services/store.py#
+group pyroot:scripts Package "scripts"
+  group module:scripts/run.py# Module "run" for scripts/run.py#
+symbol app/__init__.py# Module "app" in module:app/__init__.py#
+  signature: "package app"
+  spans: app/__init__.py:L1-5
+symbol app/models.py# Module "app.models" in module:app/models.py#
+  signature: "module app.models"
+  spans: app/models.py:L1-17
+symbol app/services/__init__.py# Module "app.services" in module:app/services/__init__.py#
+  signature: "package app.services"
+  spans: app/services/__init__.py:L1
+symbol app/services/store.py# Module "app.services.store" in module:app/services/store.py#
+  signature: "module app.services.store"
+  spans: app/services/store.py:L1-20
+symbol scripts/run.py# Module "run" in module:scripts/run.py#
+  signature: "module run"
+  spans: scripts/run.py:L1-7
+symbol app/models.py#class:Role Class "app.models.Role" in module:app/models.py#
+  signature: "class Role(Enum)"
+  parent: app/models.py#
+  spans: app/models.py:L5-7
+  member variant:ADMIN "ADMIN = 1"
+  member variant:MEMBER "MEMBER = 2"
+symbol app/models.py#class:User Class "app.models.User" in module:app/models.py#
+  signature: "class User"
+  parent: app/models.py#
+  spans: app/models.py:L10-13
+  member field:name "name: str"
+  member field:role "role: Role"
+symbol app/models.py#class:Admin Class "app.models.Admin" in module:app/models.py#
+  signature: "class Admin(User)"
+  parent: app/models.py#
+  spans: app/models.py:L16-17
+symbol app/services/store.py#class:Store Class "app.services.store.Store" in module:app/services/store.py#
+  signature: "class Store"
+  parent: app/services/store.py#
+  spans: app/services/store.py:L10-20
+  member constructor:__init__ "def __init__(self) -> None"
+  member fn:promote "def promote(self, user: \"User\") -> models.Admin"
+  member fn:broken "def broken(self) -> Thing"
+  member field:users "users: list[User]"
+  member field:session "session"
+symbol scripts/run.py#fn:main Function "run.main" in module:scripts/run.py#
+  signature: "def main() -> None"
+  parent: scripts/run.py#
+  spans: scripts/run.py:L5-7
+external external:python:dataclasses/dataclass library dataclasses standard
+external external:python:enum/Enum library enum standard
+external external:python:os/path library os standard
+external external:python:os/path/basename library os standard
+external external:python:requests library requests
+external external:python:requests/Session library requests
+edge Association app/models.py#class:User -> app/models.py#class:Role [role] Declared
+  at app/models.py:L13 Field field:role
+edge Association app/services/store.py#class:Store -> app/models.py#class:User [users] Declared
+  at app/services/store.py:L12 Field field:users
+edge Dependency app/__init__.py# -> app/models.py#class:User Declared
+  at app/__init__.py:L3 import
+edge Dependency app/models.py#class:User -> external:python:dataclasses/dataclass Declared
+  at app/models.py:L10 Decorator
+edge Dependency app/models.py# -> external:python:dataclasses/dataclass Declared
+  at app/models.py:L1 import
+edge Dependency app/models.py# -> external:python:enum/Enum Declared
+  at app/models.py:L2 import
+edge Dependency app/services/store.py#class:Store -> app/models.py#class:Admin Declared
+  at app/services/store.py:L15 Signature fn:promote
+  at app/services/store.py:L17 Call fn:promote
+edge Dependency app/services/store.py#class:Store -> app/models.py#class:User Declared
+  at app/services/store.py:L15 Signature fn:promote
+edge Dependency app/services/store.py#class:Store -> external:python:os/path/basename Inferred
+  at app/services/store.py:L16 Call fn:promote
+edge Dependency app/services/store.py#class:Store -> external:python:requests/Session Inferred
+  at app/services/store.py:L13 Call constructor:__init__
+edge Dependency app/services/store.py# -> app/models.py#class:Role Declared
+  at app/services/store.py:L6 import
+edge Dependency app/services/store.py# -> app/models.py#class:User Declared
+  at app/services/store.py:L6 import
+edge Dependency app/services/store.py# -> app/models.py# Declared
+  at app/services/store.py:L5 import
+edge Dependency app/services/store.py# -> external:python:os/path Declared
+  at app/services/store.py:L1 import
+edge Dependency app/services/store.py# -> external:python:requests Declared
+  at app/services/store.py:L3 import
+edge Dependency scripts/run.py#fn:main -> app/models.py#class:User Inferred
+  at scripts/run.py:L7 Call
+edge Dependency scripts/run.py#fn:main -> app/services/store.py#class:Store Inferred
+  at scripts/run.py:L6 Call
+edge Dependency scripts/run.py# -> app/__init__.py# Declared
+  at scripts/run.py:L2 import
+edge Dependency scripts/run.py# -> app/services/store.py#class:Store Declared
+  at scripts/run.py:L1 import
+edge Generalization app/models.py#class:Admin -> app/models.py#class:User Declared
+  at app/models.py:L16 Extends
+edge Generalization app/models.py#class:Role -> external:python:enum/Enum Declared
+  at app/models.py:L5 Extends
+diagnostic Unresolved app/services/store.py:L7 "`.missing.Thing` could not be resolved in this snapshot"

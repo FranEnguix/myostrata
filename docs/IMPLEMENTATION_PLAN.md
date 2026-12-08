@@ -38,13 +38,13 @@ recorded manual evidence), `blocked` (with the reason).
 
 | Item | Status | Notes |
 |---|---|---|
-| Unified model (symbols, members, relationships, groups, spans) | in progress | per-file symbols, members, impl blocks, imports, exports, unresolved references, spans and deterministic IDs; relationships and groups come with resolution |
+| Unified model (symbols, members, relationships, groups, spans) | done | per-file models with deterministic IDs; per-snapshot architecture with crate, package, directory and module groups, qualified names, attached impl blocks, externals, and relationships with provenance and evidence |
 | Rust, Python, JavaScript, TypeScript extractors (Tree-sitter) | done | declarations, members, docs, attributes and decorators, visibility as written, imports and exports, references with evidence; partial results around syntax errors |
-| Per-snapshot symbol tables and relationship resolution | todo | |
+| Per-snapshot symbol tables and relationship resolution | in progress | scope-aware resolvers for Rust, Python and JavaScript/TypeScript with manifests read as data; loading snapshots, caching and cancellation pending |
 | File pairing and rename detection | todo | |
 | Symbol matching (exact, semantic, structural fingerprint) | todo | |
 | Status, edge comparison and counts | todo | |
-| Golden language fixtures | in progress | extraction goldens for each language; resolution and matching goldens pending |
+| Golden language fixtures | in progress | extraction goldens for each language and a multi-file resolution project per language; matching goldens pending |
 
 ## Phase 4 — Interactive UML
 

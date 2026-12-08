@@ -1,0 +1,165 @@
+file packages/shared/src/index.ts TypeScript Complete module packages/shared/src/index.ts#
+file src/app.tsx TypeScript Complete module src/app.tsx#
+file src/legacy.js JavaScript Complete module src/legacy.js#
+file src/models/index.ts TypeScript Complete module src/models/index.ts#
+file src/models/user.ts TypeScript Complete module src/models/user.ts#
+file src/services/store.ts TypeScript Complete module src/services/store.ts#
+file src/types/globals.d.ts TypeScript Complete module src/types/globals.d.ts#
+group package: Package "web"
+  group dir:js:packages Directory "packages"
+    group package:packages/shared Package "@acme/shared"
+      group dir:js:packages/shared/src Directory "src"
+        group module:packages/shared/src/index.ts# Module "index.ts" for packages/shared/src/index.ts#
+          group module:packages/shared/src/index.ts#namespace:Shapes Module "Shapes" for packages/shared/src/index.ts#namespace:Shapes
+  group dir:js:src Directory "src"
+    group dir:js:src/models Directory "models"
+      group module:src/models/index.ts# Module "index.ts" for src/models/index.ts#
+      group module:src/models/user.ts# Module "user.ts" for src/models/user.ts#
+    group dir:js:src/services Directory "services"
+      group module:src/services/store.ts# Module "store.ts" for src/services/store.ts#
+    group dir:js:src/types Directory "types"
+      group module:src/types/globals.d.ts# Module "globals.d.ts" for src/types/globals.d.ts#
+        group module:src/types/globals.d.ts#namespace:*.svg Module "*.svg" for src/types/globals.d.ts#namespace:*.svg
+    group module:src/app.tsx# Module "app.tsx" for src/app.tsx#
+    group module:src/legacy.js# Module "legacy.js" for src/legacy.js#
+symbol packages/shared/src/index.ts# Module "packages/shared/src/index" in module:packages/shared/src/index.ts#
+  signature: "module packages/shared/src/index.ts"
+  spans: packages/shared/src/index.ts:L1-11
+symbol src/app.tsx# Module "src/app" in module:src/app.tsx#
+  signature: "module src/app.tsx"
+  spans: src/app.tsx:L1-10
+symbol src/legacy.js# Module "src/legacy" in module:src/legacy.js#
+  signature: "module src/legacy.js"
+  spans: src/legacy.js:L1-5
+symbol src/models/index.ts# Module "src/models/index" in module:src/models/index.ts#
+  signature: "module src/models/index.ts"
+  spans: src/models/index.ts:L1-2
+symbol src/models/user.ts# Module "src/models/user" in module:src/models/user.ts#
+  signature: "module src/models/user.ts"
+  spans: src/models/user.ts:L1-15
+symbol src/services/store.ts# Module "src/services/store" in module:src/services/store.ts#
+  signature: "module src/services/store.ts"
+  spans: src/services/store.ts:L1-19
+symbol src/types/globals.d.ts# Module "src/types/globals" in module:src/types/globals.d.ts#
+  signature: "module src/types/globals.d.ts"
+  spans: src/types/globals.d.ts:L1-8
+symbol packages/shared/src/index.ts#interface:Config Interface "packages/shared/src/index:Config" in module:packages/shared/src/index.ts#
+  signature: "interface Config"
+  parent: packages/shared/src/index.ts#
+  spans: packages/shared/src/index.ts:L1-3
+  member property:debug "debug: boolean"
+symbol packages/shared/src/index.ts#fn:Widget Function "packages/shared/src/index:Widget" in module:packages/shared/src/index.ts#
+  signature: "function Widget(props: { src: string })"
+  parent: packages/shared/src/index.ts#
+  spans: packages/shared/src/index.ts:L5-7
+symbol packages/shared/src/index.ts#namespace:Shapes Namespace "packages/shared/src/index:Shapes" in module:packages/shared/src/index.ts#namespace:Shapes
+  signature: "namespace Shapes"
+  parent: packages/shared/src/index.ts#
+  spans: packages/shared/src/index.ts:L9-11
+symbol packages/shared/src/index.ts#namespace:Shapes/class:Circle Class "packages/shared/src/index:Shapes.Circle" in module:packages/shared/src/index.ts#namespace:Shapes
+  signature: "class Circle"
+  parent: packages/shared/src/index.ts#namespace:Shapes
+  spans: packages/shared/src/index.ts:L10
+symbol src/app.tsx#fn:App Function "src/app:App" in module:src/app.tsx#
+  signature: "function App(props: { globals: AppGlobals })"
+  parent: src/app.tsx#
+  spans: src/app.tsx:L6-10
+symbol src/legacy.js#class:Legacy Class "src/legacy:Legacy" in module:src/legacy.js#
+  signature: "class Legacy extends Store"
+  parent: src/legacy.js#
+  spans: src/legacy.js:L3
+symbol src/models/user.ts#interface:Entity Interface "src/models/user:Entity" in module:src/models/user.ts#
+  signature: "interface Entity"
+  parent: src/models/user.ts#
+  spans: src/models/user.ts:L1-4
+  member property:id "id: string"
+symbol src/models/user.ts#enum:Role Enum "src/models/user:Role" in module:src/models/user.ts#
+  signature: "enum Role"
+  parent: src/models/user.ts#
+  spans: src/models/user.ts:L6-9
+  member variant:Admin "Admin"
+  member variant:Member "Member"
+symbol src/models/user.ts#class:User Class "src/models/user:User" in module:src/models/user.ts#
+  signature: "class User implements Entity"
+  parent: src/models/user.ts#
+  spans: src/models/user.ts:L11-13
+  member constructor:constructor "constructor(public id: string, private role: Role)"
+  member field:id "id: string"
+  member field:role "role: Role"
+symbol src/services/store.ts#class:Store Class "src/services/store:Store" in module:src/services/store.ts#
+  signature: "class Store<T extends User>"
+  parent: src/services/store.ts#
+  spans: src/services/store.ts:L7-19
+  member field:items "items: Map<string, T>"
+  member field:config "config?: Config"
+  member field:owner "owner?: Missing"
+  member fn:add "add(user: T, role: Role): string"
+  member fn:render "render()"
+symbol src/types/globals.d.ts#interface:AppGlobals Interface "src/types/globals:AppGlobals" in module:src/types/globals.d.ts#
+  signature: "interface AppGlobals"
+  parent: src/types/globals.d.ts#
+  spans: src/types/globals.d.ts:L1-3
+  member property:version "version: string"
+symbol src/types/globals.d.ts#namespace:*.svg Namespace "src/types/globals:*.svg" in module:src/types/globals.d.ts#namespace:*.svg
+  signature: "module \"*.svg\""
+  parent: src/types/globals.d.ts#
+  spans: src/types/globals.d.ts:L5-8
+symbol src/types/globals.d.ts#namespace:*.svg/const:url Constant "src/types/globals:*.svg.url" in module:src/types/globals.d.ts#namespace:*.svg
+  signature: "const url: string"
+  parent: src/types/globals.d.ts#namespace:*.svg
+  spans: src/types/globals.d.ts:L6
+external external:js:path library path standard
+external external:js:path/join library path standard
+external external:js:react library react
+external external:js:react/createElement library react
+edge Association src/models/user.ts#class:User -> src/models/user.ts#enum:Role [role] Declared
+  at src/models/user.ts:L12 Field field:role
+edge Association src/services/store.ts#class:Store -> packages/shared/src/index.ts#interface:Config [config] Declared
+  at src/services/store.ts:L9 Field field:config
+edge Dependency src/app.tsx#fn:App -> packages/shared/src/index.ts#fn:Widget Inferred
+  at src/app.tsx:L9 Use
+edge Dependency src/app.tsx#fn:App -> packages/shared/src/index.ts#namespace:Shapes/class:Circle Inferred
+  at src/app.tsx:L8 Construction
+edge Dependency src/app.tsx#fn:App -> src/legacy.js#class:Legacy Inferred
+  at src/app.tsx:L7 Construction
+edge Dependency src/app.tsx#fn:App -> src/types/globals.d.ts#interface:AppGlobals Declared
+  at src/app.tsx:L6 Signature
+edge Dependency src/app.tsx# -> packages/shared/src/index.ts#fn:Widget Declared
+  at src/app.tsx:L1 import
+edge Dependency src/app.tsx# -> packages/shared/src/index.ts#namespace:Shapes Declared
+  at src/app.tsx:L1 import
+edge Dependency src/app.tsx# -> src/legacy.js# Declared
+  at src/app.tsx:L4 import
+edge Dependency src/app.tsx# -> src/types/globals.d.ts#namespace:*.svg/const:url Declared
+  at src/app.tsx:L2 import
+edge Dependency src/legacy.js# -> src/services/store.ts#class:Store Declared
+  at src/legacy.js:L1 import
+edge Dependency src/models/index.ts# -> src/models/user.ts#class:User Declared
+  at src/models/index.ts:L2 import
+edge Dependency src/models/index.ts# -> src/models/user.ts# Declared
+  at src/models/index.ts:L1 import
+edge Dependency src/models/user.ts#class:User -> src/models/user.ts#enum:Role Declared
+  at src/models/user.ts:L12 Signature constructor:constructor
+edge Dependency src/services/store.ts#class:Store -> external:js:path/join Inferred
+  at src/services/store.ts:L13 Call fn:add
+edge Dependency src/services/store.ts#class:Store -> external:js:react/createElement Inferred
+  at src/services/store.ts:L17 Call fn:render
+edge Dependency src/services/store.ts#class:Store -> src/models/user.ts#class:User Declared
+  at src/services/store.ts:L7 Bound
+edge Dependency src/services/store.ts#class:Store -> src/models/user.ts#enum:Role Declared
+  at src/services/store.ts:L12 Signature fn:add
+edge Dependency src/services/store.ts# -> external:js:path Declared
+  at src/services/store.ts:L1 import
+edge Dependency src/services/store.ts# -> external:js:react Declared
+  at src/services/store.ts:L2 import
+edge Dependency src/services/store.ts# -> packages/shared/src/index.ts#interface:Config Declared
+  at src/services/store.ts:L3 import
+edge Dependency src/services/store.ts# -> src/models/user.ts#class:User Declared
+  at src/services/store.ts:L4 import
+edge Dependency src/services/store.ts# -> src/models/user.ts#enum:Role Declared
+  at src/services/store.ts:L4 import
+edge Generalization src/legacy.js#class:Legacy -> src/services/store.ts#class:Store Declared
+  at src/legacy.js:L3 Extends
+edge Realization src/models/user.ts#class:User -> src/models/user.ts#interface:Entity Declared
+  at src/models/user.ts:L11 Implements
+diagnostic Unresolved src/services/store.ts:L5 "`Missing from \"../models/user\"` could not be resolved in this snapshot"

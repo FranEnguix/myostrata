@@ -102,6 +102,44 @@ evaluated; Python dynamic attributes, metaclass behavior and runtime imports
 are not followed; JavaScript dynamic imports and prototype changes are not
 followed; TypeScript structural compatibility never implies `implements`.
 
+Resolution (`analysis::architecture::build`) turns the extracted files of one
+snapshot, plus their manifests read as data (`Cargo.toml`, `package.json`,
+`tsconfig.json`, `jsconfig.json`), into an `Architecture`: groups, declarations
+with qualified names, external placeholders and relationships. Each language
+builds its module structure the way its toolchain does for files that are
+present:
+
+- **Rust**: crates from manifests (library, binaries, tests, examples,
+  benches, build scripts) and the module tree from `mod` declarations and
+  `#[path]`; `crate`, `self`, `super`, `use` bindings, globs and re-exports;
+  other workspace crates by their library names; the standard crates and the
+  prelude. `impl` blocks attach to the type they resolve to.
+- **Python**: dotted module names from regular packages (`__init__.py`
+  chains), absolute and relative imports, star imports filtered by `__all__`,
+  attribute paths through modules and nested classes, and the builtins.
+- **JavaScript and TypeScript**: relative specifiers with extension and `index`
+  probing and the `.js`-to-`.ts` mapping, `paths` and `baseUrl` with relative
+  `extends`, workspace packages by name with `exports`, `imports` and entry
+  fields (falling back from a missing build directory to `src`), named,
+  default, namespace and star re-exports, CommonJS, namespaces, ambient
+  `declare module` declarations and globals from declaration scripts.
+
+A reference resolves from the scope where it is written; there is no lookup by
+unqualified name across the snapshot. A name with candidates in different
+modules is reported as ambiguous and draws no edge. Declared references that
+cannot be resolved produce a diagnostic, but a name whose own import already
+failed is reported once, at the import. Names outside the repository become
+external placeholders identified by the path the source uses (`std::fmt`,
+`requests.Session`, `react/createElement`), flagged when they belong to the
+standard library or runtime.
+
+References become UML relationships: extension is generalization,
+implementation is realization, a field type is an association labeled with
+the field name, and everything else (signatures, bounds, aliases, body uses,
+constructions, calls, decorators, imports) is a dependency. Body uses,
+constructions and calls are marked `Inferred`; the rest are `Declared`.
+Identical edges are merged and keep every evidence span.
+
 ## Frontend (`src`)
 
 | Folder | Contents |
@@ -121,8 +159,10 @@ connections. The UI renders source text as text, never as HTML.
 
 - `cargo test` (in `src-tauri`) runs unit tests and integration tests against
   real temporary Git repositories with isolated Git configuration.
-- Extraction golden tests render each fixture in `src-tauri/fixtures/analysis`
-  and compare it with its `.golden` file. To accept an intended change, run
+- Analysis golden tests render each fixture in `src-tauri/fixtures/analysis`
+  and compare it with its `.golden` file: single files for extraction, and
+  each directory under `projects` as one snapshot for resolution
+  (`projects/<name>.architecture.golden`). To accept an intended change, run
   `MYOSTRATA_UPDATE_GOLDENS=1 cargo test analysis::golden` and review the diff
   of the golden files before committing.
 - `npm test` runs frontend unit tests with Vitest and Testing Library.

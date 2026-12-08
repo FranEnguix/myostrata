@@ -14,6 +14,10 @@ import type { Submodule } from "./Submodule";
  */
 export type FileModel = { file: number, language: SourceLanguage, status: AnalysisStatus, 
 /**
+ * The file's size in bytes and lines.
+ */
+length: number, lines: number, 
+/**
  * File-level documentation (`//!`, a module docstring, a leading JSDoc
  * `@file`/`@module` block).
  */

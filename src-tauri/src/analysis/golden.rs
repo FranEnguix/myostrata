@@ -7,6 +7,7 @@
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
+use super::architecture::{build, is_manifest, Architecture, InputFile, ProjectInput};
 use super::extract_file;
 use super::model::{
     Completeness, FileModel, ImportName, ImportSource, Member, SourceSpan, Symbol, Visibility,
@@ -266,8 +267,171 @@ pub fn render(model: &FileModel, path_id: &str) -> String {
     out
 }
 
+/// Renders a snapshot architecture: groups as a tree, declarations with
+/// their qualified names and members, relationships with evidence lines, and
+/// resolution diagnostics.
+pub fn render_architecture(architecture: &Architecture) -> String {
+    let mut out = String::new();
+    let path_of = |file: u32| {
+        architecture
+            .files
+            .get(file as usize)
+            .map_or("?", |f| f.path.as_str())
+    };
+    for file in &architecture.files {
+        let _ = writeln!(
+            out,
+            "file {} {:?} {:?} module {}",
+            file.path, file.language, file.status, file.module
+        );
+    }
+    fn group_tree(
+        out: &mut String,
+        architecture: &Architecture,
+        parent: Option<&String>,
+        depth: usize,
+    ) {
+        for group in architecture
+            .groups
+            .iter()
+            .filter(|g| g.parent.as_ref() == parent)
+        {
+            let _ = writeln!(
+                out,
+                "{}group {} {:?} {:?}{}",
+                "  ".repeat(depth),
+                group.id,
+                group.kind,
+                group.label,
+                group
+                    .module
+                    .as_ref()
+                    .map(|m| format!(" for {m}"))
+                    .unwrap_or_default()
+            );
+            group_tree(out, architecture, Some(&group.id), depth + 1);
+        }
+    }
+    group_tree(&mut out, architecture, None, 0);
+    for orphan in architecture.groups.iter().filter(|g| {
+        g.parent
+            .as_ref()
+            .is_some_and(|p| !architecture.groups.iter().any(|o| &o.id == p))
+    }) {
+        let _ = writeln!(out, "orphan-group {} parent {:?}", orphan.id, orphan.parent);
+    }
+    for item in &architecture.symbols {
+        let symbol = &item.symbol;
+        let _ = writeln!(
+            out,
+            "symbol {} {:?} {:?} in {}{}",
+            symbol.id,
+            symbol.kind,
+            item.qualified_name,
+            item.group,
+            completeness(symbol.completeness),
+        );
+        if !symbol.signature.is_empty() {
+            let _ = writeln!(out, "  signature: {:?}", symbol.signature);
+        }
+        if let Some(parent) = &symbol.parent {
+            let _ = writeln!(out, "  parent: {parent}");
+        }
+        let _ = writeln!(
+            out,
+            "  spans: {}",
+            symbol
+                .spans
+                .iter()
+                .map(|s| format!("{}:{}", path_of(s.file), lines(s)))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        for member in &symbol.members {
+            let _ = writeln!(out, "  member {} {:?}", member.id, member.signature);
+        }
+    }
+    for block in &architecture.impls {
+        let _ = writeln!(out, "unattached-impl {} {:?}", block.id, block.signature);
+    }
+    for external in &architecture.externals {
+        let _ = writeln!(
+            out,
+            "external {} library {}{}",
+            external.id,
+            external.library,
+            if external.standard { " standard" } else { "" }
+        );
+    }
+    for edge in &architecture.relationships {
+        let _ = writeln!(
+            out,
+            "edge {:?} {} -> {}{} {:?}",
+            edge.kind,
+            edge.source,
+            edge.target,
+            edge.label
+                .as_ref()
+                .map(|l| format!(" [{l}]"))
+                .unwrap_or_default(),
+            edge.provenance,
+        );
+        for evidence in &edge.evidence {
+            let _ = writeln!(
+                out,
+                "  at {}:{}{}{}",
+                path_of(evidence.span.file),
+                lines(&evidence.span),
+                evidence
+                    .kind
+                    .map(|k| format!(" {k:?}"))
+                    .unwrap_or_else(|| " import".to_owned()),
+                evidence
+                    .member
+                    .as_ref()
+                    .map(|m| format!(" {m}"))
+                    .unwrap_or_default(),
+            );
+        }
+    }
+    for diagnostic in &architecture.diagnostics {
+        let _ = writeln!(
+            out,
+            "diagnostic {:?} {} {:?}",
+            diagnostic.code,
+            diagnostic
+                .span
+                .as_ref()
+                .map(|s| format!("{}:{}", path_of(s.file), lines(s)))
+                .unwrap_or_default(),
+            diagnostic.message,
+        );
+    }
+    out
+}
+
 fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/analysis")
+}
+
+fn compare(name: &str, golden_path: &std::path::Path, rendered: &str) {
+    if std::env::var_os("MYOSTRATA_UPDATE_GOLDENS").is_some() {
+        std::fs::write(golden_path, rendered).expect("golden written");
+        return;
+    }
+    let expected = std::fs::read_to_string(golden_path).unwrap_or_default();
+    if rendered != expected {
+        let first = rendered
+            .lines()
+            .zip(expected.lines())
+            .position(|(a, b)| a != b)
+            .unwrap_or_else(|| rendered.lines().count().min(expected.lines().count()));
+        panic!(
+            "{name}: output differs from {} at line {}\n--- actual ---\n{rendered}",
+            golden_path.display(),
+            first + 1
+        );
+    }
 }
 
 /// Extracts `fixtures/analysis/<relative>` and compares the rendering with
@@ -279,22 +443,70 @@ fn check(relative: &str) {
     let grammar = Grammar::for_path(relative).expect("supported fixture");
     let model = extract_file(0, relative.as_bytes(), &bytes, grammar, || false);
     let rendered = render(&model, &format!("{relative}#"));
-    if std::env::var_os("MYOSTRATA_UPDATE_GOLDENS").is_some() {
-        std::fs::write(&golden_path, &rendered).expect("golden written");
-        return;
+    compare(relative, &golden_path, &rendered);
+}
+
+/// Every file under `dir`, as `/`-separated paths relative to `base`, sorted.
+fn walk(base: &std::path::Path, dir: &std::path::Path, out: &mut Vec<String>) {
+    let mut entries: Vec<_> = std::fs::read_dir(dir)
+        .expect("fixture directory")
+        .map(|e| e.expect("entry").path())
+        .collect();
+    entries.sort();
+    for path in entries {
+        if path.is_dir() {
+            walk(base, &path, out);
+        } else {
+            let relative = path.strip_prefix(base).expect("inside fixture");
+            let parts: Vec<_> = relative
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            out.push(parts.join("/"));
+        }
     }
-    let expected = std::fs::read_to_string(&golden_path).unwrap_or_default();
-    if rendered != expected {
-        let first = rendered
-            .lines()
-            .zip(expected.lines())
-            .position(|(a, b)| a != b)
-            .unwrap_or_else(|| rendered.lines().count().min(expected.lines().count()));
-        panic!(
-            "{relative}: extraction differs from {relative}.golden at line {}\n--- actual ---\n{rendered}",
-            first + 1
-        );
+}
+
+/// Analyzes the project `fixtures/analysis/projects/<name>` as one snapshot
+/// and compares its architecture with `projects/<name>.architecture.golden`.
+fn check_project(name: &str) {
+    let base = fixtures().join("projects").join(name);
+    let mut paths = Vec::new();
+    walk(&base, &base, &mut paths);
+    paths.sort();
+    let mut input = ProjectInput::default();
+    for path in paths {
+        let bytes = std::fs::read(base.join(&path)).expect("fixture file");
+        if is_manifest(&path) {
+            input.manifests.insert(path, bytes);
+        } else if let Some(grammar) = Grammar::for_path(&path) {
+            let file = u32::try_from(input.files.len()).expect("few files");
+            let model = extract_file(file, path.as_bytes(), &bytes, grammar, || false);
+            input.files.push(InputFile { path, model });
+        }
     }
+    let first = render_architecture(&build(&input));
+    // Resolution is deterministic: a second build renders identically.
+    assert_eq!(first, render_architecture(&build(&input)));
+    let golden_path = fixtures()
+        .join("projects")
+        .join(format!("{name}.architecture.golden"));
+    compare(name, &golden_path, &first);
+}
+
+#[test]
+fn rust_workspace_architecture() {
+    check_project("rust-workspace");
+}
+
+#[test]
+fn python_application_architecture() {
+    check_project("python-app");
+}
+
+#[test]
+fn typescript_workspace_architecture() {
+    check_project("typescript-workspace");
 }
 
 #[test]

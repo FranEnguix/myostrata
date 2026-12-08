@@ -2,10 +2,12 @@
 //! Tree-sitter grammars and extracting their declarations. Source is read as
 //! data only; nothing is executed, expanded or imported.
 
+pub mod architecture;
 mod javascript;
 pub mod model;
 pub mod parse;
 mod python;
+mod resolve;
 mod rust;
 mod syntax;
 
@@ -41,7 +43,16 @@ pub fn extract_file(
     } else {
         AnalysisStatus::Complete
     };
-    let model = FileModel::empty(file, language, status);
+    let mut model = FileModel::empty(file, language, status);
+    model.length = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
+    let newlines = bytes.iter().filter(|&&b| b == b'\n').count();
+    let trailing = bytes.last() == Some(&b'\n');
+    let lines = if bytes.is_empty() || trailing {
+        newlines
+    } else {
+        newlines + 1
+    };
+    model.lines = u32::try_from(lines.max(1)).unwrap_or(u32::MAX);
     let mut cx = Context::new(Source::new(text, file), path_component(path), model);
     let root = parsed.tree.root_node();
     match grammar {

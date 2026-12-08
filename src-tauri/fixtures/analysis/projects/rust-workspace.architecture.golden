@@ -1,0 +1,139 @@
+file cli/src/main.rs Rust Complete module cli/src/main.rs#
+file core/src/lib.rs Rust Complete module core/src/lib.rs#
+file core/src/model.rs Rust Complete module core/src/model.rs#
+file core/src/store/cache.rs Rust Complete module core/src/store/cache.rs#
+file core/src/store/mod.rs Rust Complete module core/src/store/mod.rs#
+group crate:cli/src/main.rs Crate "cli (bin)"
+  group module:cli/src/main.rs# Module "cli" for cli/src/main.rs#
+group crate:core/src/lib.rs Crate "app_core"
+  group module:core/src/lib.rs# Module "app_core" for core/src/lib.rs#
+    group module:core/src/model.rs# Module "model" for core/src/model.rs#
+    group module:core/src/store/mod.rs# Module "store" for core/src/store/mod.rs#
+      group module:core/src/store/cache.rs# Module "cache" for core/src/store/cache.rs#
+symbol cli/src/main.rs# Module "cli" in module:cli/src/main.rs#
+  signature: "crate cli"
+  spans: cli/src/main.rs:L1-18
+symbol core/src/lib.rs# Module "app_core" in module:core/src/lib.rs#
+  signature: "crate app_core"
+  spans: core/src/lib.rs:L1-12
+symbol core/src/model.rs# Module "app_core::model" in module:core/src/model.rs#
+  signature: "mod model"
+  spans: core/src/model.rs:L1-26
+symbol core/src/store/mod.rs# Module "app_core::store" in module:core/src/store/mod.rs#
+  signature: "mod store"
+  spans: core/src/store/mod.rs:L1-15
+symbol core/src/store/cache.rs# Module "app_core::store::cache" in module:core/src/store/cache.rs#
+  signature: "mod cache"
+  spans: core/src/store/cache.rs:L1-8
+symbol cli/src/main.rs#struct:Report Struct "cli::Report" in module:cli/src/main.rs#
+  signature: "struct Report"
+  parent: cli/src/main.rs#
+  spans: cli/src/main.rs:L6-12
+  member field:user "user: User"
+  member field:store "store: MemoryStore"
+  member field:missing "missing: app_core::Missing"
+  member field:gone "gone: Gone"
+symbol cli/src/main.rs#fn:main Function "cli::main" in module:cli/src/main.rs#
+  signature: "fn main()"
+  parent: cli/src/main.rs#
+  spans: cli/src/main.rs:L14-18
+symbol core/src/lib.rs#trait:Repository Trait "app_core::Repository" in module:core/src/lib.rs#
+  signature: "trait Repository"
+  parent: core/src/lib.rs#
+  spans: core/src/lib.rs:L9-12
+  member fn:find "fn find(&self, id: u32) -> Option<User>"
+symbol core/src/model.rs#struct:User Struct "app_core::model::User" in module:core/src/model.rs#
+  signature: "struct User"
+  parent: core/src/model.rs#
+  spans: core/src/model.rs:L3-8 core/src/model.rs:L16-20 core/src/model.rs:L22-26
+  member field:id "id: u32"
+  member field:name "name: String"
+  member field:role "role: Role"
+  member fn:new "fn new(id: u32, name: &str) -> Self"
+  member impl:fmt%3A%3ADisplay/fn:fmt "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result"
+symbol core/src/model.rs#enum:Role Enum "app_core::model::Role" in module:core/src/model.rs#
+  signature: "enum Role"
+  parent: core/src/model.rs#
+  spans: core/src/model.rs:L10-14
+  member variant:Admin "Admin"
+  member variant:Member "Member"
+symbol core/src/store/cache.rs#struct:Cache Struct "app_core::store::cache::Cache" in module:core/src/store/cache.rs#
+  signature: "struct Cache"
+  parent: core/src/store/cache.rs#
+  spans: core/src/store/cache.rs:L5-8
+  member field:hits "hits: HashMap<u32, User>"
+  member field:roles "roles: Vec<Role>"
+symbol core/src/store/mod.rs#struct:MemoryStore Struct "app_core::store::MemoryStore" in module:core/src/store/mod.rs#
+  signature: "struct MemoryStore"
+  parent: core/src/store/mod.rs#
+  spans: core/src/store/mod.rs:L6-9 core/src/store/mod.rs:L11-15
+  member field:users "users: Vec<User>"
+  member field:cache "cache: cache::Cache"
+  member impl:Repository/fn:find "fn find(&self, id: u32) -> Option<User>"
+external external:rust:serde/Serialize library serde
+external external:rust:std/collections/HashMap library std standard
+external external:rust:std/fmt library std standard
+external external:rust:std/fmt/Display library std standard
+external external:rust:std/fmt/Formatter library std standard
+external external:rust:std/fmt/Result library std standard
+edge Association cli/src/main.rs#struct:Report -> core/src/model.rs#struct:User [user] Declared
+  at cli/src/main.rs:L8 Field field:user
+edge Association cli/src/main.rs#struct:Report -> core/src/store/mod.rs#struct:MemoryStore [store] Declared
+  at cli/src/main.rs:L9 Field field:store
+edge Association core/src/model.rs#struct:User -> core/src/model.rs#enum:Role [role] Declared
+  at core/src/model.rs:L7 Field field:role
+edge Association core/src/store/cache.rs#struct:Cache -> core/src/model.rs#enum:Role [roles] Declared
+  at core/src/store/cache.rs:L7 Field field:roles
+edge Association core/src/store/cache.rs#struct:Cache -> core/src/model.rs#struct:User [hits] Declared
+  at core/src/store/cache.rs:L6 Field field:hits
+edge Association core/src/store/cache.rs#struct:Cache -> external:rust:std/collections/HashMap [hits] Declared
+  at core/src/store/cache.rs:L6 Field field:hits
+edge Association core/src/store/mod.rs#struct:MemoryStore -> core/src/model.rs#struct:User [users] Declared
+  at core/src/store/mod.rs:L7 Field field:users
+edge Association core/src/store/mod.rs#struct:MemoryStore -> core/src/store/cache.rs#struct:Cache [cache] Declared
+  at core/src/store/mod.rs:L8 Field field:cache
+edge Dependency cli/src/main.rs#fn:main -> core/src/model.rs#enum:Role Inferred
+  at cli/src/main.rs:L16 Use
+edge Dependency cli/src/main.rs#fn:main -> core/src/model.rs#struct:User Inferred
+  at cli/src/main.rs:L15 Call
+edge Dependency cli/src/main.rs# -> core/src/lib.rs#trait:Repository Declared
+  at cli/src/main.rs:L1 import
+edge Dependency cli/src/main.rs# -> core/src/model.rs#struct:User Declared
+  at cli/src/main.rs:L1 import
+edge Dependency cli/src/main.rs# -> core/src/store/mod.rs#struct:MemoryStore Declared
+  at cli/src/main.rs:L1 import
+edge Dependency cli/src/main.rs# -> external:rust:serde/Serialize Declared
+  at cli/src/main.rs:L2 import
+edge Dependency core/src/lib.rs#trait:Repository -> core/src/model.rs#struct:User Declared
+  at core/src/lib.rs:L11 Signature fn:find
+edge Dependency core/src/lib.rs# -> core/src/model.rs#struct:User Declared
+  at core/src/lib.rs:L6 import
+edge Dependency core/src/lib.rs# -> core/src/store/mod.rs#struct:MemoryStore Declared
+  at core/src/lib.rs:L7 import
+edge Dependency core/src/model.rs#struct:User -> core/src/model.rs#enum:Role Inferred
+  at core/src/model.rs:L18 Use fn:new
+edge Dependency core/src/model.rs#struct:User -> external:rust:std/fmt/Formatter Declared
+  at core/src/model.rs:L23 Signature impl:fmt%3A%3ADisplay/fn:fmt
+edge Dependency core/src/model.rs#struct:User -> external:rust:std/fmt/Result Declared
+  at core/src/model.rs:L23 Signature impl:fmt%3A%3ADisplay/fn:fmt
+edge Dependency core/src/model.rs# -> external:rust:std/fmt Declared
+  at core/src/model.rs:L1 import
+edge Dependency core/src/store/cache.rs# -> core/src/model.rs#enum:Role Declared
+  at core/src/store/cache.rs:L3 import
+edge Dependency core/src/store/cache.rs# -> core/src/model.rs#struct:User Declared
+  at core/src/store/cache.rs:L3 import
+edge Dependency core/src/store/cache.rs# -> external:rust:std/collections/HashMap Declared
+  at core/src/store/cache.rs:L1 import
+edge Dependency core/src/store/mod.rs#struct:MemoryStore -> core/src/model.rs#struct:User Declared
+  at core/src/store/mod.rs:L12 Signature impl:Repository/fn:find
+edge Dependency core/src/store/mod.rs# -> core/src/lib.rs#trait:Repository Declared
+  at core/src/store/mod.rs:L1 import
+edge Dependency core/src/store/mod.rs# -> core/src/model.rs#struct:User Declared
+  at core/src/store/mod.rs:L2 import
+edge Realization core/src/model.rs#struct:User -> external:rust:std/fmt/Display Declared
+  at core/src/model.rs:L22 Implements
+edge Realization core/src/store/mod.rs#struct:MemoryStore -> core/src/lib.rs#trait:Repository Declared
+  at core/src/store/mod.rs:L11 Implements
+diagnostic Unresolved cli/src/main.rs:L4 "`mod absent` could not be resolved in this snapshot"
+diagnostic Unresolved cli/src/main.rs:L10 "`app_core::Missing` could not be resolved in this snapshot"
+diagnostic Unresolved cli/src/main.rs:L1 "`app_core::Gone` could not be resolved in this snapshot"

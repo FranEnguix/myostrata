@@ -361,6 +361,10 @@ pub enum DiagnosticCode {
     MacroNotExpanded,
     /// A construct the extractor recognizes but does not model.
     Unsupported,
+    /// A declared reference or import that names nothing in the snapshot.
+    Unresolved,
+    /// A reference that matches several declarations equally well.
+    Ambiguous,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -395,6 +399,9 @@ pub struct FileModel {
     pub file: u32,
     pub language: SourceLanguage,
     pub status: AnalysisStatus,
+    /// The file's size in bytes and lines.
+    pub length: u32,
+    pub lines: u32,
     /// File-level documentation (`//!`, a module docstring, a leading JSDoc
     /// `@file`/`@module` block).
     #[ts(optional = nullable)]
@@ -414,6 +421,8 @@ impl FileModel {
             file,
             language,
             status,
+            length: 0,
+            lines: 0,
             documentation: None,
             symbols: Vec::new(),
             impls: Vec::new(),
