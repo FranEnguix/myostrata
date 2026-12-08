@@ -982,6 +982,32 @@ input[type="text"] {
   padding-right: 1em;
 }
 
+/* Where a separate excerpt of a symbol starts: a file label or an ellipsis. */
+.diff-excerpt {
+  background: var(--bg-surface-raised);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--font-size-small);
+  color: var(--text-secondary);
+}
+
+.diff-excerpt-side {
+  padding: 2px 8px 2px calc(4.5em + 0.5em);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diff-excerpt-side + .diff-excerpt-side {
+  border-left: 1px solid var(--border);
+}
+
+.diff-excerpt-side.file .diff-excerpt-path {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
 .diff-body.wrap .line-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1191,6 +1217,15 @@ input[type="text"] {
   font-weight: 600;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.compare-warning {
+  font-size: var(--font-size-small);
+  color: var(--text-secondary);
+}
+
+.compare-scope select {
+  max-width: 28em;
 }
 
 .frozen-label {

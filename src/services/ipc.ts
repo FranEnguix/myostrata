@@ -13,6 +13,7 @@ import type { ComparisonDto } from "../types/generated/ComparisonDto";
 import type { EnvironmentDto } from "../types/generated/EnvironmentDto";
 import type { FileDiffDto } from "../types/generated/FileDiffDto";
 import type { HistoryPageDto } from "../types/generated/HistoryPageDto";
+import type { MemberRef } from "../types/generated/MemberRef";
 import type { ModeChange } from "../types/generated/ModeChange";
 import type { ObjectId } from "../types/generated/ObjectId";
 import type { OpenedRepositoryDto } from "../types/generated/OpenedRepositoryDto";
@@ -67,6 +68,13 @@ export const ipc = {
   // Comparison windows (main window side).
   openFileComparison: (sessionId: string, comparisonId: number, fileId: number) =>
     call<string>("open_file_comparison", { sessionId, comparisonId, fileId }),
+  openSymbolComparison: (
+    sessionId: string,
+    comparisonId: number,
+    base: string | null,
+    target: string | null,
+    member: MemberRef | null,
+  ) => call<string>("open_symbol_comparison", { sessionId, comparisonId, base, target, member }),
   listCompareWindows: () => call<CompareWindowSummary[]>("list_compare_windows"),
   focusCompareWindow: (label: string) => call<null>("focus_compare_window", { label }),
   closeCompareWindows: (label: string | null) => call<null>("close_compare_windows", { label }),
@@ -78,6 +86,7 @@ export const ipc = {
   compareWindowSetSelection: (selection: Selection) =>
     call<CompareWindowDto>("compare_window_set_selection", { selection }),
   compareWindowRefs: () => call<RefSnapshot>("compare_window_refs"),
+  compareWindowFile: (index: number) => call<FileDiffDto>("compare_window_file", { index }),
 };
 
 /** Events sent by the backend (to every window unless noted). */

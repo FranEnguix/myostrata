@@ -12,6 +12,8 @@ import {
 
 import { t } from "../../i18n/en-US";
 import type { DiffRow } from "../../types/generated/DiffRow";
+import type { Excerpt } from "../../types/generated/Excerpt";
+import type { ExcerptSide } from "../../types/generated/ExcerptSide";
 import type { FileDiffContent } from "../../types/generated/FileDiffContent";
 import type { TextSideDto } from "../../types/generated/TextSideDto";
 import type { UnavailableReason } from "../../types/generated/UnavailableReason";
@@ -41,6 +43,41 @@ export function unavailableText(reason: UnavailableReason | null | undefined): s
   return reason ? t.unavailable[reason] : t.common.unavailable;
 }
 
+/**
+ * The text of separate excerpts of one side, one after another, each with
+ * its original line endings. A last line without a newline (the end of a
+ * file) is followed by one so the next excerpt starts on its own line.
+ */
+export function excerptSource(side: TextSideDto, counts: number[]): string {
+  const terminators = { lf: "\n", crLf: "\r\n", none: "" } as const;
+  let text = "";
+  let line = 0;
+  counts.forEach((count, index) => {
+    for (let i = line; i < line + count; i++) {
+      const terminator = side.terminators[i] ?? "none";
+      const last = i === line + count - 1;
+      text += (side.lines[i] ?? "") + (terminator === "none" && last && index < counts.length - 1 ? "\n" : terminators[terminator]);
+    }
+    line += count;
+  });
+  return text;
+}
+
+/** Where each excerpt's side starts relative to the previous excerpt on that side. */
+export type ExcerptBoundary = "file" | "gap" | "contiguous" | "absent";
+
+export function excerptBoundaries(excerpts: Excerpt[], side: "left" | "right"): ExcerptBoundary[] {
+  let previous: ExcerptSide | null = null;
+  return excerpts.map((excerpt) => {
+    const current = excerpt[side] ?? null;
+    if (!current) return "absent";
+    const before = previous;
+    previous = current;
+    if (!before || before.path !== current.path) return "file";
+    return before.firstLine + before.lineCount === current.firstLine ? "contiguous" : "gap";
+  });
+}
+
 /** Display width of the longest line, in monospace character cells. */
 export function maxColumns(side: TextSideDto): number {
   let max = 0;
@@ -58,6 +95,9 @@ export interface DiffViewProps {
   rightLabel: string;
   leftPresent: boolean;
   rightPresent: boolean;
+  /** What an absent side shows in a single-pane view (default: not present). */
+  leftMissing?: string;
+  rightMissing?: string;
   mode: DiffMode;
   wrap: boolean;
   /** Width of the left pane in split mode, in percent (20–80). */
@@ -68,6 +108,10 @@ export interface DiffViewProps {
   /** Repository paths of each side, used to choose syntax highlighting. */
   leftPath?: string | null;
   rightPath?: string | null;
+  /** Original line numbers of each side's lines (excerpts); otherwise 1, 2, 3… */
+  numbers?: { left: number[]; right: number[] } | null;
+  /** Separate excerpts laid out one after another, labeled where each starts. */
+  excerpts?: Excerpt[] | null;
 }
 
 export function DiffView(props: DiffViewProps) {
@@ -100,7 +144,8 @@ type TextContent = Extract<FileDiffContent, { type: "text" }>;
 
 function TextDiff(props: DiffViewProps & { content: TextContent }) {
   const { content, mode, wrap, ratio, onRatioChange, leftLabel, rightLabel, leftPresent, rightPresent } = props;
-  const { leftPath, rightPath } = props;
+  const { leftPath, rightPath, numbers } = props;
+  const excerpts = props.excerpts ?? null;
   const frame = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const anchorRow = useRef<number | null>(null);
@@ -124,6 +169,28 @@ function TextDiff(props: DiffViewProps & { content: TextContent }) {
   const columns = useMemo(
     () => ({ left: maxColumns(content.left), right: maxColumns(content.right) }),
     [content.left, content.right],
+  );
+  // Excerpts by the row they start at, with how each side continues the previous one.
+  const excerptStarts = useMemo(() => {
+    const starts = new Map<number, { excerpt: Excerpt; left: ExcerptBoundary; right: ExcerptBoundary }[]>();
+    if (!excerpts) return starts;
+    const left = excerptBoundaries(excerpts, "left");
+    const right = excerptBoundaries(excerpts, "right");
+    excerpts.forEach((excerpt, i) => {
+      const entry = { excerpt, left: left[i] ?? "absent", right: right[i] ?? "absent" };
+      starts.set(excerpt.firstRow, [...(starts.get(excerpt.firstRow) ?? []), entry]);
+    });
+    return starts;
+  }, [excerpts]);
+  const copyCounts = useMemo(
+    () =>
+      excerpts
+        ? {
+            left: excerpts.filter((e) => e.left).map((e) => e.left?.lineCount ?? 0),
+            right: excerpts.filter((e) => e.right).map((e) => e.right?.lineCount ?? 0),
+          }
+        : null,
+    [excerpts],
   );
   const leftTokens = useMemo(
     () => highlightLines(content.left.lines, languageForPath(leftPath ?? rightPath)),
@@ -270,20 +337,8 @@ function TextDiff(props: DiffViewProps & { content: TextContent }) {
         {content.eol.onlyLineEndingsDiffer ? <span className="badge">{t.diff.lineEndingsOnly}</span> : null}
         <EolSummaryText content={content} />
         <span className="toolbar-spacer" />
-        <button
-          type="button"
-          onClick={() => void navigator.clipboard.writeText(exactSource(content.left))}
-          disabled={!leftPresent}
-        >
-          {t.diff.copySource("A")}
-        </button>
-        <button
-          type="button"
-          onClick={() => void navigator.clipboard.writeText(exactSource(content.right))}
-          disabled={!rightPresent}
-        >
-          {t.diff.copySource("B")}
-        </button>
+        <CopyButton side="A" text={content.left} counts={copyCounts?.left ?? null} disabled={!leftPresent} />
+        <CopyButton side="B" text={content.right} counts={copyCounts?.right ?? null} disabled={!rightPresent} />
       </div>
       <div className="diff-frame">
         <div className="diff-header">
@@ -299,44 +354,57 @@ function TextDiff(props: DiffViewProps & { content: TextContent }) {
           aria-label={t.diff.region}
           onScroll={onScroll}
         >
-          {mode === "left" && !leftPresent ? <p className="muted pad">{t.diff.notPresent("A")}</p> : null}
-          {mode === "right" && !rightPresent ? <p className="muted pad">{t.diff.notPresent("B")}</p> : null}
+          {mode === "left" && !leftPresent ? <p className="muted pad">{props.leftMissing ?? t.diff.notPresent("A")}</p> : null}
+          {mode === "right" && !rightPresent ? <p className="muted pad">{props.rightMissing ?? t.diff.notPresent("B")}</p> : null}
           {blocks.map((block, blockIndex) => {
-            // Single-pane views drop filler rows but keep original numbering.
-            const visible = block
-              .map((row, offset) => ({ row, index: blockIndex * BLOCK_SIZE + offset }))
-              .filter(({ row }) => (mode === "left" ? row.left != null : mode === "right" ? row.right != null : true));
+            // Single-pane views drop filler rows but keep original numbering;
+            // excerpt labels stay, even before a dropped row.
+            const items = block.flatMap((row, offset) => {
+              const index = blockIndex * BLOCK_SIZE + offset;
+              const visible = mode === "left" ? row.left != null : mode === "right" ? row.right != null : true;
+              const starts = excerptStarts.get(index) ?? [];
+              return [
+                ...starts.map((start, n) => ({ kind: "excerpt" as const, key: `e${index}-${n}`, start })),
+                ...(visible ? [{ kind: "row" as const, key: `r${index}`, row, index }] : []),
+              ];
+            });
             return (
               <DiffBlock
                 key={blockIndex}
                 index={blockIndex}
-                rowCount={visible.length}
+                rowCount={items.length}
                 forced={forcedBlock === blockIndex}
                 root={body}
               >
                 {() =>
-                  visible.map(({ row, index }) => (
-                    <div key={index} data-row={index} className={`diff-row${hunkClass(index)}`}>
-                      {showLeft ? (
-                        <Cell
-                          tokens={row.left == null ? undefined : leftTokens[row.left]}
-                          line={row.left}
-                          changed={row.hunk != null}
-                          kind="removed"
-                          pane="left"
-                        />
-                      ) : null}
-                      {showRight ? (
-                        <Cell
-                          tokens={row.right == null ? undefined : rightTokens[row.right]}
-                          line={row.right}
-                          changed={row.hunk != null}
-                          kind="added"
-                          pane="right"
-                        />
-                      ) : null}
-                    </div>
-                  ))
+                  items.map((item) =>
+                    item.kind === "excerpt" ? (
+                      <ExcerptLabel key={item.key} {...item.start} showLeft={showLeft} showRight={showRight} />
+                    ) : (
+                      <div key={item.key} data-row={item.index} className={`diff-row${hunkClass(item.index)}`}>
+                        {showLeft ? (
+                          <Cell
+                            tokens={item.row.left == null ? undefined : leftTokens[item.row.left]}
+                            line={item.row.left}
+                            number={item.row.left == null ? null : (numbers?.left[item.row.left] ?? item.row.left + 1)}
+                            changed={item.row.hunk != null}
+                            kind="removed"
+                            pane="left"
+                          />
+                        ) : null}
+                        {showRight ? (
+                          <Cell
+                            tokens={item.row.right == null ? undefined : rightTokens[item.row.right]}
+                            line={item.row.right}
+                            number={item.row.right == null ? null : (numbers?.right[item.row.right] ?? item.row.right + 1)}
+                            changed={item.row.hunk != null}
+                            kind="added"
+                            pane="right"
+                          />
+                        ) : null}
+                      </div>
+                    ),
+                  )
                 }
               </DiffBlock>
             );
@@ -368,6 +436,77 @@ function TextDiff(props: DiffViewProps & { content: TextContent }) {
           </div>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/** Copies one side: the exact source, or clearly labeled separate excerpts. */
+function CopyButton({
+  side,
+  text,
+  counts,
+  disabled,
+}: {
+  side: "A" | "B";
+  text: TextSideDto;
+  counts: number[] | null;
+  disabled: boolean;
+}) {
+  const excerpts = counts !== null && counts.length > 1;
+  return (
+    <button
+      type="button"
+      onClick={() => void navigator.clipboard.writeText(excerpts ? excerptSource(text, counts) : exactSource(text))}
+      disabled={disabled}
+      title={excerpts ? t.diff.copyExcerptsHint : undefined}
+    >
+      {excerpts ? t.diff.copyExcerpts(side) : t.diff.copySource(side)}
+    </button>
+  );
+}
+
+/** Where an excerpt comes from: a labeled file boundary, or an ellipsis for skipped lines. */
+function ExcerptLabel({
+  excerpt,
+  left,
+  right,
+  showLeft,
+  showRight,
+}: {
+  excerpt: Excerpt;
+  left: ExcerptBoundary;
+  right: ExcerptBoundary;
+  showLeft: boolean;
+  showRight: boolean;
+}) {
+  const pane = (side: ExcerptSide | null | undefined, boundary: ExcerptBoundary, marker: "A" | "B") => {
+    if (!side) {
+      return <div className="diff-excerpt-side muted">{t.diff.notPresent(marker)}</div>;
+    }
+    const lines = t.diff.excerptLines(side.firstLine, side.lineCount);
+    return (
+      <div className={`diff-excerpt-side ${boundary}`} title={boundary === "gap" ? t.diff.excerptGap : side.path}>
+        {boundary === "gap" ? (
+          <span aria-hidden="true">⋯ </span>
+        ) : null}
+        {boundary === "file" ? <span className="diff-excerpt-path">{side.path}</span> : null}
+        {boundary === "file" ? " · " : null}
+        <span>{lines}</span>
+      </div>
+    );
+  };
+  const describe = (side: ExcerptSide | null | undefined, marker: "A" | "B") =>
+    side ? t.diff.excerptRegion(marker, `${side.path}, ${t.diff.excerptLines(side.firstLine, side.lineCount)}`) : t.diff.notPresent(marker);
+  return (
+    <div
+      className="diff-row diff-excerpt"
+      role="note"
+      aria-label={[showLeft ? describe(excerpt.left, "A") : null, showRight ? describe(excerpt.right, "B") : null]
+        .filter(Boolean)
+        .join("; ")}
+    >
+      {showLeft ? pane(excerpt.left, left, "A") : null}
+      {showRight ? pane(excerpt.right, right, "B") : null}
     </div>
   );
 }
@@ -507,12 +646,15 @@ function DiffBlock({
 function Cell({
   tokens,
   line,
+  number,
   changed,
   kind,
   pane,
 }: {
   tokens: Token[] | undefined;
   line: number | null | undefined;
+  /** The line's original number. */
+  number: number | null;
   changed: boolean;
   kind: "added" | "removed";
   pane: "left" | "right";
@@ -524,7 +666,7 @@ function Cell({
   return (
     <div className={`diff-cell pane-${pane}${changed ? ` ${kind}` : ""}`}>
       <span className="line-number" aria-hidden="true">
-        {line + 1}
+        {number}
       </span>
       <span className="line-marker" aria-hidden="true">
         {marker}

@@ -12,14 +12,15 @@ import { ArchitectureDetails } from "./ArchitectureDetails";
 import { ArchitectureView } from "./ArchitectureView";
 import { DEFAULT_FILTERS } from "./model";
 import { useArchitectureStore } from "./store";
-import { diagram, edge, group, member, node } from "./testDiagram";
+import { diagram, edge, external, group, member, node } from "./testDiagram";
 
 vi.mock("../../services/ipc", () => ({
-  ipc: { getArchitecture: vi.fn(), openFileComparison: vi.fn() },
+  ipc: { getArchitecture: vi.fn(), openFileComparison: vi.fn(), openSymbolComparison: vi.fn() },
   events: { architectureProgress: "architecture-progress" },
 }));
 
 const getArchitecture = vi.mocked(ipc.getArchitecture);
+const openSymbolComparison = vi.mocked(ipc.openSymbolComparison);
 
 const model = diagram({
   groups: [group("module:a.py#", { module: "a.py#" }), group("module:b.py#", { module: "b.py#" })],
@@ -245,6 +246,78 @@ describe("accessible alternatives", () => {
     useMainStore.setState({ settings: { reduceDimming: true, showExternalPlaceholders: true } as Settings });
     const canvas = await renderReady();
     expect(canvas).toHaveClass("reduce-dimming");
+  });
+});
+
+describe("source comparison", () => {
+  // Declarations with their A and B identifiers, and an external dependency.
+  const traced = diagram({
+    ...model,
+    nodes: model.nodes.map((n) => ({ ...n, base: n.status === "added" ? null : n.id, target: n.id })),
+    externals: [external("requests", "requests")],
+    edges: [...model.edges, edge("a.py#class:User", "requests", { external: true })],
+  });
+
+  beforeEach(() => openSymbolComparison.mockReset());
+
+  it("pins a component and opens its comparison on right-click", async () => {
+    await renderReady(traced);
+    fireEvent.contextMenu(box(/^User/));
+    expect(useArchitectureStore.getState().pinned).toBe("a.py#class:User");
+    expect(openSymbolComparison).toHaveBeenCalledWith("session-1", 7, "a.py#class:User", "a.py#class:User", null);
+  });
+
+  it("opens a member's comparison from its row, by B's identifier unless deleted", async () => {
+    await renderReady(traced);
+    const row = document.querySelector('[data-target="row"][data-id="method:rename"]');
+    expect(row).not.toBeNull();
+    fireEvent.contextMenu(row as Element);
+    expect(openSymbolComparison).toHaveBeenCalledWith("session-1", 7, "a.py#class:User", "a.py#class:User", {
+      id: "method:rename",
+      inTarget: true,
+    });
+  });
+
+  it("compares the focused component with Shift+Enter, and only pins with Enter", async () => {
+    await renderReady(traced);
+    fireEvent.keyDown(box(/^Admin/), { key: "Enter" });
+    expect(openSymbolComparison).not.toHaveBeenCalled();
+    fireEvent.keyDown(box(/^Admin/), { key: "Enter", shiftKey: true });
+    expect(openSymbolComparison).toHaveBeenCalledWith("session-1", 7, null, "b.py#class:Admin", null);
+  });
+
+  it("explains that an external has no source instead of opening anything", async () => {
+    useMainStore.setState({ notice: null });
+    await renderReady(traced);
+    const placeholder = document.querySelector('[data-target="node"][data-id="requests"]');
+    expect(placeholder).not.toBeNull();
+    fireEvent.contextMenu(placeholder as Element);
+    expect(openSymbolComparison).not.toHaveBeenCalled();
+    expect(useMainStore.getState().notice).toMatch(/outside the repository/);
+  });
+
+  it("compares the active outline row with Shift+Enter", async () => {
+    await renderReady(traced);
+    fireEvent.click(screen.getByRole("radio", { name: "Outline" }));
+    const tree = screen.getByRole("tree", { name: "Architecture outline" });
+    fireEvent.click(screen.getByRole("treeitem", { name: /^User/ }));
+    fireEvent.keyDown(tree, { key: "Enter", shiftKey: true });
+    expect(openSymbolComparison).toHaveBeenCalledWith("session-1", 7, "a.py#class:User", "a.py#class:User", null);
+  });
+
+  it("offers Compare code for the pinned component and each member", async () => {
+    getArchitecture.mockResolvedValue(traced);
+    useMainStore.setState({ comparison: { status: "idle" }, session: null });
+    await act(() => useArchitectureStore.getState().request("session-1", 7));
+    useArchitectureStore.getState().pin("a.py#class:User");
+    render(<ArchitectureDetails />);
+    fireEvent.click(screen.getByRole("button", { name: "Compare code" }));
+    expect(openSymbolComparison).toHaveBeenLastCalledWith("session-1", 7, "a.py#class:User", "a.py#class:User", null);
+    fireEvent.click(screen.getByRole("button", { name: "Compare code of name" }));
+    expect(openSymbolComparison).toHaveBeenLastCalledWith("session-1", 7, "a.py#class:User", "a.py#class:User", {
+      id: "field:name",
+      inTarget: true,
+    });
   });
 });
 

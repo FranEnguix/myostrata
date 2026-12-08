@@ -14,6 +14,7 @@ import type { EdgeStatus } from "../../types/generated/EdgeStatus";
 import type { RelationshipKind } from "../../types/generated/RelationshipKind";
 import { ComparisonSummary } from "../comparison/ComparisonDetails";
 import { openFileComparison } from "../comparison/windows";
+import { compareNode } from "./compare";
 import { linesText, statusText } from "./interaction";
 import { visibilityMarker } from "./model";
 import type { FocusDepth, FocusDirection } from "./neighborhood";
@@ -143,12 +144,11 @@ function NodeDetails({ node, diagram }: { node: DiagramNode; diagram: Architectu
         ) : null}
       </dl>
       <div className="button-row">
+        <button type="button" className="primary" onClick={() => compareNode(node.id)} title="Shift+Enter">
+          {t.compare.compareCode}
+        </button>
         {file && session && result ? (
-          <button
-            type="button"
-            className="primary"
-            onClick={() => void openFileComparison(session.id, result.comparisonId, file.id)}
-          >
+          <button type="button" onClick={() => void openFileComparison(session.id, result.comparisonId, file.id)}>
             {t.architecture.details.compareFile}
           </button>
         ) : null}
@@ -183,7 +183,15 @@ function NodeDetails({ node, diagram }: { node: DiagramNode; diagram: Architectu
               </code>
               {member.status !== "unchanged" && member.status !== "unknown" && member.lines ? (
                 <span className="muted small"> {linesText(member.lines)}</span>
-              ) : null}
+              ) : null}{" "}
+              <button
+                type="button"
+                className="link-button small"
+                aria-label={t.compare.compareMember(member.name)}
+                onClick={() => compareNode(node.id, { id: member.id, deleted: member.status === "deleted" })}
+              >
+                {t.compare.compareShort}
+              </button>
             </li>
           ))}
         </ul>

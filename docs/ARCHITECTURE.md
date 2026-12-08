@@ -68,6 +68,14 @@ generation. A window is Independent (its own A/B), Follow main (the main
 window's requested A/B) or Frozen (the last displayed view, kept in memory
 only and dropped when the window closes).
 
+A window compares a file pair or a declaration (optionally one member).
+Declarations are identified by their exact A and B identifiers and found
+again in later generations by identity only. Their view (`app::symbol_diff`)
+pairs the extracted spans as the symbol comparison does, widens each to whole
+original lines, diffs each excerpt separately and lays them out with their
+paths and original line numbers. The view retains its comparison generation so
+each constituent file can also be shown in full, frozen windows included.
+
 ## Static analysis
 
 Source files are parsed as data with grammars compiled into the application;

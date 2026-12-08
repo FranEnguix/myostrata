@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n/en-US";
 import type { ArchitectureDiagram } from "../../types/generated/ArchitectureDiagram";
 import type { DiagramFilters } from "./model";
+import { compareNode } from "./compare";
 import { ancestorsOf, nodeKey, outlineRows, outlineTree, type OutlineRow } from "./outline";
 import { useArchitectureStore } from "./store";
 
@@ -113,6 +114,12 @@ export function OutlineView({
         else if (current.parent) setActive(current.parent);
         break;
       case "Enter":
+        if (event.shiftKey) {
+          if (!compare(current)) return;
+        } else {
+          choose(current);
+        }
+        break;
       case " ":
         choose(current);
         break;
@@ -120,6 +127,20 @@ export function OutlineView({
         return;
     }
     event.preventDefault();
+  };
+
+  /** Opens a row's source comparison (pinning a declaration); false when it has none. */
+  const compare = (row: OutlineRow): boolean => {
+    const { item } = row;
+    if (item.type === "member") {
+      compareNode(item.node.id, { id: item.member.id, deleted: item.member.status === "deleted" });
+      return true;
+    }
+    const id = item.type === "group" ? item.group.module : item.node.id;
+    if (!id || !diagram.nodes.some((n) => n.id === id)) return false;
+    pin(id);
+    compareNode(id);
+    return true;
   };
 
   return (
@@ -131,6 +152,12 @@ export function OutlineView({
       tabIndex={0}
       aria-activedescendant={current ? domId(current.item.key) : undefined}
       onKeyDown={onKeyDown}
+      onContextMenu={(event) => {
+        // The context-menu key acts on the active row; a click on a row's own.
+        const key = (event.target as Element).closest<HTMLElement>("[data-key]")?.dataset.key;
+        const row = rows.find((r) => r.item.key === key) ?? current;
+        if (row && compare(row)) event.preventDefault();
+      }}
       onScroll={(event) => setScroll({ top: event.currentTarget.scrollTop, height: event.currentTarget.clientHeight })}
     >
       {rows.length === 0 ? <p className="muted pad">{t.architecture.allFiltered}</p> : null}
@@ -184,6 +211,7 @@ function OutlineRowView({
   return (
     <div
       id={domId(item.key)}
+      data-key={item.key}
       role="treeitem"
       aria-level={row.level}
       aria-posinset={row.position}

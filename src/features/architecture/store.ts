@@ -45,6 +45,8 @@ interface ArchitectureState {
   load: ArchitectureLoad;
   /** The last diagram shown, kept (and labeled stale) while a newer one loads. */
   shown: ArchitectureDiagram | null;
+  /** The comparison generation of `shown`. */
+  shownComparisonId: number | null;
   filters: DiagramFilters;
   /** Collapsed groups; `null` until a diagram chooses the initial set. */
   collapsed: ReadonlySet<string> | null;
@@ -111,6 +113,7 @@ export const useArchitectureStore = create<ArchitectureState>((set, get) => {
     comparisonId: null,
     load: { status: "idle" },
     shown: null,
+    shownComparisonId: null,
     filters: DEFAULT_FILTERS,
     collapsed: null,
     pinned: null,
@@ -131,7 +134,7 @@ export const useArchitectureStore = create<ArchitectureState>((set, get) => {
         sessionId,
         comparisonId,
         load: { status: "loading", comparisonId, progress: {} },
-        ...(sameSession ? {} : { shown: null, collapsed: null, pinned: null }),
+        ...(sameSession ? {} : { shown: null, shownComparisonId: null, collapsed: null, pinned: null }),
       });
       try {
         const diagram = await ipc.getArchitecture(sessionId, comparisonId, perspectiveOf(get().filters.view));
@@ -145,7 +148,7 @@ export const useArchitectureStore = create<ArchitectureState>((set, get) => {
         // A pin survives only if its component still exists.
         const pinned = state.pinned && diagram.nodes.some((n) => n.id === state.pinned) ? state.pinned : null;
         const focus = state.focus && diagram.nodes.some((n) => n.id === state.focus?.nodeId) ? state.focus : null;
-        set({ load: { status: "ready", comparisonId, diagram }, shown: diagram, pinned, focus });
+        set({ load: { status: "ready", comparisonId, diagram }, shown: diagram, shownComparisonId: comparisonId, pinned, focus });
         collapse(collapsed, openAround(diagram, pinned ? diagram.nodes.find((n) => n.id === pinned)?.group : null));
       } catch (error) {
         if (current !== request) return;
@@ -163,6 +166,7 @@ export const useArchitectureStore = create<ArchitectureState>((set, get) => {
         comparisonId: null,
         load: { status: "idle" },
         shown: null,
+        shownComparisonId: null,
         collapsed: null,
         pinned: null,
         pinnedMember: null,

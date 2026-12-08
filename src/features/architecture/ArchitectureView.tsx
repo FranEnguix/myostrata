@@ -13,6 +13,7 @@ import type { HeatMetric } from "../../types/generated/HeatMetric";
 import type { RelationshipKind } from "../../types/generated/RelationshipKind";
 import type { SourceLanguage } from "../../types/generated/SourceLanguage";
 import { DiagramLayers, DiagramMarkers } from "./DiagramLayers";
+import { compareNode, explainExternal } from "./compare";
 import { OutlineView } from "./OutlineView";
 import { GoToGroup, SearchBox } from "./SearchBox";
 import {
@@ -489,6 +490,55 @@ export function ArchitectureView() {
     }
   };
 
+  /** Opens the source comparison of a target; false when it has none. */
+  const compareAt = (target: DiagramTarget | null): boolean => {
+    if (!target) return false;
+    switch (target.type) {
+      case "node": {
+        const placed = layout?.nodes.find((n) => n.visual.id === target.id);
+        if (placed?.visual.type === "symbol") {
+          pin(target.id);
+          compareNode(target.id);
+          return true;
+        }
+        if (placed?.visual.type === "external") {
+          explainExternal(placed.visual.external);
+          return true;
+        }
+        return false;
+      }
+      case "row": {
+        const placed = layout?.nodes.find((n) => n.visual.id === target.node);
+        if (placed?.visual.type !== "symbol") return false;
+        const row = placed.visual.rows.find((r) => r.id === target.row);
+        if (!row) return false;
+        if (row.nodeId) {
+          // A module's function or value is a declaration of its own.
+          pin(row.nodeId);
+          compareNode(row.nodeId);
+        } else {
+          compareNode(placed.visual.id, { id: row.id, deleted: row.status === "deleted" });
+        }
+        return true;
+      }
+      case "group": {
+        const placed = layout?.groups.find((g) => g.group.id === target.id);
+        const module = placed?.group.moduleNode;
+        if (!module || !diagram?.nodes.some((n) => n.id === module)) return false;
+        pin(module);
+        compareNode(module);
+        return true;
+      }
+      default:
+        return false;
+    }
+  };
+
+  // Right-click, or the context-menu key on a focused element.
+  const onContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (compareAt(targetOf(event.target))) event.preventDefault();
+  };
+
   const onClick = (event: React.MouseEvent<SVGSVGElement>) => {
     if (dragged.current) {
       dragged.current = false;
@@ -536,7 +586,11 @@ export function ArchitectureView() {
       case " ": {
         const target = targetOf(event.target);
         if (!target) return;
-        activate(target);
+        if (event.key === "Enter" && event.shiftKey) {
+          if (!compareAt(target)) return;
+        } else {
+          activate(target);
+        }
         break;
       }
       default:
@@ -616,6 +670,7 @@ export function ArchitectureView() {
         data-layout={layoutStatus}
         data-error={arranged?.error ?? undefined}
         onKeyDown={onKeyDown}
+        onContextMenu={onContextMenu}
       >
         {layout && !empty ? (
           <svg

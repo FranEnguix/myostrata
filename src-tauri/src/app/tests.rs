@@ -428,3 +428,167 @@ fn architecture_is_built_once_per_generation_and_stops_when_superseded() {
         assert!(comparison.diagrams.iter().all(|d| d.get().is_none()));
     });
 }
+
+#[test]
+fn symbol_windows_show_paired_excerpts_with_original_lines() {
+    use super::dto::FileDiffContent;
+    use super::symbol_diff::{symbol_diff, MemberRef, SidePresence, SymbolSubject};
+
+    let fx = Fixture::new();
+    fx.write(
+        "Cargo.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    );
+    fx.write("src/lib.rs", "pub mod model;\npub mod ops;\n");
+    let model = "pub struct User {\n    pub name: String,\n}\n\nimpl User {\n    \
+                 pub fn new(name: String) -> Self {\n        Self { name }\n    }\n}\n";
+    let ops =
+        "use crate::model::User;\n\nimpl User {\n    pub fn greet(&self) -> String {\n        \
+               format!(\"hi {}\", self.name)\n    }\n}\n";
+    fx.write("src/model.rs", model);
+    fx.write("src/ops.rs", ops);
+    fx.commit_all("base");
+    fx.write(
+        "src/model.rs",
+        model.replace(
+            "    pub name: String,\n",
+            "    pub name: String,\n    pub age: u8,\n",
+        ),
+    );
+    fx.write("src/ops.rs", ops.replace("hi {}", "hello {}"));
+    let session = open(&fx);
+    let result = compare(&session, Endpoint::Head, Endpoint::WorkingTree);
+    block_on(async {
+        let comparison = session.comparison(result.comparison_id).await.unwrap();
+        let compared = session
+            .compared_architecture(&comparison, None)
+            .await
+            .unwrap();
+        let user = compared
+            .target
+            .architecture
+            .symbols
+            .iter()
+            .find(|s| s.symbol.name == "User")
+            .expect("User is in B");
+        let change = compared
+            .changes
+            .symbols
+            .iter()
+            .find(|c| c.target.as_deref() == Some(user.symbol.id.as_str()))
+            .unwrap();
+
+        // The whole declaration: its own lines first, then the impl blocks.
+        let subject =
+            SymbolSubject::new(&compared, change.base.clone(), change.target.clone(), None)
+                .unwrap();
+        let view = symbol_diff(&session, &comparison, &compared, &subject)
+            .await
+            .unwrap()
+            .expect("User is located");
+        assert_eq!(view.status, ChangeStatus::Modified);
+        assert_eq!(
+            (view.left, view.right),
+            (SidePresence::Present, SidePresence::Present)
+        );
+        let first = view.excerpts[0].right.as_ref().unwrap();
+        assert_eq!((first.path.as_str(), first.first_line), ("src/model.rs", 1));
+        assert!(
+            view.excerpts.iter().any(|e| e
+                .right
+                .as_ref()
+                .is_some_and(|r| r.path == "src/ops.rs" && r.first_line == 3)),
+            "{:?}",
+            view.excerpts
+        );
+        let paths: Vec<_> = view
+            .files
+            .iter()
+            .filter_map(|f| f.new_path.as_deref())
+            .collect();
+        assert_eq!(paths, ["src/model.rs", "src/ops.rs"]);
+        let FileDiffContent::Text { right, .. } = &view.content else {
+            panic!("expected text");
+        };
+        assert_eq!(right.lines.len(), view.right_numbers.len());
+        assert_eq!(right.lines[0], "pub struct User {");
+        // Lines keep their numbers in the file: `impl User` in ops.rs is line 3.
+        let at = right
+            .lines
+            .iter()
+            .rposition(|l| l == "impl User {")
+            .unwrap();
+        assert_eq!(view.right_numbers[at], 3);
+
+        // A member window shows only that member's lines.
+        let greet = user
+            .symbol
+            .members
+            .iter()
+            .find(|m| m.name == "greet")
+            .unwrap();
+        let member = SymbolSubject::new(
+            &compared,
+            change.base.clone(),
+            change.target.clone(),
+            Some(MemberRef {
+                id: greet.id.clone(),
+                in_target: true,
+            }),
+        )
+        .unwrap();
+        assert!(member.title.ends_with("User::greet"), "{}", member.title);
+        let view = symbol_diff(&session, &comparison, &compared, &member)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(view.status, ChangeStatus::Modified);
+        assert!(view
+            .excerpts
+            .iter()
+            .all(|e| e.right.as_ref().is_some_and(|r| r.path == "src/ops.rs")));
+        let FileDiffContent::Text {
+            left,
+            added,
+            removed,
+            ..
+        } = &view.content
+        else {
+            panic!("expected text");
+        };
+        assert_eq!((*added, *removed), (1, 1));
+        assert_eq!(left.lines[0], "    pub fn greet(&self) -> String {");
+        assert_eq!(view.left_numbers[0], 4);
+
+        // A new field: present in B only, all added.
+        let age = user
+            .symbol
+            .members
+            .iter()
+            .find(|m| m.name == "age")
+            .unwrap();
+        let added_member = SymbolSubject::new(
+            &compared,
+            change.base.clone(),
+            change.target.clone(),
+            Some(MemberRef {
+                id: age.id.clone(),
+                in_target: true,
+            }),
+        )
+        .unwrap();
+        let view = symbol_diff(&session, &comparison, &compared, &added_member)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(view.status, ChangeStatus::Added);
+        assert_eq!(
+            (view.left, view.right),
+            (SidePresence::Absent, SidePresence::Present)
+        );
+        assert_eq!(view.right_numbers, [3]);
+
+        // Unknown identifiers are rejected rather than substituted.
+        assert!(SymbolSubject::new(&compared, None, Some("nothing".into()), None).is_err());
+    });
+}

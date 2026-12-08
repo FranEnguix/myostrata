@@ -4,6 +4,7 @@ pub mod commands;
 pub mod dto;
 pub mod file_diff;
 pub mod session;
+pub mod symbol_diff;
 pub mod windows;
 
 #[cfg(test)]

@@ -2,7 +2,9 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { FileDiffContent } from "../../types/generated/FileDiffContent";
-import { DiffView, exactSource, maxColumns } from "./DiffView";
+import type { Excerpt } from "../../types/generated/Excerpt";
+import type { Terminator } from "../../types/generated/Terminator";
+import { DiffView, exactSource, excerptBoundaries, excerptSource, maxColumns } from "./DiffView";
 
 const content: Extract<FileDiffContent, { type: "text" }> = {
   type: "text",
@@ -116,5 +118,90 @@ describe("DiffView", () => {
       />,
     );
     expect(screen.getByRole("status")).toHaveTextContent("Binary content is not shown as text.");
+  });
+});
+
+// Two excerpts of one declaration: its own lines and an impl block further down.
+const symbolContent: Extract<FileDiffContent, { type: "text" }> = {
+  type: "text",
+  left: { lines: ["struct S {", "}", "impl S {", "}"], terminators: ["lf", "lf", "lf", "none"], bom: false },
+  right: { lines: ["struct S {", "}", "impl S {", "}"], terminators: ["lf", "lf", "lf", "lf"], bom: false },
+  rows: [
+    { left: 0, right: 0, hunk: null },
+    { left: 1, right: 1, hunk: null },
+    { left: 2, right: 2, hunk: null },
+    { left: 3, right: 3, hunk: null },
+  ],
+  hunks: [],
+  added: 0,
+  removed: 0,
+  eol: {
+    leftLf: 3,
+    leftCrlf: 0,
+    leftMissingFinalNewline: true,
+    rightLf: 4,
+    rightCrlf: 0,
+    rightMissingFinalNewline: false,
+    onlyLineEndingsDiffer: false,
+  },
+};
+const symbolExcerpts: Excerpt[] = [
+  {
+    firstRow: 0,
+    left: { path: "s.rs", firstLine: 1, lineCount: 2 },
+    right: { path: "s.rs", firstLine: 1, lineCount: 2 },
+  },
+  {
+    firstRow: 2,
+    left: { path: "s.rs", firstLine: 10, lineCount: 2 },
+    right: { path: "t.rs", firstLine: 3, lineCount: 2 },
+  },
+];
+
+describe("excerpts", () => {
+  it("copies separate excerpts each on their own lines", () => {
+    expect(excerptSource(symbolContent.left, [2, 2])).toBe("struct S {\n}\nimpl S {\n}");
+    // An excerpt ending a file without a newline still ends its own line.
+    const endOfFile = { ...symbolContent.left, terminators: ["lf", "none", "lf", "lf"] as Terminator[] };
+    expect(excerptSource(endOfFile, [2, 2])).toBe("struct S {\n}\nimpl S {\n}\n");
+  });
+
+  it("labels a new file, skipped lines and an absent side", () => {
+    expect(excerptBoundaries(symbolExcerpts, "left")).toEqual(["file", "gap"]);
+    expect(excerptBoundaries(symbolExcerpts, "right")).toEqual(["file", "file"]);
+    const contiguous: Excerpt[] = [
+      { firstRow: 0, left: { path: "a", firstLine: 1, lineCount: 2 }, right: null },
+      { firstRow: 2, left: { path: "a", firstLine: 3, lineCount: 1 }, right: null },
+    ];
+    expect(excerptBoundaries(contiguous, "left")).toEqual(["file", "contiguous"]);
+    expect(excerptBoundaries(contiguous, "right")).toEqual(["absent", "absent"]);
+  });
+
+  it("shows original line numbers and where each excerpt comes from", () => {
+    const { container } = render(
+      <DiffView
+        content={symbolContent}
+        leftLabel="A"
+        rightLabel="B"
+        leftPresent
+        rightPresent
+        mode="split"
+        wrap
+        ratio={50}
+        onRatioChange={vi.fn()}
+        numbers={{ left: [1, 2, 10, 11], right: [1, 2, 3, 4] }}
+        excerpts={symbolExcerpts}
+      />,
+    );
+    const numbers = [...container.querySelectorAll(".pane-left .line-number")].map((el) => el.textContent);
+    expect(numbers).toEqual(["1", "2", "10", "11"]);
+    const labels = screen.getAllByRole("note");
+    expect(labels).toHaveLength(2);
+    expect(labels[1]).toHaveAccessibleName("A: s.rs, lines 10–11; B: t.rs, lines 3–4");
+    expect(labels[1]).toHaveTextContent("⋯ lines 10–11");
+    expect(labels[1]).toHaveTextContent("t.rs · lines 3–4");
+    // Labels are not rows: hunk navigation and scroll anchors ignore them.
+    expect(container.querySelectorAll("[data-row]")).toHaveLength(4);
+    expect(screen.getByRole("button", { name: "Copy excerpts A" })).toBeInTheDocument();
   });
 });

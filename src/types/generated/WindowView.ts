@@ -2,12 +2,17 @@
 import type { EndpointLabel } from "./EndpointLabel";
 import type { FileDiffDto } from "./FileDiffDto";
 import type { SelectionDto } from "./SelectionDto";
+import type { SymbolDiffDto } from "./SymbolDiffDto";
 
 /**
  * One displayed, coherent comparison of a window's subject.
  */
 export type WindowView = { comparisonId: number, selection: SelectionDto, base: EndpointLabel, target: EndpointLabel, 
 /**
- * `None` when the subject is present in neither revision.
+ * A file subject's diff; `None` when it is in neither revision.
  */
-diff?: FileDiffDto | null, createdAtMs: number, };
+diff?: FileDiffDto | null, 
+/**
+ * A symbol subject's diff; `None` when it is in neither revision.
+ */
+symbol?: SymbolDiffDto | null, createdAtMs: number, };

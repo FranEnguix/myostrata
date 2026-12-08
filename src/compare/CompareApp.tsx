@@ -5,22 +5,27 @@
  */
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { endpointKey } from "../app/store";
 import { applyTheme } from "../app/theme";
+import { linesText } from "../features/architecture/interaction";
 import { FileStatusBadge, LineCountText } from "../features/comparison/ChangedFilesView";
 import { DiffView, unavailableText, type DiffMode } from "../features/comparison/DiffView";
 import { t } from "../i18n/en-US";
-import { events, ipc } from "../services/ipc";
+import { events, ipc, toAppError } from "../services/ipc";
 import type { AppError } from "../types/generated/AppError";
 import type { CompareWindowDto } from "../types/generated/CompareWindowDto";
 import type { Endpoint } from "../types/generated/Endpoint";
 import type { EndpointLabel } from "../types/generated/EndpointLabel";
+import type { FileDiffDto } from "../types/generated/FileDiffDto";
 import type { FileSideDto } from "../types/generated/FileSideDto";
 import type { ModeChange } from "../types/generated/ModeChange";
 import type { RefSnapshot } from "../types/generated/RefSnapshot";
 import type { Settings } from "../types/generated/Settings";
+import type { SidePresence } from "../types/generated/SidePresence";
+import type { SymbolDiffDto } from "../types/generated/SymbolDiffDto";
+import type { SymbolFile } from "../types/generated/SymbolFile";
 
 function formatTime(ms: number): string {
   return new Date(ms).toLocaleString("en-US", {
@@ -130,7 +135,27 @@ export function CompareApp({ label }: { label: string }) {
 
   const view = state?.view ?? null;
   const frozen = state?.frozenAtMs != null;
-  const path = state ? (state.newPath ?? state.oldPath ?? "") : "";
+  const path = state ? (state.newPath ?? state.oldPath ?? state.symbol ?? "") : "";
+  const symbol = view?.symbol ?? null;
+
+  // A symbol window shows its excerpts, or one of its files in full. The
+  // choice is kept by path across generations and never changes A/B or mode.
+  const [scope, setScope] = useState<{ oldPath: string | null; newPath: string | null } | null>(null);
+  const scopedFile = useMemo(() => (symbol && scope ? fileOf(symbol, scope) : null), [symbol, scope]);
+  const fileKey = view && scopedFile ? `${view.comparisonId}:${view.createdAtMs}:${scopedFile.index}` : null;
+  const [fileView, setFileView] = useState<{ key: string; diff: FileDiffDto | null; error: string | null } | null>(null);
+  useEffect(() => {
+    if (!fileKey || !scopedFile) return;
+    let current = true;
+    ipc.compareWindowFile(scopedFile.index).then(
+      (diff) => current && setFileView({ key: fileKey, diff, error: null }),
+      (e: unknown) => current && setFileView({ key: fileKey, diff: null, error: toAppError(e).message }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [fileKey, scopedFile]);
+  const shownFile = fileView && fileView.key === fileKey ? fileView : null;
 
   useEffect(() => {
     if (!state) return;
@@ -148,24 +173,32 @@ export function CompareApp({ label }: { label: string }) {
   };
 
   const highlight = frozen && (settings?.highlightFrozenFrames ?? true);
-  const diff = view?.diff ?? null;
-  const file = diff?.file ?? null;
+  const diff = view?.diff ?? shownFile?.diff ?? null;
+  const file = view?.diff?.file ?? null;
 
   return (
     <div className={`compare-window${frozen ? " frozen" : ""}${highlight ? " highlight-frame" : ""}`} data-window={label}>
       <header className="compare-header">
         <div className="compare-subject">
           {file ? <FileStatusBadge file={file} /> : null}
+          {symbol && symbol.status !== "unchanged" ? (
+            <span className={`status-badge status-${symbol.status}`} title={t.architecture.status[symbol.status]}>
+              {t.architecture.badge[symbol.status]}
+            </span>
+          ) : null}
           <h1 className="compare-path">
             {state?.oldPath && state.newPath && state.oldPath !== state.newPath ? (
               <>
                 <span className="muted">{state.oldPath}</span> → {state.newPath}
               </>
+            ) : symbol ? (
+              symbolTitle(symbol)
             ) : (
               path
             )}
           </h1>
           {file ? <LineCountText file={file} /> : null}
+          {symbol ? <SymbolFacts symbol={symbol} /> : null}
           <span className="toolbar-spacer" />
           {frozen && state?.frozenAtMs != null ? (
             <span className="frozen-label" title={t.compare.frozenHint}>
@@ -215,6 +248,25 @@ export function CompareApp({ label }: { label: string }) {
             />
           ) : null}
           <span className="toolbar-spacer" />
+          {symbol && symbol.files.length > 0 ? (
+            <label className="compare-scope">
+              {t.compare.scope}{" "}
+              <select
+                value={scopedFile ? String(scopedFile.index) : "symbol"}
+                onChange={(e) => {
+                  const chosen = symbol.files.find((f) => String(f.index) === e.target.value);
+                  setScope(chosen ? { oldPath: chosen.oldPath ?? null, newPath: chosen.newPath ?? null } : null);
+                }}
+              >
+                <option value="symbol">{t.compare.symbolDiff}</option>
+                {symbol.files.map((f) => (
+                  <option key={f.index} value={String(f.index)}>
+                    {t.compare.fullFileOf(filePairText(f))}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <div className="segmented" role="group" aria-label={t.diff.layout}>
             {(["left", "split", "right"] as const).map((m) => (
               <button
@@ -248,6 +300,32 @@ export function CompareApp({ label }: { label: string }) {
       <main className="compare-body" aria-busy={busy}>
         {!view ? (
           <p className="empty-state muted">{busy ? t.common.loading : null}</p>
+        ) : symbol && !scopedFile ? (
+          <DiffView
+            content={symbol.content}
+            leftLabel={symbolPaneLabel("A", view.base, symbol, "left")}
+            rightLabel={symbolPaneLabel("B", view.target, symbol, "right")}
+            leftPresent={symbol.left === "present"}
+            rightPresent={symbol.right === "present"}
+            leftMissing={missingText("A", symbol.left)}
+            rightMissing={missingText("B", symbol.right)}
+            mode={mode}
+            wrap={wrap}
+            ratio={ratio}
+            onRatioChange={setRatio}
+            globalShortcuts
+            leftPath={symbol.excerpts.find((e) => e.left)?.left?.path}
+            rightPath={symbol.excerpts.find((e) => e.right)?.right?.path}
+            numbers={{ left: symbol.leftNumbers, right: symbol.rightNumbers }}
+            excerpts={symbol.excerpts}
+          />
+        ) : scopedFile && !shownFile ? (
+          <p className="empty-state muted">{t.common.loading}</p>
+        ) : scopedFile && shownFile?.error ? (
+          <div className="empty-state" role="status">
+            <p>{t.compare.fileUnavailable}</p>
+            <p className="muted">{shownFile.error}</p>
+          </div>
         ) : diff ? (
           <DiffView
             content={diff.content}
@@ -265,7 +343,7 @@ export function CompareApp({ label }: { label: string }) {
           />
         ) : (
           <div className="empty-state" role="status">
-            <p>{t.compare.notInEither}</p>
+            <p>{state?.symbol ? t.compare.componentNotInEither : t.compare.notInEither}</p>
             <p className="muted">
               A · {view.base.title} — B · {view.target.title}
             </p>
@@ -276,16 +354,70 @@ export function CompareApp({ label }: { label: string }) {
   );
 }
 
-/** Sticky pane header: endpoint, commit or capture time, path and presence. */
-function paneLabel(marker: "A" | "B", label: EndpointLabel, side: FileSideDto | null | undefined): string {
+/** The endpoint as pane headers show it: ref and commit, or capture time. */
+function endpointIdentity(label: EndpointLabel): string {
   const local = label.endpoint.kind === "workingTree" || label.endpoint.kind === "index";
-  const identity = label.unborn
+  return label.unborn
     ? t.endpoints.noCommits
     : local
       ? `${label.title} (${formatTime(label.capturedAtMs)})`
       : label.commit && label.commit.slice(0, 7) !== label.title
         ? `${label.title} ${label.commit.slice(0, 7)}`
         : label.title;
+}
+
+/** The symbol's full name, with the member for a member window. */
+function symbolTitle(symbol: SymbolDiffDto): string {
+  if (!symbol.member) return symbol.qualifiedName;
+  return `${symbol.qualifiedName}${symbol.language === "rust" ? "::" : "."}${symbol.member.name}`;
+}
+
+/** Status details next to a symbol's name: rename, move, counts and warnings. */
+function SymbolFacts({ symbol }: { symbol: SymbolDiffDto }) {
+  const facts: string[] = [];
+  if (symbol.formerQualifiedName) facts.push(t.architecture.renamed(symbol.formerQualifiedName));
+  if (symbol.status !== "unchanged" && symbol.status !== "unknown") facts.push(linesText(symbol.lines));
+  return (
+    <>
+      {facts.length > 0 ? <span className="muted small">{facts.join(" · ")}</span> : null}
+      {symbol.structural ? <span className="compare-warning">{t.architecture.structural}</span> : null}
+      {symbol.partial ? <span className="compare-warning">⚠ {t.architecture.partial}</span> : null}
+      {symbol.left === "unknown" ? <span className="compare-warning">{t.compare.unknownSide("A")}</span> : null}
+      {symbol.right === "unknown" ? <span className="compare-warning">{t.compare.unknownSide("B")}</span> : null}
+    </>
+  );
+}
+
+/** The file the scope names in this generation, by either path. */
+function fileOf(symbol: SymbolDiffDto, scope: { oldPath: string | null; newPath: string | null }): SymbolFile | null {
+  return (
+    symbol.files.find((f) => scope.newPath !== null && f.newPath === scope.newPath) ??
+    symbol.files.find((f) => scope.oldPath !== null && f.oldPath === scope.oldPath) ??
+    null
+  );
+}
+
+function filePairText(file: SymbolFile): string {
+  const { oldPath, newPath } = file;
+  if (oldPath && newPath && oldPath !== newPath) return `${oldPath} → ${newPath}`;
+  return newPath ?? oldPath ?? "";
+}
+
+function missingText(marker: "A" | "B", presence: SidePresence): string {
+  return presence === "unknown" ? `${t.common.unavailable} (${marker})` : t.diff.notPresent(marker);
+}
+
+/** Sticky pane header of a symbol: endpoint, the excerpts' paths and presence. */
+function symbolPaneLabel(marker: "A" | "B", label: EndpointLabel, symbol: SymbolDiffDto, side: "left" | "right"): string {
+  const presence = symbol[side];
+  const paths = [...new Set(symbol.excerpts.flatMap((e) => (e[side] ? [e[side].path] : [])))];
+  const where = presence === "present" ? paths.join(", ") : missingText(marker, presence);
+  return `${marker} · ${endpointIdentity(label)} · ${where}`;
+}
+
+/** Sticky pane header: endpoint, commit or capture time, path and presence. */
+function paneLabel(marker: "A" | "B", label: EndpointLabel, side: FileSideDto | null | undefined): string {
+  const identity = endpointIdentity(label);
   const where = side ? side.path : t.diff.notPresent(marker);
   const unavailable = side?.unavailable ? ` — ${unavailableText(side.unavailable)}` : "";
   return `${marker} · ${identity} · ${where}${unavailable}`;

@@ -1256,31 +1256,7 @@ where
                 .get(span.file as usize)
                 .map(|f| f.path.as_str())
         };
-        let mut groups: BTreeMap<Option<&str>, (Vec<&SourceSpan>, Vec<&SourceSpan>)> =
-            BTreeMap::new();
-        for span in a {
-            groups.entry(path_a(span)).or_default().0.push(span);
-        }
-        for span in b {
-            groups.entry(path_b(span)).or_default().1.push(span);
-        }
-        // Spans pair within a file first, then across files (a declaration
-        // moved to another file), in order.
-        let mut pairs: Vec<(&SourceSpan, &SourceSpan)> = Vec::new();
-        let (mut left_rest, mut right_rest) = (Vec::new(), Vec::new());
-        for (left, right) in groups.values() {
-            let common = left.len().min(right.len());
-            pairs.extend(
-                left[..common]
-                    .iter()
-                    .copied()
-                    .zip(right[..common].iter().copied()),
-            );
-            left_rest.extend_from_slice(&left[common..]);
-            right_rest.extend_from_slice(&right[common..]);
-        }
-        let common = left_rest.len().min(right_rest.len());
-        pairs.extend(left_rest.drain(..common).zip(right_rest.drain(..common)));
+        let (pairs, left_rest, right_rest) = pair_spans(a, b, path_a, path_b);
         let mut identical = left_rest.is_empty() && right_rest.is_empty();
         let mut removed = span_lines(left_rest);
         let mut added = span_lines(right_rest);
@@ -1312,12 +1288,9 @@ where
         Some((identical, counted.then_some(LineCounts { added, removed })))
     }
 
-    /// Members paired by identifier, then by a unique kind, name and
-    /// signature, then by a unique kind and name (a changed signature is a
-    /// modification). Members whose kind and name repeat (overloads) pair by
-    /// identifier only with an unchanged signature, since occurrence numbers
-    /// are positional, and never by name alone. The rest are added or
-    /// removed. Only changed members are returned.
+    /// Members paired as [`pair_members`] does; a changed signature is a
+    /// modification. The rest are added or removed. Only changed members
+    /// are returned.
     fn compare_members(
         &self,
         a: &[Member],
@@ -1325,42 +1298,11 @@ where
         renames: &[(&str, &str)],
         limited: &mut bool,
     ) -> Vec<MemberChange> {
-        fn count(members: &[Member]) -> HashMap<(MemberKind, &str), usize> {
-            let mut counts: HashMap<(MemberKind, &str), usize> = HashMap::new();
-            for member in members {
-                *counts
-                    .entry((member.kind, member.name.as_str()))
-                    .or_default() += 1;
-            }
-            counts
-        }
-        let (a_count, b_count) = (count(a), count(b));
-        let repeated = |m: &Member| {
-            let key = (m.kind, m.name.as_str());
-            a_count.get(&key).copied().unwrap_or(0) > 1
-                || b_count.get(&key).copied().unwrap_or(0) > 1
-        };
-        let mut a_pair: Vec<Option<usize>> = vec![None; a.len()];
+        let a_pair = pair_members(a, b);
         let mut b_taken = vec![false; b.len()];
-        let b_ids: HashMap<&str, usize> = b
-            .iter()
-            .enumerate()
-            .map(|(j, m)| (m.id.as_str(), j))
-            .collect();
-        for (i, member) in a.iter().enumerate() {
-            if let Some(&j) = b_ids.get(member.id.as_str()) {
-                if !b_taken[j] && (!repeated(member) || member.signature == b[j].signature) {
-                    a_pair[i] = Some(j);
-                    b_taken[j] = true;
-                }
-            }
+        for j in a_pair.iter().flatten() {
+            b_taken[*j] = true;
         }
-        pair_unique(a, b, &mut a_pair, &mut b_taken, |m| {
-            Some((m.kind, m.name.clone(), m.signature.clone()))
-        });
-        pair_unique(a, b, &mut a_pair, &mut b_taken, |m| {
-            (!repeated(m)).then(|| (m.kind, m.name.clone()))
-        });
         let pairs: Vec<(usize, Option<usize>)> = a_pair.into_iter().enumerate().collect();
         let mut changes = Vec::new();
         for (i, j) in pairs {
@@ -1408,6 +1350,90 @@ where
         }
         changes
     }
+}
+
+/// Corresponding spans of two versions of a declaration or member: within
+/// a file first (`path_a` maps A's paths to B's for moved files), then
+/// across files (a block moved to another file), each in the order given.
+/// Returns the pairs and the unpaired spans of A and of B.
+#[allow(clippy::type_complexity)]
+pub fn pair_spans<'s, 'p>(
+    a: &'s [SourceSpan],
+    b: &'s [SourceSpan],
+    path_a: impl Fn(&SourceSpan) -> Option<&'p str>,
+    path_b: impl Fn(&SourceSpan) -> Option<&'p str>,
+) -> (
+    Vec<(&'s SourceSpan, &'s SourceSpan)>,
+    Vec<&'s SourceSpan>,
+    Vec<&'s SourceSpan>,
+) {
+    let mut groups: BTreeMap<Option<&str>, (Vec<&SourceSpan>, Vec<&SourceSpan>)> = BTreeMap::new();
+    for span in a {
+        groups.entry(path_a(span)).or_default().0.push(span);
+    }
+    for span in b {
+        groups.entry(path_b(span)).or_default().1.push(span);
+    }
+    let mut pairs: Vec<(&SourceSpan, &SourceSpan)> = Vec::new();
+    let (mut left_rest, mut right_rest) = (Vec::new(), Vec::new());
+    for (left, right) in groups.values() {
+        let common = left.len().min(right.len());
+        pairs.extend(
+            left[..common]
+                .iter()
+                .copied()
+                .zip(right[..common].iter().copied()),
+        );
+        left_rest.extend_from_slice(&left[common..]);
+        right_rest.extend_from_slice(&right[common..]);
+    }
+    let common = left_rest.len().min(right_rest.len());
+    pairs.extend(left_rest.drain(..common).zip(right_rest.drain(..common)));
+    (pairs, left_rest, right_rest)
+}
+
+/// For each member of `a`, its counterpart in `b`, if any. Members pair by
+/// identifier, then by a unique kind, name and signature, then by a unique
+/// kind and name. Members whose kind and name repeat (overloads) pair by
+/// identifier only with an unchanged signature, since occurrence numbers
+/// are positional, and never by name alone.
+pub fn pair_members(a: &[Member], b: &[Member]) -> Vec<Option<usize>> {
+    fn count(members: &[Member]) -> HashMap<(MemberKind, &str), usize> {
+        let mut counts: HashMap<(MemberKind, &str), usize> = HashMap::new();
+        for member in members {
+            *counts
+                .entry((member.kind, member.name.as_str()))
+                .or_default() += 1;
+        }
+        counts
+    }
+    let (a_count, b_count) = (count(a), count(b));
+    let repeated = |m: &Member| {
+        let key = (m.kind, m.name.as_str());
+        a_count.get(&key).copied().unwrap_or(0) > 1 || b_count.get(&key).copied().unwrap_or(0) > 1
+    };
+    let mut a_pair: Vec<Option<usize>> = vec![None; a.len()];
+    let mut b_taken = vec![false; b.len()];
+    let b_ids: HashMap<&str, usize> = b
+        .iter()
+        .enumerate()
+        .map(|(j, m)| (m.id.as_str(), j))
+        .collect();
+    for (i, member) in a.iter().enumerate() {
+        if let Some(&j) = b_ids.get(member.id.as_str()) {
+            if !b_taken[j] && (!repeated(member) || member.signature == b[j].signature) {
+                a_pair[i] = Some(j);
+                b_taken[j] = true;
+            }
+        }
+    }
+    pair_unique(a, b, &mut a_pair, &mut b_taken, |m| {
+        Some((m.kind, m.name.clone(), m.signature.clone()))
+    });
+    pair_unique(a, b, &mut a_pair, &mut b_taken, |m| {
+        (!repeated(m)).then(|| (m.kind, m.name.clone()))
+    });
+    a_pair
 }
 
 /// Pairs members whose key is unique among the unpaired on both sides.

@@ -52,18 +52,18 @@ recorded manual evidence), `blocked` (with the reason).
 |---|---|---|
 | Combined/base/target/changed views and filters | in progress | views and language, status, relationship-kind and external filters done; group/path filter pending |
 | ELK layout in a worker, layout validation | in progress | worker, superseding, validation exposed as `data-layout`; preferred positions and manual arrangement pending |
-| Hover, pin, details panel, search, group navigation | in progress | hover highlight, tooltips, pin, details with related-symbol links, search (Ctrl+K) with filter changes reported, Go to group done; right-click comparison pending symbol windows |
+| Hover, pin, details panel, search, group navigation | done | hover highlight, tooltips, pin, details with related-symbol links, search (Ctrl+K) with filter changes reported, Go to group; right-click, Shift+Enter, the context-menu key and `Compare code` open symbol and member comparisons (also from the outline); externals explain that they have no source |
 | Semantic zoom, group collapse, visible-node budget | in progress | overview below 0.4×, member rows from 0.85×, both with hysteresis; level lock; collapse/expand; budget enforced by collapsing with a notice; offscreen culling; budget setting arrives with the Settings UI |
 | Dependency neighborhood focus | done | both, incoming or outgoing; depth 1, 2 or all; breadth-first with a visited set over the view's shown relationships; large neighborhoods aggregate by the budget |
 | Heat map and legends | done | changed lines, members or relations; remembered in settings; linear tint with theme floors; legend with range and scope |
-| Themes, accessibility, keyboard support | in progress | outline tree alternative (WAI-ARIA tree, windowed) synchronized with the pin; Reduce dimming setting; diagram keys F, +, −, arrows, Enter/Space, Escape; named boxes and controls; manual contrast and screen-reader checks pending |
+| Themes, accessibility, keyboard support | in progress | outline tree alternative (WAI-ARIA tree, windowed) synchronized with the pin; Reduce dimming setting; diagram keys F, +, −, arrows, Enter/Space, Shift+Enter, Escape; named boxes and controls; manual contrast and screen-reader checks pending |
 
 ## Phase 5 — Native comparison windows
 
 | Item | Status | Notes |
 |---|---|---|
-| Multiple nonmodal windows bound to backend sessions | in progress | file subjects done; symbol subjects need Phase 3 |
-| Symbol, member and file diffs with aligned rows | in progress | file diffs done |
+| Multiple nonmodal windows bound to backend sessions | done | file, symbol and member subjects; each later generation finds its subject by exact identifiers only |
+| Symbol, member and file diffs with aligned rows | done | exact extracted spans widened to whole original lines, paired like the comparison pairs them, diffed per excerpt with original line numbers, labeled file boundaries and ellipses; full-file view of each constituent file from the displayed generation; absent and unknown sides distinguished |
 | Hunk navigation, Left/Split/Right, wrapping, copy fidelity | in progress | offline highlighting and block virtualization done; manual window checks pending |
 | Independent, follow and frozen modes with frame highlight | in progress | automatic live updates arrive with Phase 6 |
 
@@ -118,6 +118,9 @@ their reason.
 | 2026-12-08 | Text diffs compare exact bytes; with `core.autocrlf` a `HEAD → Working tree` diff can show line-ending-only changes, labelled as such | The specification forbids silent newline normalization; Git's conversion is not applied implicitly |
 | 2026-12-08 | A frozen comparison window keeps the rendered diff (text and labels) in memory rather than a reference to live snapshots | The frozen view must stay byte-identical even if caches are evicted or files change |
 | 2026-12-08 | Comparison windows track a file subject by exact path identity (same pair, then same side, then other side) | Paths are unique per side, so the match is never ambiguous |
+| 2026-12-08 | Symbol windows track their subject by exact identifiers (same pair, then B's, then A's, then either on the other side), and members by identifier paired as the comparison pairs them | Identifiers are unique per side; a name match could silently substitute a different declaration |
+| 2026-12-08 | Symbol excerpts show the whole original lines around each span, each excerpt diffed on its own and labeled with its path and line range | Partial first lines would lose indentation, and diffing joined excerpts would present separate blocks as contiguous source |
+| 2026-12-08 | A symbol view keeps its comparison generation (immutable snapshots) so `Full file` works in frozen windows too | Content is captured or addressed by object ID, so the retained generation shows exactly what was frozen |
 | 2026-12-08 | Files nested deeper than 1,024 syntax levels are not analyzed, and extraction runs on threads with a 64 MiB stack | Extraction walks declarations recursively; the bound makes stack use independent of untrusted input |
 | 2026-12-08 | Extracted models are cached by content, path and grammar rather than content alone | Identifiers embed the path; a renamed file is parsed again, which is rare and always correct |
 | 2026-12-08 | Modules and namespaces change through their rows (free functions and values) and relationships, not through every byte they enclose | Nested declarations are components of their own; comparing the enclosing text would mark every module touched by any change and count lines twice |

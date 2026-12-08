@@ -237,20 +237,7 @@ impl RepoSession {
         progress: Option<ArchitectureProgress>,
     ) -> AppResult<Arc<ArchitectureDiagram>> {
         let cancel = comparison.cancel.clone();
-        let compared = comparison
-            .architecture
-            .get_or_try_init(|| async {
-                let (base, target, changes) = self
-                    .analyze_comparison(comparison, cancel.clone(), progress)
-                    .await?;
-                Ok::<_, AppError>(Arc::new(ComparedArchitecture {
-                    base,
-                    target,
-                    changes,
-                }))
-            })
-            .await?
-            .clone();
+        let compared = self.compared_architecture(comparison, progress).await?;
         let diagram = comparison.diagrams[perspective.index()]
             .get_or_try_init(|| async {
                 let diagram = tokio::task::spawn_blocking(move || {
@@ -270,6 +257,31 @@ impl RepoSession {
             })
             .await?;
         Ok(diagram.clone())
+    }
+
+    /// Both analyses of a comparison generation and their symbol-level
+    /// comparison, computed once per generation and shared by every caller
+    /// (the diagram and comparison windows).
+    pub async fn compared_architecture(
+        &self,
+        comparison: &Comparison,
+        progress: Option<ArchitectureProgress>,
+    ) -> AppResult<Arc<ComparedArchitecture>> {
+        let cancel = comparison.cancel.clone();
+        Ok(comparison
+            .architecture
+            .get_or_try_init(|| async {
+                let (base, target, changes) = self
+                    .analyze_comparison(comparison, cancel.clone(), progress)
+                    .await?;
+                Ok::<_, AppError>(Arc::new(ComparedArchitecture {
+                    base,
+                    target,
+                    changes,
+                }))
+            })
+            .await?
+            .clone())
     }
 
     async fn analyze_comparison(

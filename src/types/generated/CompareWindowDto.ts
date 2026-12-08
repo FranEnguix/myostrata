@@ -3,7 +3,15 @@ import type { LiveMode } from "./LiveMode";
 import type { SelectionDto } from "./SelectionDto";
 import type { WindowView } from "./WindowView";
 
-export type CompareWindowDto = { sessionId: string, oldPath?: string | null, newPath?: string | null, mode: LiveMode, 
+export type CompareWindowDto = { sessionId: string, 
+/**
+ * A file subject's paths.
+ */
+oldPath?: string | null, newPath?: string | null, 
+/**
+ * A symbol subject's full name when the window was opened.
+ */
+symbol?: string | null, mode: LiveMode, 
 /**
  * Set while frozen: when the displayed view was pinned.
  */

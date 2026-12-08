@@ -16,6 +16,7 @@ use ts_rs::TS;
 use super::commands::require_main;
 use super::dto::{FileDiffDto, SelectionDto};
 use super::file_diff::file_diff;
+use super::symbol_diff::{symbol_diff, MemberRef, SymbolDiffDto, SymbolSubject};
 use super::AppState;
 use crate::comparison::files::FileChange;
 use crate::comparison::{Comparison, EndpointLabel};
@@ -57,14 +58,36 @@ pub enum ModeChange {
     Unfreeze,
 }
 
-/// The file pair a window compares, identified by exact repository paths.
+/// What a window compares.
 #[derive(Debug, Clone)]
-struct Subject {
+enum Subject {
+    File(FilePair),
+    Symbol(SymbolSubject),
+}
+
+impl Subject {
+    /// The name shown in the window list and title.
+    fn title(&self) -> String {
+        match self {
+            Self::File(pair) => pair
+                .new
+                .as_ref()
+                .or(pair.old.as_ref())
+                .map(RepoPath::display)
+                .unwrap_or_default(),
+            Self::Symbol(symbol) => symbol.title.clone(),
+        }
+    }
+}
+
+/// A file pair, identified by exact repository paths.
+#[derive(Debug, Clone)]
+struct FilePair {
     old: Option<RepoPath>,
     new: Option<RepoPath>,
 }
 
-impl Subject {
+impl FilePair {
     fn of(change: &FileChange) -> Self {
         Self {
             old: change.old_path.clone(),
@@ -97,11 +120,19 @@ pub struct WindowView {
     pub selection: SelectionDto,
     pub base: EndpointLabel,
     pub target: EndpointLabel,
-    /// `None` when the subject is present in neither revision.
+    /// A file subject's diff; `None` when it is in neither revision.
     #[ts(optional = nullable)]
     pub diff: Option<FileDiffDto>,
+    /// A symbol subject's diff; `None` when it is in neither revision.
+    #[ts(optional = nullable)]
+    pub symbol: Option<SymbolDiffDto>,
     #[ts(type = "number")]
     pub created_at_ms: i64,
+    /// The displayed generation of a symbol view, kept (immutable, also
+    /// while frozen) to show its files in full on request.
+    #[serde(skip)]
+    #[ts(skip)]
+    comparison: Option<Arc<Comparison>>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -109,10 +140,14 @@ pub struct WindowView {
 #[ts(export)]
 pub struct CompareWindowDto {
     pub session_id: String,
+    /// A file subject's paths.
     #[ts(optional = nullable)]
     pub old_path: Option<String>,
     #[ts(optional = nullable)]
     pub new_path: Option<String>,
+    /// A symbol subject's full name when the window was opened.
+    #[ts(optional = nullable)]
+    pub symbol: Option<String>,
     pub mode: LiveMode,
     /// Set while frozen: when the displayed view was pinned.
     #[ts(optional, type = "number")]
@@ -129,6 +164,7 @@ pub struct CompareWindowDto {
 #[ts(export)]
 pub struct CompareWindowSummary {
     pub label: String,
+    /// The file path or the symbol's full name.
     pub path: String,
     pub mode: LiveMode,
     pub frozen: bool,
@@ -156,10 +192,19 @@ impl CompareWindow {
             (None, LiveMode::Independent) => self.selection.clone(),
             _ => displayed.unwrap_or_else(|| self.selection.clone()),
         };
+        let (old_path, new_path, symbol) = match &self.subject {
+            Subject::File(pair) => (
+                pair.old.as_ref().map(RepoPath::display),
+                pair.new.as_ref().map(RepoPath::display),
+                None,
+            ),
+            Subject::Symbol(symbol) => (None, None, Some(symbol.title.clone())),
+        };
         CompareWindowDto {
             session_id: self.session_id.clone(),
-            old_path: self.subject.old.as_ref().map(RepoPath::display),
-            new_path: self.subject.new.as_ref().map(RepoPath::display),
+            old_path,
+            new_path,
+            symbol,
             mode: self.mode,
             frozen_at_ms: self.frozen_at_ms,
             selection: requested.into(),
@@ -218,13 +263,7 @@ impl WindowRegistry {
             .iter()
             .map(|(label, w)| CompareWindowSummary {
                 label: label.clone(),
-                path: w
-                    .subject
-                    .new
-                    .as_ref()
-                    .or(w.subject.old.as_ref())
-                    .map(RepoPath::display)
-                    .unwrap_or_default(),
+                path: w.subject.title(),
                 mode: w.mode,
                 frozen: w.frozen_at_ms.is_some(),
             })
@@ -272,9 +311,44 @@ pub async fn open_file_comparison(
         .files
         .get(usize::try_from(file_id).unwrap_or(usize::MAX))
         .ok_or_else(|| AppError::invalid_argument("Unknown file in this comparison."))?;
-    let subject = Subject::of(change);
-    let path = change.display_path();
+    let subject = Subject::File(FilePair::of(change));
+    open_window(&app, &window, &state, &session.id, comparison, subject)
+}
 
+/// Opens a comparison window for one declaration of a main-window
+/// comparison (its exact A and B identifiers, as the diagram gives them),
+/// or for one of its members.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn open_symbol_comparison(
+    app: AppHandle,
+    window: Window,
+    state: State<'_, AppState>,
+    session_id: String,
+    comparison_id: u32,
+    base: Option<String>,
+    target: Option<String>,
+    member: Option<MemberRef>,
+) -> AppResult<String> {
+    require_main(&window)?;
+    let session = state.session(&session_id).await?;
+    let comparison = session.comparison(comparison_id).await?;
+    let compared = session.compared_architecture(&comparison, None).await?;
+    let subject = Subject::Symbol(SymbolSubject::new(&compared, base, target, member)?);
+    open_window(&app, &window, &state, &session.id, comparison, subject)
+}
+
+/// Registers a window for `subject` and creates it, cascaded from the main
+/// window. Its first view reuses `comparison`, what the user clicked.
+fn open_window(
+    app: &AppHandle,
+    window: &Window,
+    state: &AppState,
+    session_id: &str,
+    comparison: Arc<Comparison>,
+    subject: Subject,
+) -> AppResult<String> {
+    let title = subject.title();
     let label = format!("{COMPARE_PREFIX}{}", uuid::Uuid::new_v4().simple());
     let slot = {
         let mut windows = state.windows.lock();
@@ -288,7 +362,7 @@ pub async fn open_file_comparison(
         windows.insert(
             label.clone(),
             CompareWindow {
-                session_id: session.id.clone(),
+                session_id: session_id.to_owned(),
                 subject,
                 mode: LiveMode::Independent,
                 frozen_at_ms: None,
@@ -302,9 +376,9 @@ pub async fn open_file_comparison(
         slot
     };
 
-    let geometry = Geometry::cascade(&window, slot);
-    let built = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
-        .title(format!("{path} — Myostrata"))
+    let geometry = Geometry::cascade(window, slot);
+    let built = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html".into()))
+        .title(format!("{title} — Myostrata"))
         .inner_size(geometry.width, geometry.height)
         .min_inner_size(geometry.min_width, geometry.min_height)
         .position(geometry.x, geometry.y)
@@ -432,6 +506,35 @@ pub async fn compare_window_refs(
     Ok((*session.refs().await).clone())
 }
 
+/// One of the displayed symbol's files in full, from the displayed
+/// generation (frozen windows included); never recomputes the view.
+#[tauri::command]
+pub async fn compare_window_file(
+    window: Window,
+    state: State<'_, AppState>,
+    index: u32,
+) -> AppResult<FileDiffDto> {
+    let label = compare_label(&window)?;
+    let (session_id, comparison) = state
+        .windows
+        .with(label, |w| {
+            let view = w.view.as_ref()?;
+            let listed = view
+                .symbol
+                .as_ref()
+                .is_some_and(|s| s.files.iter().any(|f| f.index == index));
+            listed
+                .then(|| view.comparison.clone())
+                .flatten()
+                .map(|comparison| (w.session_id.clone(), comparison))
+        })?
+        .ok_or_else(|| {
+            AppError::invalid_argument("This file is not part of the displayed comparison.")
+        })?;
+    let session = state.session(&session_id).await?;
+    file_diff(&session, &comparison, index as usize).await
+}
+
 #[tauri::command]
 pub async fn list_compare_windows(
     window: Window,
@@ -518,9 +621,20 @@ async fn load(state: &AppState, label: &str, refresh: bool) -> AppResult<Compare
         Some(comparison) if comparison.selection == selection => comparison,
         _ => session.compare_detached(selection, token.clone()).await?,
     };
-    let diff = match subject.locate(&comparison) {
-        Some(index) => Some(file_diff(&session, &comparison, index).await?),
-        None => None,
+    let (diff, symbol, retained) = match &subject {
+        Subject::File(pair) => match pair.locate(&comparison) {
+            Some(index) => (
+                Some(file_diff(&session, &comparison, index).await?),
+                None,
+                None,
+            ),
+            None => (None, None, None),
+        },
+        Subject::Symbol(subject) => {
+            let compared = session.compared_architecture(&comparison, None).await?;
+            let symbol = symbol_diff(&session, &comparison, &compared, subject).await?;
+            (None, symbol, Some(comparison.clone()))
+        }
     };
     let view = Arc::new(WindowView {
         comparison_id: comparison.id,
@@ -528,7 +642,9 @@ async fn load(state: &AppState, label: &str, refresh: bool) -> AppResult<Compare
         base: comparison.base_label.clone(),
         target: comparison.target_label.clone(),
         diff,
+        symbol,
         created_at_ms: comparison.created_at_ms,
+        comparison: retained,
     });
 
     state.windows.with(label, |w| {
@@ -667,7 +783,7 @@ mod tests {
 
     #[test]
     fn subject_prefers_exact_pair_then_target_path() {
-        let subject = Subject::of(&change(Some("a.rs"), Some("b.rs")));
+        let subject = FilePair::of(&change(Some("a.rs"), Some("b.rs")));
         let exact = comparison(vec![
             change(Some("a.rs"), Some("a.rs")),
             change(Some("a.rs"), Some("b.rs")),
@@ -682,7 +798,7 @@ mod tests {
 
     #[test]
     fn subject_falls_back_to_the_other_side_and_reports_absence() {
-        let deleted = Subject::of(&change(Some("gone.rs"), None));
+        let deleted = FilePair::of(&change(Some("gone.rs"), None));
         let restored = comparison(vec![change(None, Some("gone.rs"))]);
         assert_eq!(deleted.locate(&restored), Some(0));
         let elsewhere = comparison(vec![change(Some("x.rs"), Some("x.rs"))]);
