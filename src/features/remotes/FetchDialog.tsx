@@ -40,6 +40,7 @@ function Update({ update }: { update: RefUpdate }) {
 export function FetchDialog({ onClose }: { onClose: () => void }) {
   const sessionId = useMainStore((s) => s.session?.id);
   const refresh = useMainStore((s) => s.refresh);
+  const openSettings = useMainStore((s) => s.openSettings);
   const [remotes, setRemotes] = useState<RemoteDto[]>([]);
   const [chosen, setChosen] = useState<string | null>(null);
   const [state, setState] = useState<Phase>({ phase: "loading" });
@@ -164,10 +165,24 @@ export function FetchDialog({ onClose }: { onClose: () => void }) {
         </ul>
       ) : null}
       {updates.some((u) => u.change === "rejected") ? <p className="muted">{t.fetch.rejectedHint}</p> : null}
+      {state.phase === "done" && state.result.tokenScope ? (
+        <p className="muted">{t.fetch.tokenUsed(state.result.tokenScope)}</p>
+      ) : null}
       {error ? (
         <div role="alert">
           <p className="error-text">{error.code === "CANCELLED" ? t.fetch.cancelled : error.message}</p>
           {error.details && error.code !== "CANCELLED" ? <pre className="error-details">{error.details}</pre> : null}
+          {error.code === "AUTHENTICATION_REQUIRED" ? (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                openSettings("accounts");
+              }}
+            >
+              {t.fetch.openAccounts}
+            </button>
+          ) : null}
         </div>
       ) : null}
     </Modal>

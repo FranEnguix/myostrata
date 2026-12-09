@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { t } from "../i18n/en-US";
 import { GitMissing } from "../features/repository/GitMissing";
 import { WelcomeScreen } from "../features/repository/WelcomeScreen";
+import { SettingsDialog } from "../features/settings/SettingsDialog";
 import { useMainStore } from "./store";
 import { Workspace } from "./Workspace";
 
@@ -11,10 +12,23 @@ export function App() {
   const fatalError = useMainStore((s) => s.fatalError);
   const session = useMainStore((s) => s.session);
   const init = useMainStore((s) => s.init);
+  const settingsSection = useMainStore((s) => s.settingsSection);
+  const openSettings = useMainStore((s) => s.openSettings);
 
   useEffect(() => {
     void init();
   }, [init]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key === ",") {
+        event.preventDefault();
+        openSettings();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openSettings]);
 
   if (fatalError) {
     return (
@@ -37,5 +51,10 @@ export function App() {
   if (environment.gitError) {
     return <GitMissing error={environment.gitError} />;
   }
-  return session ? <Workspace /> : <WelcomeScreen />;
+  return (
+    <>
+      {session ? <Workspace /> : <WelcomeScreen />}
+      {settingsSection ? <SettingsDialog section={settingsSection} /> : null}
+    </>
+  );
 }

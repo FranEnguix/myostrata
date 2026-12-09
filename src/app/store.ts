@@ -27,6 +27,8 @@ import { applyTheme } from "./theme";
 export const HISTORY_PAGE_SIZE = 200;
 
 export type CenterView = "architecture" | "files";
+/** Sections of the Settings dialog. */
+export type SettingsSection = "accounts";
 
 export type ComparisonState =
   | { status: "idle" }
@@ -62,6 +64,8 @@ interface MainState {
   selectedFileId: number | null;
   /** Automatic updates: paused, pending changes, how changes are noticed. */
   live: LiveStateDto | null;
+  /** The open section of the Settings dialog; none when it is closed. */
+  settingsSection: SettingsSection | null;
 
   init: (retryGit?: boolean) => Promise<void>;
   updateSettings: (patch: Partial<Settings>) => Promise<void>;
@@ -77,6 +81,8 @@ interface MainState {
   setView: (view: CenterView) => void;
   selectFile: (fileId: number | null) => void;
   dismissNotice: () => void;
+  openSettings: (section?: SettingsSection) => void;
+  closeSettings: () => void;
   setLive: (live: LiveStateDto) => void;
   setUpdatesPaused: (paused: boolean) => Promise<void>;
   /** Reconciles with a change in the repository, if it affects what is shown. */
@@ -118,6 +124,7 @@ export const useMainStore = create<MainState>((set, get) => {
     history: emptyHistory(),
     selectedFileId: null,
     live: null,
+    settingsSection: null,
 
     async init(retryGit = false) {
       try {
@@ -279,6 +286,14 @@ export const useMainStore = create<MainState>((set, get) => {
 
     dismissNotice() {
       set({ notice: null });
+    },
+
+    openSettings(section = "accounts") {
+      set({ settingsSection: section });
+    },
+
+    closeSettings() {
+      set({ settingsSection: null });
     },
 
     setLive(live) {

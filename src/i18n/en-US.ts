@@ -101,6 +101,74 @@ export const enUS = {
       filters: "The switch would run content filter programs (such as Git LFS) for:",
     },
   },
+  settings: {
+    open: "Settings",
+    openHint: "Settings (Ctrl+,)",
+    title: "Settings",
+    sections: { accounts: "Accounts" },
+  },
+  accounts: {
+    intro:
+      "Reading local repositories needs no account. Git signs in only when you fetch, with your own Git setup or with a token saved here.",
+    setupTitle: "Your Git setup",
+    checking: "Checking your Git setup…",
+    checkAgain: "Check again",
+    gcm: (version: string) => `Git Credential Manager ${version}`,
+    gcmConfigured: "Git uses it to sign in to GitHub.com.",
+    gcmNotConfigured:
+      "It is installed, but Git does not use it. To use it, run git credential-manager configure in a terminal.",
+    gcmNoBrowser: "This version cannot sign in with the browser from here. Update Git Credential Manager to do so.",
+    signIn: "Sign in with GitHub in the browser",
+    signingIn: "Finish signing in in your browser. Two-factor authentication and single sign-on happen there.",
+    stopSignIn: "Stop waiting",
+    signedIn: (account: string) => `Signed in as ${account}.`,
+    broaderPermissions:
+      "Git Credential Manager may ask for broader permissions than fetching needs. Myostrata only ever reads from remotes.",
+    gcmAccount: "Credentials kept by Git Credential Manager",
+    signInAgain: "Sign in again",
+    signOut: "Sign out…",
+    signOutHint: "Remove this account from Git Credential Manager",
+    confirmSignOut: (account: string) =>
+      `Sign ${account} out of Git Credential Manager? Every tool that uses it, including Git in your terminal, will have to sign in again.`,
+    githubCli: "GitHub CLI is set up as Git's credential helper for GitHub.com, and fetch uses its sign-in.",
+    otherHelpers: "Other credential helpers Git asks:",
+    noBrowserSignIn:
+      "Browser sign-in needs Git Credential Manager, which comes with Git for Windows and can be installed on macOS and Linux. With GitHub CLI, run gh auth login and gh auth setup-git in a terminal instead. You can also save a personal access token below, or keep working offline.",
+    provider: (host: string) => (host === "github.com" ? "GitHub.com" : host),
+    methodBrowser: "Browser sign-in",
+    methodToken: "Personal access token",
+    notVerified: "Not verified",
+    tokensTitle: "Personal access tokens",
+    noTokens: "No tokens are saved in Myostrata.",
+    addToken: "Add token…",
+    replaceTitle: (scope: string) => `Replace the token for ${scope}`,
+    addTitle: "Add a token",
+    host: "Host",
+    repository: "Repository",
+    repositoryHint: "owner/name, or empty for every repository on the host",
+    allRepositories: (host: string) => `all repositories on ${host}`,
+    username: "User name",
+    usernameHint: "Optional",
+    token: "Token",
+    tokenAdvice:
+      "Create a fine-grained token limited to the repositories you need, with the Contents and Metadata permissions set to read-only. Myostrata never needs write access, and gives the token to Git only when fetching from this host and repository.",
+    sessionOnly: "Keep for this session only",
+    noSecureStorage: "The system's secure storage is not available, so tokens are kept for this session only.",
+    save: "Save token",
+    saving: "Saving…",
+    saveForSession: "Keep it for this session only",
+    replace: "Replace…",
+    remove: "Remove",
+    confirmRemove: (scope: string) =>
+      `Remove the token saved for ${scope}? Credentials kept by other tools are not affected.`,
+    storage: { secure: "Kept in the system's secure storage", session: "Kept for this session only" },
+    status: {
+      unused: "Not used yet",
+      accepted: (date: string) => `Accepted ${date}`,
+      rejected: (date: string) =>
+        `Rejected ${date}: it may have expired, been revoked, or lack access. Replace it to fetch again.`,
+    },
+  },
   fetch: {
     toolbar: "Fetch",
     toolbarHint: "Download new commits from a remote",
@@ -122,6 +190,8 @@ export const enUS = {
     done: (remote: string, count: number) =>
       `Fetched from ${remote}: ${count === 1 ? "1 ref updated" : `${count} refs updated`}.`,
     again: "Fetch again",
+    tokenUsed: (scope: string) => `Git used the token saved for ${scope}.`,
+    openAccounts: "Open Accounts",
     changes: {
       new: "new",
       fastForward: "updated",

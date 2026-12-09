@@ -1,0 +1,180 @@
+import { ask } from "@tauri-apps/plugin-dialog";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { useMainStore } from "../../app/store";
+import { ipc } from "../../services/ipc";
+import type { AccountsDto } from "../../types/generated/AccountsDto";
+import type { SignInSetup } from "../../types/generated/SignInSetup";
+import type { TokenAccount } from "../../types/generated/TokenAccount";
+import { SettingsDialog } from "./SettingsDialog";
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn() }));
+vi.mock("../../services/ipc", () => ({
+  ipc: {
+    detectSignIn: vi.fn(),
+    signInWithBrowser: vi.fn(),
+    cancelSignIn: vi.fn(),
+    signOutOfCredentialManager: vi.fn(),
+    getAccounts: vi.fn(),
+    saveToken: vi.fn(),
+    removeToken: vi.fn(),
+  },
+  toAppError: (error: unknown) => error,
+}));
+
+const withGcm: SignInSetup = {
+  gcm: { version: "3.1.0", browserSignIn: true, configured: true, accounts: [] },
+  helpers: ["manager", "store"],
+  githubCli: false,
+};
+
+const saved: TokenAccount = {
+  id: "t1",
+  host: "github.com",
+  repository: "octo/repo",
+  username: "x-access-token",
+  storage: "secure",
+  status: "rejected",
+  savedAtMs: 0,
+  usedAtMs: Date.UTC(2026, 0, 2),
+};
+
+const noTokens: AccountsDto = { tokens: [], secureStorageProblem: null };
+
+function open() {
+  render(<SettingsDialog section="accounts" />);
+}
+
+beforeEach(() => {
+  for (const fn of Object.values(ipc)) vi.mocked(fn).mockReset();
+  vi.mocked(ask).mockReset();
+  vi.mocked(ipc.detectSignIn).mockResolvedValue(withGcm);
+  vi.mocked(ipc.getAccounts).mockResolvedValue(noTokens);
+  vi.mocked(ipc.cancelSignIn).mockResolvedValue(null);
+  useMainStore.setState({ settingsSection: "accounts" });
+});
+
+describe("Settings → Accounts", () => {
+  it("signs in with the browser through Git Credential Manager and can stop waiting", async () => {
+    let finish: (accounts: string[]) => void = () => undefined;
+    vi.mocked(ipc.signInWithBrowser).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    open();
+    expect(await screen.findByText("Git Credential Manager 3.1.0")).toBeTruthy();
+    expect(screen.getByText(/Git uses it to sign in to GitHub.com/)).toBeTruthy();
+    expect(screen.getByText(/“store”/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with GitHub in the browser" }));
+    expect(ipc.signInWithBrowser).toHaveBeenCalledWith(null);
+    await screen.findByText(/Finish signing in in your browser/);
+    fireEvent.click(screen.getByRole("button", { name: "Stop waiting" }));
+    expect(ipc.cancelSignIn).toHaveBeenCalled();
+
+    finish(["octocat"]);
+    const row = (await screen.findByText(/octocat/)).closest("li");
+    expect(row).toBeTruthy();
+    expect(within(row as HTMLElement).getByText(/Browser sign-in/)).toBeTruthy();
+  });
+
+  it("signs out of Git Credential Manager only after confirmation", async () => {
+    vi.mocked(ipc.detectSignIn).mockResolvedValue({
+      ...withGcm,
+      gcm: { ...withGcm.gcm!, accounts: ["octocat"] },
+    });
+    vi.mocked(ipc.signOutOfCredentialManager).mockResolvedValue([]);
+    open();
+    const signOut = await screen.findByRole("button", { name: "Sign out…" });
+    vi.mocked(ask).mockResolvedValueOnce(false);
+    fireEvent.click(signOut);
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(ipc.signOutOfCredentialManager).not.toHaveBeenCalled();
+
+    vi.mocked(ask).mockResolvedValueOnce(true);
+    fireEvent.click(signOut);
+    await waitFor(() => expect(ipc.signOutOfCredentialManager).toHaveBeenCalledWith("octocat"));
+    await waitFor(() => expect(screen.queryByText(/octocat/)).toBeNull());
+  });
+
+  it("explains the alternatives when no browser sign-in is available", async () => {
+    vi.mocked(ipc.detectSignIn).mockResolvedValue({ gcm: null, helpers: [], githubCli: false });
+    open();
+    expect(await screen.findByText(/Browser sign-in needs Git Credential Manager/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sign in with GitHub in the browser" })).toBeNull();
+  });
+
+  it("lists saved tokens without verifying the account and shows when one was rejected", async () => {
+    vi.mocked(ipc.getAccounts).mockResolvedValue({ tokens: [saved], secureStorageProblem: null });
+    vi.mocked(ipc.removeToken).mockResolvedValue(null);
+    open();
+    const row = (await screen.findByText(/octo\/repo/)).closest("li") as HTMLElement;
+    expect(within(row).getByText(/Not verified · Personal access token/)).toBeTruthy();
+    expect(within(row).getByText(/Rejected .*Replace it to fetch again/)).toBeTruthy();
+
+    vi.mocked(ask).mockResolvedValueOnce(true);
+    vi.mocked(ipc.getAccounts).mockResolvedValue(noTokens);
+    fireEvent.click(within(row).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(ipc.removeToken).toHaveBeenCalledWith("t1"));
+    await screen.findByText("No tokens are saved in Myostrata.");
+  });
+
+  it("saves a token and forgets it once saved", async () => {
+    vi.mocked(ipc.saveToken).mockResolvedValue(saved);
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Add token…" }));
+    const token = screen.getByLabelText<HTMLInputElement>("Token");
+    expect(token.type).toBe("password");
+    expect(screen.getByLabelText<HTMLInputElement>("Host").value).toBe("github.com");
+    fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "octo/repo" } });
+    fireEvent.change(token, { target: { value: "github_pat_X" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save token" }));
+    await waitFor(() =>
+      expect(ipc.saveToken).toHaveBeenCalledWith({
+        host: "github.com",
+        repository: "octo/repo",
+        username: "",
+        token: "github_pat_X",
+        sessionOnly: false,
+      }),
+    );
+    await waitFor(() => expect(screen.queryByLabelText("Token")).toBeNull());
+    expect(ipc.getAccounts).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers to keep the token for the session when secure storage fails", async () => {
+    vi.mocked(ipc.saveToken)
+      .mockRejectedValueOnce({
+        code: "SECURE_STORAGE_UNAVAILABLE",
+        message: "The token could not be saved in the system's secure storage.",
+        retryable: false,
+      })
+      .mockResolvedValueOnce({ ...saved, storage: "session" });
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Add token…" }));
+    fireEvent.change(screen.getByLabelText("Token"), { target: { value: "github_pat_X" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save token" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Keep it for this session only" }));
+    await waitFor(() => expect(ipc.saveToken).toHaveBeenLastCalledWith(expect.objectContaining({ sessionOnly: true })));
+    await waitFor(() => expect(screen.queryByLabelText("Token")).toBeNull());
+  });
+
+  it("keeps tokens for the session only when there is no secure storage", async () => {
+    vi.mocked(ipc.getAccounts).mockResolvedValue({ tokens: [], secureStorageProblem: "no keychain" });
+    open();
+    await screen.findByText(/secure storage is not available/);
+    fireEvent.click(screen.getByRole("button", { name: "Add token…" }));
+    const sessionOnly = screen.getByRole<HTMLInputElement>("checkbox", { name: "Keep for this session only" });
+    expect(sessionOnly.checked).toBe(true);
+    expect(sessionOnly.disabled).toBe(true);
+  });
+
+  it("closes from its footer", async () => {
+    open();
+    await screen.findByText("Git Credential Manager 3.1.0");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(useMainStore.getState().settingsSection).toBeNull();
+  });
+});

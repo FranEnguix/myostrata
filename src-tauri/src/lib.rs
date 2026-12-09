@@ -10,6 +10,7 @@
 pub mod actions;
 pub mod analysis;
 pub mod app;
+pub mod auth;
 pub mod comparison;
 pub mod diff;
 pub mod error;
@@ -77,6 +78,13 @@ pub fn run() {
             app::commands::list_remotes,
             app::commands::fetch_remote,
             app::commands::cancel_fetch,
+            app::accounts::get_accounts,
+            app::accounts::save_token,
+            app::accounts::remove_token,
+            app::accounts::detect_sign_in,
+            app::accounts::sign_in_with_browser,
+            app::accounts::cancel_sign_in,
+            app::accounts::sign_out_of_credential_manager,
             app::commands::open_worktree,
             app::commands::list_worktrees,
             app::commands::remove_worktree,

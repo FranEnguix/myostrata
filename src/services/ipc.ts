@@ -4,6 +4,7 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 
+import type { AccountsDto } from "../types/generated/AccountsDto";
 import type { AppError } from "../types/generated/AppError";
 import type { ArchitectureDiagram } from "../types/generated/ArchitectureDiagram";
 import type { CommitDetailsDto } from "../types/generated/CommitDetailsDto";
@@ -27,9 +28,20 @@ import type { RemoteDto } from "../types/generated/RemoteDto";
 import type { SavedPosition } from "../types/generated/SavedPosition";
 import type { Selection } from "../types/generated/Selection";
 import type { SelectionDto } from "../types/generated/SelectionDto";
+import type { SignInSetup } from "../types/generated/SignInSetup";
 import type { Settings } from "../types/generated/Settings";
 import type { SwitchCheck } from "../types/generated/SwitchCheck";
 import type { SwitchOutcome } from "../types/generated/SwitchOutcome";
+import type { TokenAccount } from "../types/generated/TokenAccount";
+
+/** A personal access token being saved; the token is not kept after the call. */
+export interface TokenInput {
+  host: string;
+  repository: string;
+  username: string;
+  token: string;
+  sessionOnly: boolean;
+}
 
 /** Normalizes any rejection into the backend's error shape. */
 export function toAppError(error: unknown): AppError {
@@ -91,6 +103,18 @@ export const ipc = {
   /** Fetches into remote-tracking refs only; stop it with `cancelFetch`. */
   fetchRemote: (sessionId: string, remote: string) => call<FetchResult>("fetch_remote", { sessionId, remote }),
   cancelFetch: () => call<null>("cancel_fetch"),
+
+  // Accounts (main window).
+  getAccounts: () => call<AccountsDto>("get_accounts"),
+  saveToken: (input: TokenInput) => call<TokenAccount>("save_token", { ...input }),
+  removeToken: (id: string) => call<null>("remove_token", { id }),
+  /** Reads the user's Git setup for signing in; local only. */
+  detectSignIn: () => call<SignInSetup>("detect_sign_in"),
+  /** Signs in through Git Credential Manager in the browser; returns its accounts. */
+  signInWithBrowser: (account: string | null) => call<string[]>("sign_in_with_browser", { account }),
+  cancelSignIn: () => call<null>("cancel_sign_in"),
+  signOutOfCredentialManager: (account: string) =>
+    call<string[]>("sign_out_of_credential_manager", { account }),
   openWorktree: (sessionId: string, commit: ObjectId, label: string) =>
     call<OpenedWorktree>("open_worktree", { sessionId, commit, label }),
   listWorktrees: () => call<ManagedWorktree[]>("list_worktrees"),

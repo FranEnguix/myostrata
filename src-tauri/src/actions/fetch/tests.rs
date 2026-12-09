@@ -33,12 +33,13 @@ fn remotes(fx: &Fixture) -> Vec<RemoteDto> {
 }
 
 fn run_fetch(fx: &Fixture, name: &str) -> AppResult<FetchResult> {
-    block_on(fetch(
-        &fx.runtime(),
-        &location(fx),
-        name,
-        &CancellationToken::new(),
-    ))
+    let runtime = fx.runtime();
+    let location = location(fx);
+    let cancel = CancellationToken::new();
+    block_on(async {
+        let remote = find_remote(&runtime, &location, name, &cancel).await?;
+        fetch(&runtime, &location, &remote, None, &cancel).await
+    })
 }
 
 #[test]
@@ -170,6 +171,7 @@ fn keeps_only_trusted_credential_helpers_and_ssh_commands() {
         &fx.runtime(),
         &location(&fx),
         &remote,
+        None,
         &CancellationToken::new(),
     ))
     .unwrap();
@@ -196,6 +198,7 @@ fn keeps_only_trusted_credential_helpers_and_ssh_commands() {
             &fx.runtime(),
             &location(&fx),
             &remote,
+            None,
             &CancellationToken::new(),
         ))
         .unwrap_err();
@@ -207,6 +210,32 @@ fn keeps_only_trusted_credential_helpers_and_ssh_commands() {
     refused("http.curloptResolve", "github.com:443:192.0.2.1");
     // A key that `-c` would split in the wrong place.
     refused("http.https://example.com/?a=b.sslVerify", "false");
+}
+
+#[test]
+fn gives_a_saved_token_only_to_the_app_helper() {
+    let (fx, _origin) = with_origin();
+    fx.git(&["config", "--global", "credential.helper", "store"]);
+    let remote = remotes(&fx)
+        .into_iter()
+        .find(|r| r.name == "origin")
+        .unwrap();
+    let helper = "credential.helper=!'/opt/myostrata' git-credential";
+    let settings = block_on(network_config(
+        &fx.runtime(),
+        &location(&fx),
+        &remote,
+        Some(helper),
+        &CancellationToken::new(),
+    ))
+    .unwrap();
+    let helpers: Vec<&String> = settings
+        .iter()
+        .filter(|s| s.starts_with("credential.") && s.contains("helper="))
+        .collect();
+    // Reset, then the app's helper alone: no other helper could store it.
+    assert_eq!(helpers, ["credential.helper=", helper]);
+    assert!(settings.contains(&"credential.useHttpPath=true".to_owned()));
 }
 
 #[test]

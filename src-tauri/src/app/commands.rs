@@ -11,10 +11,13 @@ use super::dto::*;
 use super::file_diff::file_diff;
 use super::session::{ArchitectureProgress, RepoSession};
 use super::AppState;
-use crate::actions::fetch::{self, FetchResult, RemoteDto};
+use crate::actions::fetch::{self, AppCredential, FetchResult, RemoteDto};
 use crate::actions::switch::{self, SwitchCheck, SwitchOutcome};
 use crate::actions::worktrees::{ManagedWorktree, OpenedWorktree};
 use crate::analysis::disk_cache::{self, DiskCache};
+use crate::auth::broker::Broker;
+use crate::auth::helper::helper_setting;
+use crate::auth::tokens::TokenAccount;
 use crate::comparison::diagram::{ArchitectureDiagram, Perspective};
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::git::ObjectId;
@@ -153,18 +156,6 @@ pub async fn list_remotes(
     fetch::list_remotes(&session.runtime, &session.location, &session.cancel).await
 }
 
-/// Clears the stored fetch token when the fetch ends, however it ends.
-struct FetchSlot<'a>(&'a std::sync::Mutex<Option<tokio_util::sync::CancellationToken>>);
-
-impl Drop for FetchSlot<'_> {
-    fn drop(&mut self) {
-        *self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
-    }
-}
-
 /// Fetches one remote into its remote-tracking refs, on the user's request.
 /// Cancellable with `cancel_fetch`.
 #[tauri::command]
@@ -177,36 +168,69 @@ pub async fn fetch_remote(
     require_main(&window)?;
     let session = state.session(&session_id).await?;
     let cancel = session.cancel.child_token();
-    {
-        let mut slot = state
-            .fetch_cancel
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if slot.is_some() {
-            return Err(AppError::new(
-                ErrorCode::ActionBlocked,
-                "A fetch is already in progress.",
-            ));
-        }
-        *slot = Some(cancel.clone());
-    }
-    let _slot = FetchSlot(&state.fetch_cancel);
+    let _slot = state
+        .fetch
+        .begin(cancel.clone(), "A fetch is already in progress.")?;
     let _action = state.actions.lock().await;
-    fetch::fetch(&session.runtime, &session.location, &remote, &cancel).await
+    let (runtime, location) = (&session.runtime, &session.location);
+    let remote = fetch::find_remote(runtime, location, &remote, &cancel).await?;
+    let Some(account) = state.tokens.matching(&remote.url) else {
+        return fetch::fetch(runtime, location, &remote, None, &cancel).await;
+    };
+
+    // A token saved in Myostrata covers this remote: hand it to Git through
+    // the app's credential helper for this fetch only.
+    let tokens = state.tokens.clone();
+    let wanted = account.clone();
+    let secret = tauri::async_runtime::spawn_blocking(move || tokens.secret(&wanted))
+        .await
+        .map_err(|_| AppError::internal("Secure storage did not answer."))??;
+    let helper = std::env::current_exe()
+        .ok()
+        .and_then(|exe| helper_setting(&exe))
+        .ok_or_else(|| {
+            AppError::internal(
+                "Myostrata could not locate its own program to give Git the saved token.",
+            )
+        })?;
+    let broker = Broker::start(account.clone(), secret).await?;
+    let credential = AppCredential {
+        helper,
+        env: broker.env(),
+    };
+    let result = fetch::fetch(runtime, location, &remote, Some(&credential), &cancel).await;
+    if let Some(status) = broker.finish().await {
+        state.tokens.record(&account.id, status);
+    }
+    let scope = token_scope(&account);
+    match result {
+        Ok(mut fetched) => {
+            fetched.token_scope = Some(scope);
+            Ok(fetched)
+        }
+        Err(mut error) if error.code == ErrorCode::AuthenticationRequired => {
+            error.message = format!(
+                "{scope} did not accept the token saved in Myostrata: it may have expired, been revoked, or lack access to this repository. Replace it in Settings → Accounts."
+            );
+            Err(error)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// `host` or `host/owner/repo`.
+fn token_scope(account: &TokenAccount) -> String {
+    match &account.repository {
+        Some(repository) => format!("{}/{repository}", account.host),
+        None => account.host.clone(),
+    }
 }
 
 /// Stops the fetch in progress, if any.
 #[tauri::command]
 pub async fn cancel_fetch(window: Window, state: State<'_, AppState>) -> AppResult<()> {
     require_main(&window)?;
-    if let Some(cancel) = state
-        .fetch_cancel
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .as_ref()
-    {
-        cancel.cancel();
-    }
+    state.fetch.cancel();
     Ok(())
 }
 

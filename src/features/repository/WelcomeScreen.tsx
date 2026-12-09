@@ -54,6 +54,9 @@ export function WelcomeScreen() {
           {opening ? t.common.loading : t.welcome.openRepository}
         </button>
         <p className="muted">{t.welcome.openHint}</p>
+        <button type="button" title={t.settings.openHint} onClick={() => useMainStore.getState().openSettings()}>
+          {t.settings.open}
+        </button>
         {openError ? (
           <p className="error-text" role="alert">
             {openError.message}

@@ -20,7 +20,7 @@ tauri = { version = "2.13", features = [] }
 tauri-plugin-dialog = "2.9"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
-tokio = { version = "1.54", features = ["fs", "io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1.54", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
 tokio-util = "0.7"
 notify = "9"
 ts-rs = "12"
@@ -36,6 +36,8 @@ tree-sitter-javascript = "0.25"
 tree-sitter-typescript = "0.23"
 fs4 = "0.13"
 tauri-plugin-opener = "2"
+keyring = "4.2"
+zeroize = "1"
 
 [dev-dependencies]
 tempfile = "3"

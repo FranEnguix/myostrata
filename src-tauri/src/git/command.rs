@@ -212,8 +212,11 @@ pub struct GitCommand {
     /// Command-local settings applied after (and so overriding) the passive
     /// ones.
     config: Vec<OsString>,
-    /// Variables of the user's environment passed to this command only.
+    /// Variables passed to this command only, after the sanitized ones.
     env: Vec<(OsString, OsString)>,
+    /// Run from the app-owned empty folder with repository discovery stopped
+    /// there, for commands that must not see any repository.
+    outside_repositories: bool,
 }
 
 impl GitCommand {
@@ -229,7 +232,32 @@ impl GitCommand {
             literal_pathspecs: true,
             config: Vec::new(),
             env: Vec::new(),
+            outside_repositories: false,
         }
+    }
+
+    /// Runs the command where no repository can be found: from the
+    /// app-owned empty folder, with discovery stopped above it. For commands
+    /// that take no repository and must not read one's configuration or
+    /// aliases, such as Git Credential Manager's.
+    pub fn outside_repositories(mut self) -> Self {
+        self.outside_repositories = true;
+        self
+    }
+
+    /// Sets a variable for this command only, overriding the fixed ones.
+    /// Never for secrets: children of Git inherit it.
+    pub fn set_env(mut self, name: &str, value: impl AsRef<OsStr>) -> Self {
+        self.env
+            .push((OsString::from(name), value.as_ref().to_os_string()));
+        self
+    }
+
+    /// Sets the variables in `vars` for this command only. Never for
+    /// secrets: children of Git inherit them.
+    pub fn envs(mut self, vars: impl IntoIterator<Item = (OsString, OsString)>) -> Self {
+        self.env.extend(vars);
+        self
     }
 
     /// Passes the named variables of the user's environment (SSH agent,
@@ -342,7 +370,15 @@ impl GitCommand {
             .kill_on_drop(true);
         // Run from a neutral directory: never let process-relative lookups see
         // the analyzed repository as the current directory.
-        command.current_dir(std::env::temp_dir());
+        if self.outside_repositories {
+            let neutral = &self.runtime.empty_hooks_dir;
+            command.current_dir(neutral);
+            if let Some(parent) = neutral.parent() {
+                command.env("GIT_CEILING_DIRECTORIES", parent);
+            }
+        } else {
+            command.current_dir(std::env::temp_dir());
+        }
         #[cfg(windows)]
         {
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;

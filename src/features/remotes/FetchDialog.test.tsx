@@ -92,11 +92,13 @@ describe("FetchDialog", () => {
     vi.mocked(ipc.fetchRemote).mockResolvedValue({
       remote: "backup",
       updates: [],
+      tokenScope: "example.com",
     });
     open();
     fireEvent.click(await screen.findByRole("radio", { name: /backup/ }));
     fireEvent.click(screen.getByRole("button", { name: "Fetch" }));
     await screen.findByText("backup has nothing new.");
+    expect(screen.getByText("Git used the token saved for example.com.")).toBeTruthy();
     expect(ipc.fetchRemote).toHaveBeenCalledWith("s1", "backup");
   });
 
@@ -140,6 +142,8 @@ describe("FetchDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fetch" }));
     expect((await screen.findByRole("alert")).textContent).toContain("needs credentials");
     expect(screen.getByText("fatal: could not read Username")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open Accounts" }));
+    expect(useMainStore.getState().settingsSection).toBe("accounts");
   });
 
   it("says when there is nothing to fetch from", async () => {

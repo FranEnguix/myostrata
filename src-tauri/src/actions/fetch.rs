@@ -11,6 +11,7 @@
 //! never prunes, recurses into submodules, runs maintenance or touches the
 //! index or working tree.
 
+use std::ffi::OsString;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -97,6 +98,19 @@ pub struct RefUpdate {
 pub struct FetchResult {
     pub remote: String,
     pub updates: Vec<RefUpdate>,
+    /// The token saved in Myostrata that Git was given, as `host` or
+    /// `host/owner/repo`; none when Git used the user's own setup.
+    #[ts(optional = nullable)]
+    pub token_scope: Option<String>,
+}
+
+/// A token saved in Myostrata, offered to Git through the app-owned
+/// credential helper ([`crate::auth::broker`]).
+pub struct AppCredential {
+    /// The `credential.helper=…` setting that runs the helper.
+    pub helper: String,
+    /// The channel's address and key for the helper.
+    pub env: Vec<(OsString, OsString)>,
 }
 
 /// One configuration entry and the scope it comes from.
@@ -328,12 +342,14 @@ pub async fn list_remotes(
     Ok(remotes)
 }
 
-/// `-c` settings for a fetch from `remote`: protocols, trusted helpers and
-/// SSH command only, verified TLS, no pruning.
+/// `-c` settings for a fetch from `remote`: protocols, trusted helpers (or
+/// only the app's helper, so a saved token is never handed to another helper
+/// to store) and SSH command only, verified TLS, no pruning.
 async fn network_config(
     runtime: &Arc<GitRuntime>,
     location: &RepositoryLocation,
     remote: &RemoteDto,
+    app_helper: Option<&str>,
     cancel: &CancellationToken,
 ) -> AppResult<Vec<String>> {
     let mut settings: Vec<(String, String)> = Vec::new();
@@ -346,9 +362,20 @@ async fn network_config(
     // Credential helpers: drop every one, then restore the trusted ones in
     // their original order.
     set("credential.helper", "");
-    for entry in config_entries(runtime, location, r"^credential\..*helper$", cancel).await? {
-        if entry.trusted() && !entry.value.is_empty() {
-            set(&entry.key, &entry.value);
+    match app_helper.and_then(|setting| setting.split_once('=')) {
+        Some((key, value)) => {
+            set(key, value);
+            // The helper checks the repository path, so Git must send it.
+            set("credential.useHttpPath", "true");
+        }
+        None => {
+            for entry in
+                config_entries(runtime, location, r"^credential\..*helper$", cancel).await?
+            {
+                if entry.trusted() && !entry.value.is_empty() {
+                    set(&entry.key, &entry.value);
+                }
+            }
         }
     }
     let ssh = config_entries(runtime, location, r"^core\.sshcommand$", cancel).await?;
@@ -484,27 +511,44 @@ fn fetch_failure(output: &crate::git::GitOutput) -> AppError {
     error
 }
 
-/// Fetches `remote_name` into its remote-tracking refs.
-pub async fn fetch(
+/// The configured remote `remote_name`, checked now; an error explains why
+/// Myostrata does not fetch from it.
+pub async fn find_remote(
     runtime: &Arc<GitRuntime>,
     location: &RepositoryLocation,
     remote_name: &str,
     cancel: &CancellationToken,
-) -> AppResult<FetchResult> {
+) -> AppResult<RemoteDto> {
     let remotes = list_remotes(runtime, location, cancel).await?;
     let remote = remotes
         .into_iter()
         .find(|r| r.name == remote_name)
         .ok_or_else(|| AppError::invalid_argument("This remote is not configured."))?;
-    if let Some(problem) = &remote.problem {
-        return Err(AppError::new(
+    match &remote.problem {
+        Some(problem) => Err(AppError::new(
             ErrorCode::UnsupportedRepository,
             problem.clone(),
-        ));
+        )),
+        None => Ok(remote),
     }
+}
+
+/// Fetches `remote` (from [`find_remote`]) into its remote-tracking refs,
+/// with `credential` when a token saved in Myostrata covers its URL.
+pub async fn fetch(
+    runtime: &Arc<GitRuntime>,
+    location: &RepositoryLocation,
+    remote: &RemoteDto,
+    credential: Option<&AppCredential>,
+    cancel: &CancellationToken,
+) -> AppResult<FetchResult> {
+    let helper = credential.map(|c| c.helper.as_str());
     let mut command = runtime.command(&location.worktree_root);
-    for setting in network_config(runtime, location, &remote, cancel).await? {
+    for setting in network_config(runtime, location, remote, helper, cancel).await? {
         command = command.config(setting);
+    }
+    if let Some(credential) = credential {
+        command = command.envs(credential.env.iter().cloned());
     }
     let output = command
         .network_env(NETWORK_ENV)
@@ -527,8 +571,9 @@ pub async fn fetch(
     // Exit status 1 with porcelain output: some refs were rejected.
     if output.success() || (output.exit_code == Some(1) && !updates.is_empty()) {
         Ok(FetchResult {
-            remote: remote.name,
+            remote: remote.name.clone(),
             updates,
+            token_scope: None,
         })
     } else {
         Err(fetch_failure(&output))

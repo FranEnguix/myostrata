@@ -12,11 +12,14 @@ export function Modal({
   onClose,
   footer,
   children,
+  wide = false,
 }: {
   title: string;
   onClose: () => void;
   footer: ReactNode;
   children: ReactNode;
+  /** For dialogs with a navigation column, such as Settings. */
+  wide?: boolean;
 }) {
   const titleId = useId();
   const dialog = useRef<HTMLDivElement>(null);
@@ -60,7 +63,7 @@ export function Modal({
     >
       <div
         ref={dialog}
-        className="modal"
+        className={wide ? "modal modal-wide" : "modal"}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

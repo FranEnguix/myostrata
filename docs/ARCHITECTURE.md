@@ -129,6 +129,40 @@ of ref updates shown to the user. Credentials never pass through Myostrata:
 Git asks the user's credential manager or SSH agent, and prompts stay
 disabled.
 
+## Authentication
+
+Local reading needs no account, and nothing contacts a server at startup.
+For fetch, Git signs in with the user's own setup (credential helpers from
+the user's and system configuration, SSH keys and agents), or with a token
+saved in Myostrata (`auth`).
+
+- **Git Credential Manager** (`auth::gcm`). Settings → Accounts reads, on
+  demand, the helpers Git asks for GitHub.com and GCM's version, help
+  (`github login --browser`) and accounts (`github list`). Sign-in runs
+  `git credential-manager github login --browser`, which opens the system
+  browser; GCM keeps the result in its own store, and fetch uses it through
+  the user's helper configuration. GCM commands run from the app's empty
+  folder with `GIT_CEILING_DIRECTORIES` set to its parent, so no repository's
+  configuration or aliases apply. Signing out of GCM is separate from
+  removing a Myostrata token and asks for confirmation.
+- **Saved tokens** (`auth::tokens`). The secret is kept in the operating
+  system's secure storage through `keyring`, or in memory for the session
+  only; `accounts.json` in the configuration folder holds the host,
+  optional repository, user name and the last outcome.
+- **Handing a token to Git** (`auth::broker`, `auth::helper`). When a token
+  covers the fetch's HTTPS URL (after rewrites), the app opens a channel (a
+  named pipe that refuses remote clients on Windows, a Unix socket in a new
+  `0700` folder elsewhere) and runs the fetch with `credential.helper` reset
+  and set to `!'<Myostrata executable>' git-credential` alone, with
+  `credential.useHttpPath=true`. Git runs the executable, which detects the
+  `git-credential` argument in `main` before the application starts,
+  forwards Git's request with the channel's one-time key (both from the
+  environment), and prints the answer. The app answers only HTTPS requests
+  for the saved host and repository, at most four times, compares the key
+  and secrets in constant time, and records Git's `store` (accepted) or
+  `erase` (rejected). The channel closes when the fetch ends. The token never
+  appears in arguments, environment variables, files or logs.
+
 ## Comparisons and generations
 
 The main window's comparison is a numbered generation. Starting a new one

@@ -1,5 +1,6 @@
 //! Application state shared by all windows and the IPC command layer.
 
+pub mod accounts;
 pub mod commands;
 pub mod dto;
 pub mod file_diff;
@@ -18,6 +19,7 @@ use tokio::sync::{Mutex, RwLock};
 
 use crate::actions::worktrees::Worktrees;
 use crate::analysis::disk_cache::DiskCache;
+use crate::auth::tokens::{OsSecretStore, TokenStore};
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::git::executable::{detect_git, GitInstallation};
 use crate::git::GitRuntime;
@@ -62,8 +64,55 @@ pub struct AppState {
     pub actions: Mutex<()>,
     /// Temporary worktrees created on request, across repositories.
     pub worktrees: Worktrees,
-    /// Cancels the fetch in progress, if any.
-    pub fetch_cancel: std::sync::Mutex<Option<tokio_util::sync::CancellationToken>>,
+    /// The fetch in progress, if any.
+    pub fetch: CancelSlot,
+    /// The browser sign-in in progress, if any.
+    pub sign_in: CancelSlot,
+    /// Personal access tokens saved in Myostrata.
+    pub tokens: Arc<TokenStore>,
+}
+
+/// One cancellable job of a kind at a time.
+#[derive(Default)]
+pub struct CancelSlot(std::sync::Mutex<Option<tokio_util::sync::CancellationToken>>);
+
+/// Frees a [`CancelSlot`] when the job ends, however it ends.
+pub struct SlotGuard<'a>(&'a CancelSlot);
+
+impl Drop for SlotGuard<'_> {
+    fn drop(&mut self) {
+        *self.0.lock() = None;
+    }
+}
+
+impl CancelSlot {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<tokio_util::sync::CancellationToken>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Starts a job cancelled by `token` (or by [`Self::cancel`]); refused
+    /// while another one runs.
+    pub fn begin(
+        &self,
+        token: tokio_util::sync::CancellationToken,
+        busy: &str,
+    ) -> AppResult<SlotGuard<'_>> {
+        let mut slot = self.lock();
+        if slot.is_some() {
+            return Err(AppError::new(ErrorCode::ActionBlocked, busy));
+        }
+        *slot = Some(token);
+        Ok(SlotGuard(self))
+    }
+
+    /// Cancels the job in progress, if any.
+    pub fn cancel(&self) {
+        if let Some(token) = self.lock().as_ref() {
+            token.cancel();
+        }
+    }
 }
 
 impl AppState {
@@ -71,6 +120,7 @@ impl AppState {
         let loaded = crate::settings::load(&paths.config_dir);
         let live = live::LiveHub::new(!loaded.settings.automatic_updates);
         let worktrees = Worktrees::new(&paths.data_dir);
+        let tokens = Arc::new(TokenStore::load(&paths.config_dir, Arc::new(OsSecretStore)));
         worktrees.start_session();
         Self {
             paths,
@@ -83,7 +133,9 @@ impl AppState {
             disk_cache: std::sync::Mutex::new(None),
             actions: Mutex::new(()),
             worktrees,
-            fetch_cancel: std::sync::Mutex::new(None),
+            fetch: CancelSlot::default(),
+            sign_in: CancelSlot::default(),
+            tokens,
         }
     }
 
@@ -147,6 +199,7 @@ impl AppState {
     /// still unchanged. Changed or uncertain ones are kept.
     pub async fn shut_down(&self) {
         self.replace_session(None).await;
+        self.sign_in.cancel();
         let _action = self.actions.lock().await;
         if let Ok(runtime) = self.runtime().await {
             self.worktrees.clean_up(&runtime).await;

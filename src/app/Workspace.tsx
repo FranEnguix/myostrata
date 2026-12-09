@@ -107,6 +107,7 @@ export function Workspace() {
   const [rightWidth, setRightWidth] = useState(panels?.rightWidth ?? 380);
   const [worktreesOpen, setWorktreesOpen] = useState(false);
   const [fetchOpen, setFetchOpen] = useState(false);
+  const openSettings = useMainStore((s) => s.openSettings);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -205,6 +206,9 @@ export function Workspace() {
           <option value="light">Light</option>
           <option value="dark">Dark</option>
         </select>
+        <button type="button" onClick={() => openSettings()} title={t.settings.openHint}>
+          {t.settings.open}
+        </button>
         <button type="button" onClick={() => void closeRepository()}>
           {t.common.close}
         </button>

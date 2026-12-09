@@ -41,6 +41,8 @@ pub enum ErrorCode {
     AuthenticationRequired,
     /// The remote could not be reached.
     NetworkUnavailable,
+    /// The operating system's secure storage could not be used.
+    SecureStorageUnavailable,
     Io,
     Settings,
     Internal,
