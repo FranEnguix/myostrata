@@ -333,6 +333,7 @@ export function PerformanceSection() {
 
 export function PrivacySection() {
   const settings = useMainStore((s) => s.settings);
+  const updateSettings = useMainStore((s) => s.updateSettings);
   const forgetRecent = useMainStore((s) => s.forgetRecent);
   const { info } = useStorageInfo();
   const ids = useId();
@@ -362,6 +363,21 @@ export function PrivacySection() {
             {message}
           </p>
         ) : null}
+      </section>
+      <section className="settings-group" aria-labelledby={`${ids}-updates`}>
+        <h3 id={`${ids}-updates`}>{t.privacy.updatesTitle}</h3>
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={settings.updateChecks}
+            aria-describedby={`${ids}-updates-hint`}
+            onChange={(e) => void updateSettings({ updateChecks: e.target.checked })}
+          />
+          {t.privacy.updateChecks}
+        </label>
+        <p id={`${ids}-updates-hint`} className="hint">
+          {t.privacy.updateChecksHint}
+        </p>
       </section>
     </>
   );

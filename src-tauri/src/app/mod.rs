@@ -1,5 +1,6 @@
 //! Application state shared by all windows and the IPC command layer.
 
+pub mod about;
 pub mod accounts;
 pub mod commands;
 pub mod dto;

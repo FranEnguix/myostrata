@@ -36,7 +36,8 @@ export type SettingsSection =
   | "codeComparison"
   | "worktrees"
   | "performance"
-  | "privacy";
+  | "privacy"
+  | "about";
 
 export type ComparisonState =
   | { status: "idle" }
@@ -144,6 +145,15 @@ export const useMainStore = create<MainState>((set, get) => {
           notice: environment.settingsNotice ?? null,
           fatalError: null,
         });
+        if (environment.settings.updateChecks && !retryGit) {
+          // Opt-in: a newer release is announced once; failures stay silent.
+          ipc.checkForUpdates().then(
+            (check) => {
+              if (check.newer && check.latest && !get().notice) set({ notice: t.about.available(check.latest) });
+            },
+            () => undefined,
+          );
+        }
       } catch (error) {
         set({ fatalError: error as AppError });
       }

@@ -27,6 +27,9 @@ vi.mock("../../services/ipc", () => ({
     getArrangement: vi.fn(),
     saveArrangement: vi.fn(),
     listWorktrees: vi.fn(),
+    getLegalText: vi.fn(),
+    openOfficialLink: vi.fn(),
+    checkForUpdates: vi.fn(),
   },
   toAppError: (error: unknown) => error,
 }));
@@ -275,6 +278,7 @@ describe("Settings → other sections", () => {
     diskCacheEnabled: true,
     diskCacheMib: 512,
     recentRepositories: ["/a", "/b"],
+    updateChecks: false,
     panels: { leftWidth: 500, rightWidth: 600, leftCollapsed: true, rightCollapsed: false },
   } as unknown as Settings;
   const updateSettings = vi.fn((patch: Partial<Settings>) => {
@@ -377,5 +381,34 @@ describe("Settings → other sections", () => {
     expect(await screen.findByText("The list of recent repositories was cleared.")).toBeInTheDocument();
     expect(forgetRecent).toHaveBeenCalledWith(null);
     expect(screen.getByRole("button", { name: "Clear the list" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Check for a new release/ }));
+    expect(settings()?.updateChecks).toBe(true);
+  });
+
+  it("shows who makes Myostrata, its licenses and official links, and checks for updates on request", async () => {
+    useMainStore.setState({ environment: { appVersion: "0.1.0" } as never });
+    vi.mocked(ipc.getLegalText).mockResolvedValue(["# Third-party notices", "", "react 19.3.1 MIT"].join("\n"));
+    vi.mocked(ipc.openOfficialLink).mockResolvedValue(null);
+    vi.mocked(ipc.checkForUpdates)
+      .mockResolvedValueOnce({ current: "0.1.0", latest: null, newer: false })
+      .mockResolvedValueOnce({ current: "0.1.0", latest: "0.2.0", newer: true });
+    render(<SettingsDialog section="about" />);
+    expect(screen.getByText("Version 0.1.0")).toBeInTheDocument();
+    expect(screen.getByText(/Apache License 2.0/)).toBeInTheDocument();
+    expect(ipc.checkForUpdates).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Third-party notices" }));
+    const dialog = await screen.findByRole("dialog", { name: "Third-party notices" });
+    expect(await within(dialog).findByText(/react 19.3.1 MIT/)).toBeInTheDocument();
+    expect(ipc.getLegalText).toHaveBeenCalledWith("thirdParty");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Report an issue" }));
+    expect(ipc.openOfficialLink).toHaveBeenCalledWith("issues");
+
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    expect(await screen.findByText("No release has been published yet.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    expect(await screen.findByText(/Myostrata 0.2.0 is available/)).toBeInTheDocument();
   });
 });

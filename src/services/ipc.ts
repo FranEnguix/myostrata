@@ -18,11 +18,13 @@ import type { EnvironmentDto } from "../types/generated/EnvironmentDto";
 import type { FetchResult } from "../types/generated/FetchResult";
 import type { FileDiffDto } from "../types/generated/FileDiffDto";
 import type { HistoryPageDto } from "../types/generated/HistoryPageDto";
+import type { LegalDocument } from "../types/generated/LegalDocument";
 import type { LiveStateDto } from "../types/generated/LiveStateDto";
 import type { ManagedWorktree } from "../types/generated/ManagedWorktree";
 import type { MemberRef } from "../types/generated/MemberRef";
 import type { ModeChange } from "../types/generated/ModeChange";
 import type { ObjectId } from "../types/generated/ObjectId";
+import type { OfficialLink } from "../types/generated/OfficialLink";
 import type { OpenedRepositoryDto } from "../types/generated/OpenedRepositoryDto";
 import type { OpenedWorktree } from "../types/generated/OpenedWorktree";
 import type { Perspective } from "../types/generated/Perspective";
@@ -37,6 +39,7 @@ import type { StorageInfoDto } from "../types/generated/StorageInfoDto";
 import type { SwitchCheck } from "../types/generated/SwitchCheck";
 import type { SwitchOutcome } from "../types/generated/SwitchOutcome";
 import type { TokenAccount } from "../types/generated/TokenAccount";
+import type { UpdateCheck } from "../types/generated/UpdateCheck";
 
 /** A personal access token being saved; the token is not kept after the call. */
 export interface TokenInput {
@@ -137,6 +140,10 @@ export const ipc = {
   getDiskCacheUsage: () => call<number>("get_disk_cache_usage"),
   clearDiskCache: () => call<null>("clear_disk_cache"),
   getStorageInfo: () => call<StorageInfoDto>("get_storage_info"),
+  getLegalText: (document: LegalDocument) => call<string>("get_legal_text", { document }),
+  openOfficialLink: (link: OfficialLink) => call<null>("open_official_link", { link }),
+  /** Asks GitHub for the newest release; only on request or when the setting allows it. */
+  checkForUpdates: () => call<UpdateCheck>("check_for_updates"),
 
   // Comparison windows (main window side).
   openFileComparison: (sessionId: string, comparisonId: number, fileId: number) =>

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useMainStore, type SettingsSection } from "../../app/store";
 import { Modal } from "../../components/Modal";
 import { t } from "../../i18n/en-US";
+import { AboutSection } from "./AboutSection";
 import { AccountsSection } from "./AccountsSection";
 import { CodeComparisonSection } from "./CodeComparisonSection";
 import {
@@ -23,6 +24,7 @@ const CONTENT: Record<SettingsSection, () => ReactNode> = {
   worktrees: () => <WorktreesSection />,
   performance: () => <PerformanceSection />,
   privacy: () => <PrivacySection />,
+  about: () => <AboutSection />,
 };
 
 const SECTIONS: SettingsSection[] = [
@@ -34,6 +36,7 @@ const SECTIONS: SettingsSection[] = [
   "worktrees",
   "performance",
   "privacy",
+  "about",
 ];
 
 /** Application settings, one section at a time. */

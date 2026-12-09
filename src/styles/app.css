@@ -2414,6 +2414,22 @@ textarea {
   font-size: 1.1em;
 }
 
+.about-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.legal-text {
+  max-height: 60vh;
+  margin: 0;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .settings-group {
   margin: 16px 0;
   padding-top: 8px;
