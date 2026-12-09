@@ -306,6 +306,32 @@ pub async fn set_worktree_folder(
     Ok(settings)
 }
 
+/// Sent to the main window when the user quits, so it can end the
+/// application's work and show the worktrees kept.
+pub const QUIT_REQUESTED: &str = "quit-requested";
+
+/// Closes the comparison windows, ends the session and removes the unchanged
+/// temporary worktrees; returns those kept. Called when quitting.
+#[tauri::command]
+pub async fn prepare_quit(
+    app: AppHandle,
+    window: Window,
+    state: State<'_, AppState>,
+) -> AppResult<Vec<ManagedWorktree>> {
+    require_main(&window)?;
+    super::windows::close_all(&app, &state);
+    Ok(state.shut_down().await)
+}
+
+/// Quits after `prepare_quit`.
+#[tauri::command]
+pub fn quit(app: AppHandle, window: Window, state: State<'_, AppState>) -> AppResult<()> {
+    require_main(&window)?;
+    state.quitting.confirm();
+    app.exit(0);
+    Ok(())
+}
+
 /// Every temporary worktree, checked again now.
 #[tauri::command]
 pub async fn list_worktrees(

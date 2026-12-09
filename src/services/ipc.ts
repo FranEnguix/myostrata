@@ -168,6 +168,9 @@ export const ipc = {
   getDiskCacheUsage: () => call<number>("get_disk_cache_usage"),
   clearDiskCache: () => call<null>("clear_disk_cache"),
   getStorageInfo: () => call<StorageInfoDto>("get_storage_info"),
+  /** Closes comparison windows, ends the session and removes unchanged worktrees; returns those kept. */
+  prepareQuit: () => call<ManagedWorktree[]>("prepare_quit"),
+  quit: () => call<null>("quit"),
   getLegalText: (document: LegalDocument) => call<string>("get_legal_text", { document }),
   openOfficialLink: (link: OfficialLink) => call<null>("open_official_link", { link }),
   /** Asks GitHub for the newest release; only on request or when the setting allows it. */
@@ -219,6 +222,8 @@ export const events = {
   liveStateChanged: "live-state-changed",
   /** To the main window while an export renders (`ExportProgress`). */
   exportProgress: "export-progress",
+  /** To the main window when the user quits: end the work, then call `quit`. */
+  quitRequested: "quit-requested",
 } as const;
 
 export function isAppError(value: unknown): value is AppError {

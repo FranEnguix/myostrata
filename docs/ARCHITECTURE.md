@@ -106,9 +106,16 @@ plain folder where it was created, registered to the same common directory,
 detached at its commit with a single HEAD reflog entry, and free of
 operations, flagged index entries, staged, modified, untracked or ignored
 files and submodule content. Only then does `git worktree remove` (without
-force) run, on request or when the application exits (`AppState::shut_down`
-on `RunEvent::Exit`); the empty parent folder is then removed with a
-non-recursive call. Everything else is kept, marked protected with the reason,
+force) run, on request or when the application quits; the empty parent
+folder is then removed with a non-recursive call. Quitting (closing the main
+window, or an exit request from the system or the application menu) is held
+once and announced to the interface, which calls `prepare_quit`: comparison
+windows close, the session's work is cancelled, any action finishes, and the
+unchanged worktrees are removed (`AppState::shut_down`, which runs once and
+also runs on `RunEvent::Exit`). The interface then quits at once, or first
+lists the worktrees of this session that were kept, with their paths, the
+reason and how to remove them. A second close or exit request goes through, so
+a stuck interface never prevents quitting. Everything else is kept, marked protected with the reason,
 and listed with its path. Records are dropped only when both the folder and
 Git's registration are gone; a damaged manifest is set aside, which leaves its
 worktrees unmanaged and therefore untouched.

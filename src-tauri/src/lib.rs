@@ -26,7 +26,7 @@ pub mod snapshot;
 #[cfg(test)]
 pub(crate) mod test_support;
 
-use tauri::{Manager, WindowEvent};
+use tauri::{Emitter, Manager, WindowEvent};
 
 /// Starts the desktop application.
 pub fn run() {
@@ -42,7 +42,20 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| match event {
-            WindowEvent::CloseRequested { .. } if window.label() == app::commands::MAIN_WINDOW => {
+            WindowEvent::CloseRequested { api, .. }
+                if window.label() == app::commands::MAIN_WINDOW =>
+            {
+                let state = window.try_state::<app::AppState>();
+                if state.is_some_and(|state| state.quitting.hold()) {
+                    // The interface ends the work, shows the worktrees kept, then quits.
+                    api.prevent_close();
+                    let _ = window.emit_to(
+                        app::commands::MAIN_WINDOW,
+                        app::commands::QUIT_REQUESTED,
+                        (),
+                    );
+                    return;
+                }
                 // Closing the main window closes every comparison window and so
                 // drops all session-only frozen snapshots.
                 for (label, other) in window.app_handle().webview_windows() {
@@ -62,6 +75,8 @@ pub fn run() {
             app::commands::get_environment,
             app::commands::save_settings,
             app::commands::set_worktree_folder,
+            app::commands::prepare_quit,
+            app::commands::quit,
             app::commands::forget_recent_repository,
             app::commands::open_repository,
             app::commands::close_repository,
@@ -126,11 +141,29 @@ pub fn run() {
             std::process::exit(1);
         }
     };
-    app.run(|handle, event| {
-        if let tauri::RunEvent::Exit = event {
+    app.run(|handle, event| match event {
+        // Quitting from the application menu or the system asks the
+        // interface first, like closing the main window.
+        tauri::RunEvent::ExitRequested { api, .. } => {
+            let state = handle.try_state::<app::AppState>();
+            if let (Some(state), Some(main)) =
+                (state, handle.get_webview_window(app::commands::MAIN_WINDOW))
+            {
+                if state.quitting.hold() {
+                    api.prevent_exit();
+                    let _ = main.emit_to(
+                        app::commands::MAIN_WINDOW,
+                        app::commands::QUIT_REQUESTED,
+                        (),
+                    );
+                }
+            }
+        }
+        tauri::RunEvent::Exit => {
             if let Some(state) = handle.try_state::<app::AppState>() {
                 tauri::async_runtime::block_on(state.shut_down());
             }
         }
+        _ => {}
     });
 }

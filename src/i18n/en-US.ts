@@ -415,6 +415,24 @@ export const enUS = {
     checkAgain: "Check again",
     checking: "Checking worktrees…",
   },
+  quit: {
+    title: "Quitting Myostrata",
+    closing: "Removing unchanged temporary worktrees…",
+    kept: (count: number) =>
+      count === 1
+        ? "1 temporary worktree from this session was kept, because it has changes or could not be checked. It stays on disk with everything in it:"
+        : `${count} temporary worktrees from this session were kept, because they have changes or could not be checked. They stay on disk with everything in them:`,
+    recovery:
+      "Myostrata lists kept worktrees in Settings, under Worktrees, the next time it starts. When you no longer need one, remove it there, or in its repository with git worktree remove followed by its path.",
+    earlier: (count: number) =>
+      count === 1
+        ? "1 worktree kept in an earlier session also remains."
+        : `${count} worktrees kept in earlier sessions also remain.`,
+    copyPaths: "Copy paths",
+    copied: "Paths copied.",
+    failed: "Myostrata could not finish its work before quitting. Kept worktrees are listed in Settings, under Worktrees, the next time it starts.",
+    quit: "Quit",
+  },
   comparison: {
     swap: "Swap A and B",
     reset: "Reset to HEAD → Working tree",

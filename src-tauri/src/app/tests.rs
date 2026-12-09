@@ -616,3 +616,15 @@ fn disk_cache_follows_the_settings_and_is_shared_while_unchanged() {
     settings.disk_cache_enabled = false;
     assert!(state.disk_cache(&settings).is_none());
 }
+
+#[test]
+fn quitting_asks_the_interface_once_and_never_after_it_confirms() {
+    let asked = super::Quitting::default();
+    assert!(asked.hold());
+    // A second request goes through, so a stuck interface cannot block quitting.
+    assert!(!asked.hold());
+
+    let confirmed = super::Quitting::default();
+    confirmed.confirm();
+    assert!(!confirmed.hold());
+}

@@ -17,11 +17,12 @@ pub mod windows;
 mod tests;
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use tokio::sync::{Mutex, RwLock};
 
-use crate::actions::worktrees::Worktrees;
+use crate::actions::worktrees::{ManagedWorktree, Worktrees};
 use crate::analysis::disk_cache::DiskCache;
 use crate::auth::tokens::{OsSecretStore, TokenStore};
 use crate::error::{AppError, AppResult, ErrorCode};
@@ -76,6 +77,30 @@ pub struct AppState {
     pub export: CancelSlot,
     /// Personal access tokens saved in Myostrata.
     pub tokens: Arc<TokenStore>,
+    pub quitting: Quitting,
+    /// The worktrees kept when the application's work ended, once it has.
+    ended: Mutex<Option<Vec<ManagedWorktree>>>,
+}
+
+/// Quitting asks the interface once to end the application's work and show
+/// what it leaves behind. A second request, or one the interface confirmed,
+/// goes through, so a stuck interface never prevents quitting.
+#[derive(Default)]
+pub struct Quitting {
+    asked: AtomicBool,
+    confirmed: AtomicBool,
+}
+
+impl Quitting {
+    /// Whether to hold this close or exit request and ask the interface.
+    pub fn hold(&self) -> bool {
+        !self.confirmed.load(Ordering::SeqCst) && !self.asked.swap(true, Ordering::SeqCst)
+    }
+
+    /// The interface finished: the next exit request goes through.
+    pub fn confirm(&self) {
+        self.confirmed.store(true, Ordering::SeqCst);
+    }
 }
 
 /// One cancellable job of a kind at a time.
@@ -145,6 +170,8 @@ impl AppState {
             sign_in: CancelSlot::default(),
             export: CancelSlot::default(),
             tokens,
+            quitting: Quitting::default(),
+            ended: Mutex::new(None),
         }
     }
 
@@ -205,14 +232,25 @@ impl AppState {
 
     /// Ends the application's work: cancels the session, waits for an action
     /// in progress to finish, then removes the temporary worktrees that are
-    /// still unchanged. Changed or uncertain ones are kept.
-    pub async fn shut_down(&self) {
+    /// still unchanged. Changed or uncertain ones are kept and returned. Runs
+    /// once; later calls wait for it and return the same worktrees.
+    pub async fn shut_down(&self) -> Vec<ManagedWorktree> {
+        let mut ended = self.ended.lock().await;
+        if let Some(kept) = ended.as_ref() {
+            return kept.clone();
+        }
         self.replace_session(None).await;
         self.sign_in.cancel();
-        let _action = self.actions.lock().await;
-        if let Ok(runtime) = self.runtime().await {
-            self.worktrees.clean_up(&runtime).await;
-        }
+        let kept = {
+            let _action = self.actions.lock().await;
+            match self.runtime().await {
+                Ok(runtime) => self.worktrees.clean_up(&runtime).await,
+                // Without Git nothing can be checked, so nothing is removed.
+                Err(_) => self.worktrees.recorded(),
+            }
+        };
+        *ended = Some(kept.clone());
+        kept
     }
 
     /// Replaces the active session, cancelling all work of the previous one.
