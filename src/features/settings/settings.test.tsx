@@ -363,7 +363,8 @@ describe("Settings → other sections", () => {
     expect(settings()?.diskCacheMib).toBe(1024);
     fireEvent.click(screen.getByRole("button", { name: "Clear the disk cache" }));
     expect(await screen.findByText("The disk cache was cleared.")).toBeInTheDocument();
-    expect(ipc.getStorageInfo).toHaveBeenCalledTimes(2);
+    // The reload runs in an effect after the message renders.
+    await waitFor(() => expect(ipc.getStorageInfo).toHaveBeenCalledTimes(2));
     fireEvent.click(screen.getByRole("checkbox", { name: /Keep analysis results on disk/ }));
     expect(screen.getByLabelText("Disk cache size")).toBeDisabled();
   });
