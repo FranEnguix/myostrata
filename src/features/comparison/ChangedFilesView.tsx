@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { currentResult, useMainStore } from "../../app/store";
 import { t } from "../../i18n/en-US";
 import { ipc } from "../../services/ipc";
 import type { AppError } from "../../types/generated/AppError";
+import type { ComparisonSide } from "../../types/generated/ComparisonSide";
+import type { EditRequest } from "../../types/generated/EditRequest";
 import type { FileChangeDto } from "../../types/generated/FileChangeDto";
 import type { FileDiffDto } from "../../types/generated/FileDiffDto";
 import { DiffView, type DiffMode } from "./DiffView";
+import { useEditor } from "./EditorPrompt";
 import { openFileComparison } from "./windows";
 
 const STATUS_SYMBOL: Record<FileChangeDto["status"], string> = {
@@ -155,6 +158,15 @@ function InlineDiff({ sessionId, comparisonId, file, wrap }: { sessionId: string
   const [error, setError] = useState<AppError | null>(null);
   const [mode, setMode] = useState<DiffMode>("split");
   const [ratio, setRatio] = useState(50);
+  const openSettings = useMainStore((s) => s.openSettings);
+  const editor = useEditor(
+    useCallback(
+      (side: ComparisonSide, request: EditRequest, line: number | null) =>
+        ipc.openInEditor(sessionId, comparisonId, file.id, side, request, line),
+      [sessionId, comparisonId, file.id],
+    ),
+    { frozen: false, onChooseEditor: () => openSettings("codeComparison") },
+  );
 
   useEffect(() => {
     let active = true;
@@ -185,6 +197,7 @@ function InlineDiff({ sessionId, comparisonId, file, wrap }: { sessionId: string
           {t.files.openDiff}
         </button>
       </div>
+      {editor.view}
       <DiffView
         content={diff.content}
         leftLabel={`A · ${diff.base.title}${file.old ? ` · ${file.old.path}` : ""}`}
@@ -197,6 +210,8 @@ function InlineDiff({ sessionId, comparisonId, file, wrap }: { sessionId: string
         onRatioChange={setRatio}
         leftPath={file.old?.path}
         rightPath={file.new?.path}
+        onEdit={editor.edit}
+        editBusy={editor.busy}
       />
     </div>
   );

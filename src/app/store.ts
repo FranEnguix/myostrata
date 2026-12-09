@@ -28,7 +28,7 @@ export const HISTORY_PAGE_SIZE = 200;
 
 export type CenterView = "architecture" | "files";
 /** Sections of the Settings dialog. */
-export type SettingsSection = "accounts";
+export type SettingsSection = "accounts" | "codeComparison";
 
 export type ComparisonState =
   | { status: "idle" }

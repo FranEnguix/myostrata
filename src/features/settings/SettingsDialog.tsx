@@ -2,8 +2,9 @@ import { useMainStore, type SettingsSection } from "../../app/store";
 import { Modal } from "../../components/Modal";
 import { t } from "../../i18n/en-US";
 import { AccountsSection } from "./AccountsSection";
+import { CodeComparisonSection } from "./CodeComparisonSection";
 
-const SECTIONS: SettingsSection[] = ["accounts"];
+const SECTIONS: SettingsSection[] = ["accounts", "codeComparison"];
 
 /** Application settings, one section at a time. */
 export function SettingsDialog({ section }: { section: SettingsSection }) {
@@ -38,7 +39,10 @@ export function SettingsDialog({ section }: { section: SettingsSection }) {
             </button>
           ))}
         </nav>
-        <div className="settings-content">{section === "accounts" ? <AccountsSection /> : null}</div>
+        <div className="settings-content">
+          {section === "accounts" ? <AccountsSection /> : null}
+          {section === "codeComparison" ? <CodeComparisonSection /> : null}
+        </div>
       </div>
     </Modal>
   );

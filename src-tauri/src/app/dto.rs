@@ -26,6 +26,9 @@ use crate::snapshot::{EntryKind, SnapshotDiagnostic, UnavailableReason};
 #[ts(export)]
 pub struct EnvironmentDto {
     pub app_version: String,
+    /// The operating system: `windows`, `macos`, `linux` or another Rust
+    /// `std::env::consts::OS` value.
+    pub platform: String,
     #[ts(optional = nullable)]
     pub git: Option<GitInstallation>,
     #[ts(optional = nullable)]

@@ -1,10 +1,11 @@
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useMainStore } from "../../app/store";
 import { ipc } from "../../services/ipc";
 import type { AccountsDto } from "../../types/generated/AccountsDto";
+import type { Settings } from "../../types/generated/Settings";
 import type { SignInSetup } from "../../types/generated/SignInSetup";
 import type { TokenAccount } from "../../types/generated/TokenAccount";
 import { SettingsDialog } from "./SettingsDialog";
@@ -176,5 +177,65 @@ describe("Settings → Accounts", () => {
     await screen.findByText("Git Credential Manager 3.1.0");
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(useMainStore.getState().settingsSection).toBeNull();
+  });
+});
+
+describe("Settings → Code comparison", () => {
+  const initial = {
+    compareView: "split",
+    wordWrap: true,
+    editor: { kind: "system", executable: "", arguments: ["{file}"] },
+  } as unknown as Settings;
+  const updateSettings = vi.fn((patch: Partial<Settings>) => {
+    const current = useMainStore.getState().settings;
+    useMainStore.setState({ settings: { ...current, ...patch } as Settings });
+    return Promise.resolve();
+  });
+  const editor = () => useMainStore.getState().settings?.editor;
+
+  beforeEach(() => {
+    updateSettings.mockClear();
+    vi.mocked(openDialog).mockReset();
+    useMainStore.setState({
+      settings: initial,
+      environment: { platform: "windows" } as never,
+      updateSettings,
+      settingsSection: "codeComparison",
+    });
+  });
+
+  it("uses the system editor until another program is chosen by its full path", async () => {
+    render(<SettingsDialog section="codeComparison" />);
+    expect(screen.getByRole("button", { name: "Code comparison", current: "page" })).toBeInTheDocument();
+    expect(screen.getByText("Notepad.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Program")).toBeNull();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Another program" }));
+    expect(editor()?.kind).toBe("custom");
+
+    const program = screen.getByLabelText("Program");
+    fireEvent.change(program, { target: { value: "  C:/Tools/Code.exe " } });
+    expect(updateSettings).toHaveBeenCalledTimes(1);
+    fireEvent.blur(program);
+    expect(editor()?.executable).toBe("C:/Tools/Code.exe");
+
+    vi.mocked(openDialog).mockResolvedValue("C:/Apps/editor.exe");
+    fireEvent.click(screen.getByRole("button", { name: "Choose…" }));
+    await waitFor(() => expect(editor()?.executable).toBe("C:/Apps/editor.exe"));
+    expect(vi.mocked(openDialog).mock.calls[0]?.[0]).toMatchObject({ filters: [{ extensions: ["exe"] }] });
+
+    const args = screen.getByLabelText("Arguments");
+    fireEvent.change(args, { target: { value: ["--goto", "", "{file}:{line}", ""].join("\n") } });
+    fireEvent.blur(args);
+    expect(editor()?.arguments).toEqual(["--goto", "{file}:{line}"]);
+    fireEvent.click(screen.getByRole("button", { name: "Use {file} only" }));
+    expect(editor()?.arguments).toEqual(["{file}"]);
+  });
+
+  it("sets how new comparison windows start", () => {
+    render(<SettingsDialog section="codeComparison" />);
+    fireEvent.change(screen.getByLabelText("New comparison windows start in"), { target: { value: "right" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Wrap long lines" }));
+    expect(useMainStore.getState().settings).toMatchObject({ compareView: "right", wordWrap: false });
   });
 });

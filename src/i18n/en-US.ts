@@ -105,7 +105,32 @@ export const enUS = {
     open: "Settings",
     openHint: "Settings (Ctrl+,)",
     title: "Settings",
-    sections: { accounts: "Accounts" },
+    sections: { accounts: "Accounts", codeComparison: "Code comparison" },
+  },
+  codeComparison: {
+    viewTitle: "Comparison view",
+    defaultLayout: "New comparison windows start in",
+    wordWrap: "Wrap long lines",
+    editorTitle: "Editor",
+    editorIntro:
+      "Edit A and Edit B open a compared file in your editor, only when it is exactly the version shown. Myostrata never runs an editor named by a repository.",
+    systemEditor: "The system's text editor",
+    systemEditorHint: {
+      windows: "Notepad.",
+      macos: "The default text editor (TextEdit unless you changed it).",
+      linux: "The default application for plain text.",
+    },
+    customEditor: "Another program",
+    program: "Program",
+    programHint:
+      "The program file itself, by its full path, such as Code.exe for Visual Studio Code. Scripts such as .cmd or .bat files are not used.",
+    choose: "Choose…",
+    chooseTitle: "Choose the editor program",
+    arguments: "Arguments",
+    argumentsHint:
+      "One argument per line, each passed as is, with no shell. {file} becomes the file's path and {line} the line to show. Without {file}, the path comes last.",
+    argumentsExample: "Example for Visual Studio Code: --goto, then {file}:{line}",
+    reset: "Use {file} only",
   },
   accounts: {
     intro:
@@ -201,6 +226,29 @@ export const enUS = {
       deleted: "deleted",
     },
     rejectedHint: "Refs marked “not updated” would have been overwritten, so Git kept them as they were.",
+  },
+  editor: {
+    opening: "Opening the editor…",
+    openingWorktree: (label: string) => `Preparing a temporary worktree of ${label}…`,
+    opened: (file: string) => `Opened in your editor: ${file}`,
+    dismiss: "Dismiss",
+    changedTitle: "The file changed",
+    changed:
+      "The file on disk no longer matches the version shown here. You can open it as it is now, or refresh the comparison first.",
+    openCurrent: "Open the current file",
+    changedFrozen:
+      "The file on disk no longer matches this frozen view, so it is not opened. Copy source copies exactly what is shown.",
+    missing: "The file is no longer in the working tree as a regular file, so there is nothing to open.",
+    staged:
+      "Staged content exists only in Git's staging area, not as a file on disk, so it is not opened. Copy source copies it.",
+    historicalTitle: (label: string) => `Open ${label} in your editor`,
+    historical:
+      "This version comes from a commit, not from your working tree. To open it, Myostrata checks the commit out into a temporary worktree, or reuses an unchanged one, and opens the file there. Your working tree is not changed.",
+    historicalConfirm: "Open from a temporary worktree",
+    openedTitle: "Opened from a temporary worktree",
+    openedFrom: "Your editor opened this file:",
+    chooseEditor: "Choose an editor",
+    chooseInMain: "Choose an editor in Settings, under Code comparison, in the main window.",
   },
   worktrees: {
     open: (label: string) => `Open ${label} in a temporary worktree…`,
@@ -513,6 +561,8 @@ export const enUS = {
     unsupportedEncoding: "This file is not valid UTF-8 and is not shown as text.",
     tooManyLines: "This file has too many lines to compare.",
     copySource: (side: string) => `Copy source ${side}`,
+    edit: (side: string) => `Edit ${side}`,
+    editHint: (side: string) => `Open version ${side} in your editor`,
     copyExcerpts: (side: string) => `Copy excerpts ${side}`,
     copyExcerptsHint: "Copies the excerpts one after another; they are separate parts of the source, not a contiguous file.",
     excerptLines: (first: number, count: number) =>

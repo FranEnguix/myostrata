@@ -12,11 +12,14 @@ import { applyTheme } from "../app/theme";
 import { linesText } from "../features/architecture/interaction";
 import { FileStatusBadge, LineCountText } from "../features/comparison/ChangedFilesView";
 import { DiffView, unavailableText, type DiffMode } from "../features/comparison/DiffView";
+import { useEditor } from "../features/comparison/EditorPrompt";
 import { t } from "../i18n/en-US";
 import { events, ipc, toAppError } from "../services/ipc";
 import { selectionAffected } from "../services/live";
 import type { AppError } from "../types/generated/AppError";
 import type { CompareWindowDto } from "../types/generated/CompareWindowDto";
+import type { ComparisonSide } from "../types/generated/ComparisonSide";
+import type { EditRequest } from "../types/generated/EditRequest";
 import type { Endpoint } from "../types/generated/Endpoint";
 import type { EndpointLabel } from "../types/generated/EndpointLabel";
 import type { FileDiffDto } from "../types/generated/FileDiffDto";
@@ -215,6 +218,15 @@ export function CompareApp({ label }: { label: string }) {
   const highlight = frozen && (settings?.highlightFrozenFrames ?? true);
   const diff = view?.diff ?? shownFile?.diff ?? null;
   const file = view?.diff?.file ?? null;
+  const editIndex = scopedFile?.index ?? null;
+  const editor = useEditor(
+    useCallback(
+      (side: ComparisonSide, request: EditRequest, line: number | null) =>
+        ipc.compareWindowOpenInEditor(side, request, line, editIndex),
+      [editIndex],
+    ),
+    { frozen },
+  );
 
   return (
     <div className={`compare-window${frozen ? " frozen" : ""}${highlight ? " highlight-frame" : ""}`} data-window={label}>
@@ -338,6 +350,8 @@ export function CompareApp({ label }: { label: string }) {
         </div>
       ) : null}
 
+      {editor.view}
+
       <main className="compare-body" aria-busy={busy}>
         {!view ? (
           <p className="empty-state muted">{busy ? t.common.loading : null}</p>
@@ -381,6 +395,8 @@ export function CompareApp({ label }: { label: string }) {
             globalShortcuts
             leftPath={diff.file.old?.path}
             rightPath={diff.file.new?.path}
+            onEdit={editor.edit}
+            editBusy={editor.busy}
           />
         ) : (
           <div className="empty-state" role="status">

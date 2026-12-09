@@ -62,6 +62,46 @@ impl Default for PanelSettings {
     }
 }
 
+/// Which program opens files for editing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum EditorKind {
+    /// The system's text editor: Notepad on Windows, the default text
+    /// editor on macOS (`open -t`), the default application for plain text
+    /// elsewhere (`xdg-mime` and `gtk-launch`).
+    System,
+    /// `executable` with `arguments`.
+    Custom,
+}
+
+/// The editor Myostrata opens files with, on the user's request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct EditorSettings {
+    pub kind: EditorKind,
+    /// Absolute path of the program (or, on macOS, an application bundle).
+    pub executable: String,
+    /// Arguments, each passed as is; `{file}` and `{line}` are replaced.
+    /// The file is added at the end when no argument contains `{file}`.
+    pub arguments: Vec<String>,
+}
+
+impl Default for EditorSettings {
+    fn default() -> Self {
+        Self {
+            kind: EditorKind::System,
+            executable: String::new(),
+            arguments: vec!["{file}".to_owned()],
+        }
+    }
+}
+
+/// Most editor arguments kept, and longest one.
+const MAX_EDITOR_ARGUMENTS: usize = 32;
+const MAX_EDITOR_TEXT: usize = 4096;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
@@ -89,6 +129,7 @@ pub struct Settings {
     pub panels: PanelSettings,
     /// The explanation of temporary worktrees was shown and accepted.
     pub worktree_intro_seen: bool,
+    pub editor: EditorSettings,
 }
 
 impl Default for Settings {
@@ -113,6 +154,7 @@ impl Default for Settings {
             update_checks: false,
             panels: PanelSettings::default(),
             worktree_intro_seen: false,
+            editor: EditorSettings::default(),
         }
     }
 }
@@ -128,6 +170,12 @@ impl Settings {
         };
         self.code_font_size = self.code_font_size.clamp(9, 24);
         self.disk_cache_mib = self.disk_cache_mib.clamp(16, 8192);
+        let usable = |text: &String| text.len() <= MAX_EDITOR_TEXT && !text.contains('\0');
+        if !usable(&self.editor.executable) {
+            self.editor.executable.clear();
+        }
+        self.editor.arguments.retain(usable);
+        self.editor.arguments.truncate(MAX_EDITOR_ARGUMENTS);
         self.panels.left_width = self.panels.left_width.clamp(200, 900);
         self.panels.right_width = self.panels.right_width.clamp(240, 900);
         self.recent_repositories.truncate(MAX_RECENT);
@@ -306,5 +354,23 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn drops_unusable_editor_text() {
+        let mut settings = Settings::default();
+        settings.editor.kind = EditorKind::Custom;
+        settings.editor.executable = format!("C:/Tools/edit.exe{}", char::from(0));
+        settings.editor.arguments = vec!["{file}".to_owned(), "x".repeat(MAX_EDITOR_TEXT + 1)];
+        settings
+            .editor
+            .arguments
+            .extend((0..40).map(|i| format!("--a{i}")));
+        let clean = settings.sanitized();
+        assert_eq!(clean.editor.kind, EditorKind::Custom);
+        assert_eq!(clean.editor.executable, "");
+        assert_eq!(clean.editor.arguments.len(), MAX_EDITOR_ARGUMENTS);
+        assert_eq!(clean.editor.arguments[0], "{file}");
+        assert_eq!(clean.editor.arguments[1], "--a0");
     }
 }

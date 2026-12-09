@@ -28,6 +28,7 @@ vi.mock("../services/ipc", () => ({
     compareWindowState: vi.fn(),
     compareWindowRefs: vi.fn(),
     compareWindowFile: vi.fn(),
+    compareWindowOpenInEditor: vi.fn(),
     compareWindowRefresh: vi.fn(),
     compareWindowSetMode: vi.fn(),
     compareWindowSetSelection: vi.fn(),
@@ -206,12 +207,18 @@ describe("symbol comparison window", () => {
       content: { ...symbol.content },
     };
     vi.mocked(ipc.compareWindowFile).mockResolvedValue(full);
+    vi.mocked(ipc.compareWindowOpenInEditor).mockResolvedValue({ outcome: "staged" });
     render(<CompareApp label="compare-1" />);
     const scope = await screen.findByRole("combobox", { name: "Show" });
+    // Excerpts are not a file to open.
+    expect(screen.queryByRole("button", { name: "Edit B" })).toBeNull();
     fireEvent.change(scope, { target: { value: "3" } });
     await waitFor(() => expect(ipc.compareWindowFile).toHaveBeenCalledWith(3));
     expect(await screen.findByText("A · main abcdef1 · src/model.rs")).toBeInTheDocument();
     expect(screen.queryByRole("note")).toBeNull();
+    // The full file opens through this window, at the change.
+    fireEvent.click(screen.getByRole("button", { name: "Edit B" }));
+    await waitFor(() => expect(ipc.compareWindowOpenInEditor).toHaveBeenCalledWith("target", "displayed", 2, 3));
     expect(ipc.compareWindowSetMode).not.toHaveBeenCalled();
     expect(ipc.compareWindowSetSelection).not.toHaveBeenCalled();
   });

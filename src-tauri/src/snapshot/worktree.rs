@@ -21,7 +21,7 @@ use super::{
     SnapshotSource, UnavailableReason,
 };
 use crate::error::{AppError, AppResult};
-use crate::git::{split_nul, GitRuntime, ObjectFormat, RepoPath};
+use crate::git::{split_nul, GitRuntime, ObjectFormat, ObjectId, RepoPath};
 use crate::repository::RepositoryLocation;
 
 /// Attempts to read a file that keeps changing before reporting it unstable.
@@ -287,6 +287,29 @@ fn case_collisions<'a>(paths: impl Iterator<Item = &'a RepoPath>) -> HashSet<Rep
         .flatten()
         .cloned()
         .collect()
+}
+
+/// The blob ID the working-tree file `path` under `root` has now, read the way
+/// a capture reads it: every parent a real directory, the file a regular
+/// file, no link followed. `None` when it is missing, a link or not a regular
+/// file, unreadable or changing while read.
+pub fn current_file_id(root: &Path, path: &RepoPath, format: ObjectFormat) -> Option<ObjectId> {
+    let host = path.to_host_path(root)?;
+    if !parents_are_real_directories(root, &host, &mut HashSet::new()) {
+        return None;
+    }
+    // Hash only: the bytes are not needed, just the identity.
+    let limits = ReadLimits {
+        max_file_bytes: 0,
+        ..ReadLimits::default()
+    };
+    match read_entry(&host, None, format, limits) {
+        ReadResult::Entry(FileEntry {
+            kind: EntryKind::File | EntryKind::Executable,
+            content,
+        }) => content.id().cloned(),
+        _ => None,
+    }
 }
 
 /// Verifies every directory between `root` and `path` is a real directory and

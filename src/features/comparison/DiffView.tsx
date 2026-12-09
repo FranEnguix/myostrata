@@ -112,17 +112,83 @@ export interface DiffViewProps {
   numbers?: { left: number[]; right: number[] } | null;
   /** Separate excerpts laid out one after another, labeled where each starts. */
   excerpts?: Excerpt[] | null;
+  /** Offers Edit A / Edit B, opening that side at `line` (1-based) when known. */
+  onEdit?: ((side: "A" | "B", line: number | null) => void) | null;
+  /** An edit request is in progress. */
+  editBusy?: boolean;
+}
+
+type TextContent = Extract<FileDiffContent, { type: "text" }>;
+
+/**
+ * The line (1-based) to open a side at: where the selected change, or the
+ * first one, starts on that side, or the nearest line before it.
+ */
+export function editLine(
+  content: TextContent,
+  hunk: number | null,
+  side: "left" | "right",
+  numbers?: { left: number[]; right: number[] } | null,
+): number | null {
+  const chosen = content.hunks[hunk ?? 0];
+  if (!chosen) return null;
+  let index: number | null = null;
+  for (let row = chosen.firstRow; row < content.rows.length && index === null; row++) {
+    index = content.rows[row]?.[side] ?? null;
+  }
+  for (let row = chosen.firstRow - 1; row >= 0 && index === null; row--) {
+    index = content.rows[row]?.[side] ?? null;
+  }
+  if (index === null) return null;
+  return numbers?.[side][index] ?? index + 1;
+}
+
+/** Edit A / Edit B buttons. */
+function EditButtons({
+  onEdit,
+  busy,
+  leftPresent,
+  rightPresent,
+  line,
+}: {
+  onEdit: (side: "A" | "B", line: number | null) => void;
+  busy: boolean;
+  leftPresent: boolean;
+  rightPresent: boolean;
+  line: (side: "left" | "right") => number | null;
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => onEdit("A", line("left"))}
+        disabled={busy || !leftPresent}
+        title={t.diff.editHint("A")}
+      >
+        {t.diff.edit("A")}
+      </button>
+      <button
+        type="button"
+        onClick={() => onEdit("B", line("right"))}
+        disabled={busy || !rightPresent}
+        title={t.diff.editHint("B")}
+      >
+        {t.diff.edit("B")}
+      </button>
+    </>
+  );
 }
 
 export function DiffView(props: DiffViewProps) {
   const { content } = props;
   if (content.type === "noText") {
-    return <NoTextDiff content={content} />;
+    return <NoTextDiff {...props} content={content} />;
   }
   return <TextDiff {...props} content={content} />;
 }
 
-function NoTextDiff({ content }: { content: Extract<FileDiffContent, { type: "noText" }> }) {
+function NoTextDiff(props: DiffViewProps & { content: Extract<FileDiffContent, { type: "noText" }> }) {
+  const { content, onEdit } = props;
   const reasons: string[] = [];
   if (content.limit === "tooManyLines") reasons.push(t.diff.tooManyLines);
   if (content.leftKind === "binary" || content.rightKind === "binary") reasons.push(t.diff.binary);
@@ -136,11 +202,20 @@ function NoTextDiff({ content }: { content: Extract<FileDiffContent, { type: "no
       {reasons.map((reason) => (
         <p key={reason}>{reason}</p>
       ))}
+      {onEdit ? (
+        <p className="button-row">
+          <EditButtons
+            onEdit={onEdit}
+            busy={props.editBusy ?? false}
+            leftPresent={props.leftPresent}
+            rightPresent={props.rightPresent}
+            line={() => null}
+          />
+        </p>
+      ) : null}
     </div>
   );
 }
-
-type TextContent = Extract<FileDiffContent, { type: "text" }>;
 
 function TextDiff(props: DiffViewProps & { content: TextContent }) {
   const { content, mode, wrap, ratio, onRatioChange, leftLabel, rightLabel, leftPresent, rightPresent } = props;
@@ -339,6 +414,15 @@ function TextDiff(props: DiffViewProps & { content: TextContent }) {
         <span className="toolbar-spacer" />
         <CopyButton side="A" text={content.left} counts={copyCounts?.left ?? null} disabled={!leftPresent} />
         <CopyButton side="B" text={content.right} counts={copyCounts?.right ?? null} disabled={!rightPresent} />
+        {props.onEdit ? (
+          <EditButtons
+            onEdit={props.onEdit}
+            busy={props.editBusy ?? false}
+            leftPresent={leftPresent}
+            rightPresent={rightPresent}
+            line={(side) => editLine(content, selectedHunk, side, numbers)}
+          />
+        ) : null}
       </div>
       <div className="diff-frame">
         <div className="diff-header">

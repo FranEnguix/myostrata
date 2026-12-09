@@ -52,7 +52,7 @@ Status legend: `todo`, `partial` (some evidence, gaps listed), `pass`, `blocked`
 | DIFF-06 | Added/deleted/moved/multi-file/unchanged/unknown subjects render correctly; exact copy | todo | |
 | DIFF-07 | Hunk navigation ring and counter; disabled for zero changes | partial | `DiffView.test.tsx` (cyclic navigation and counter) |
 | DIFF-08 | Full file diff for unsupported language and binary files | todo | |
-| DIFF-09 | External editor for historical/current/frozen/staged content | todo | |
+| DIFF-09 | External editor for historical/current/frozen/staged content | partial | `actions::editor::tests` (matching, changed, missing and current working-tree files; frozen refusal; staged copy; commit file from a reused verified worktree; links refused; program path and argument checks), `EditorPrompt.test.tsx`, `DiffView.test.tsx`, `CompareApp.test.tsx`, `settings.test.tsx`; manual check with real editors pending |
 | LIVE-01 | External saves, commits and branch switches update incrementally | todo | |
 | LIVE-02 | Rapid A/B changes and repository switch reject stale generations | partial | `app::tests::superseded_generation_is_rejected` |
 | LIVE-03 | Pause, edits, manual refresh, resume; frozen never changes | todo | |

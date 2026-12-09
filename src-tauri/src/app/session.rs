@@ -28,7 +28,7 @@ use crate::snapshot::worktree::capture_worktree;
 use crate::snapshot::{now_ms, ReadLimits, Snapshot, SnapshotSource};
 
 /// Which snapshot of a comparison a report is about.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum ComparisonSide {

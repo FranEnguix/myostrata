@@ -10,7 +10,10 @@ import type { ArchitectureDiagram } from "../types/generated/ArchitectureDiagram
 import type { CommitDetailsDto } from "../types/generated/CommitDetailsDto";
 import type { CompareWindowDto } from "../types/generated/CompareWindowDto";
 import type { CompareWindowSummary } from "../types/generated/CompareWindowSummary";
+import type { ComparisonSide } from "../types/generated/ComparisonSide";
 import type { ComparisonDto } from "../types/generated/ComparisonDto";
+import type { EditRequest } from "../types/generated/EditRequest";
+import type { EditorOutcome } from "../types/generated/EditorOutcome";
 import type { EnvironmentDto } from "../types/generated/EnvironmentDto";
 import type { FetchResult } from "../types/generated/FetchResult";
 import type { FileDiffDto } from "../types/generated/FileDiffDto";
@@ -88,6 +91,15 @@ export const ipc = {
   compareSelection: (sessionId: string) => call<ComparisonDto>("compare_selection", { sessionId }),
   getFileDiff: (sessionId: string, comparisonId: number, fileId: number) =>
     call<FileDiffDto>("get_file_diff", { sessionId, comparisonId, fileId }),
+  /** Opens a side of a file of the main window's comparison in the editor. */
+  openInEditor: (
+    sessionId: string,
+    comparisonId: number,
+    fileId: number,
+    side: ComparisonSide,
+    request: EditRequest,
+    line: number | null,
+  ) => call<EditorOutcome>("open_in_editor", { sessionId, comparisonId, fileId, side, request, line }),
   /** Analyzes both snapshots once per generation; see `events.architectureProgress`. */
   getArchitecture: (sessionId: string, comparisonId: number, perspective: Perspective) =>
     call<ArchitectureDiagram>("get_architecture", { sessionId, comparisonId, perspective }),
@@ -146,6 +158,9 @@ export const ipc = {
     call<CompareWindowDto>("compare_window_set_selection", { selection }),
   compareWindowRefs: () => call<RefSnapshot>("compare_window_refs"),
   compareWindowFile: (index: number) => call<FileDiffDto>("compare_window_file", { index }),
+  /** Opens a side of this window's file (or of its symbol view's file `index`) in the editor. */
+  compareWindowOpenInEditor: (side: ComparisonSide, request: EditRequest, line: number | null, index: number | null) =>
+    call<EditorOutcome>("compare_window_open_in_editor", { side, request, line, index }),
 };
 
 /** Events sent by the backend (to every window unless noted). */

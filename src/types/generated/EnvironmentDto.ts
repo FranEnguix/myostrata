@@ -3,4 +3,9 @@ import type { AppError } from "./AppError";
 import type { GitInstallation } from "./GitInstallation";
 import type { Settings } from "./Settings";
 
-export type EnvironmentDto = { appVersion: string, git?: GitInstallation | null, gitError?: AppError | null, settings: Settings, settingsNotice?: string | null, };
+export type EnvironmentDto = { appVersion: string, 
+/**
+ * The operating system: `windows`, `macos`, `linux` or another Rust
+ * `std::env::consts::OS` value.
+ */
+platform: string, git?: GitInstallation | null, gitError?: AppError | null, settings: Settings, settingsNotice?: string | null, };

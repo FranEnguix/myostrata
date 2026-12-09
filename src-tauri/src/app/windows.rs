@@ -18,6 +18,7 @@ use super::dto::{FileDiffDto, SelectionDto};
 use super::file_diff::file_diff;
 use super::symbol_diff::{symbol_diff, MemberRef, SymbolDiffDto, SymbolSubject};
 use super::AppState;
+use crate::actions::editor::EditableFile;
 use crate::comparison::files::FileChange;
 use crate::comparison::{Comparison, EndpointLabel};
 use crate::error::{AppError, AppResult, ErrorCode};
@@ -133,6 +134,10 @@ pub struct WindowView {
     #[serde(skip)]
     #[ts(skip)]
     comparison: Option<Arc<Comparison>>,
+    /// A file subject's two sides as displayed, to open in an editor.
+    #[serde(skip)]
+    #[ts(skip)]
+    editable: Option<EditableFile>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -506,6 +511,38 @@ pub async fn compare_window_refs(
     Ok((*session.refs().await).clone())
 }
 
+/// A displayed file to open in an editor, as it was displayed: the file
+/// subject's, or the symbol view's listed file `index`. Also says whether the
+/// window is frozen.
+pub(super) fn editable(
+    state: &AppState,
+    window: &Window,
+    index: Option<u32>,
+) -> AppResult<(String, EditableFile, bool)> {
+    let label = compare_label(window)?;
+    state
+        .windows
+        .with(label, |w| {
+            let view = w.view.as_ref()?;
+            let file = match index {
+                None => view.editable.clone()?,
+                Some(index) => {
+                    let listed = view
+                        .symbol
+                        .as_ref()
+                        .is_some_and(|s| s.files.iter().any(|f| f.index == index));
+                    let comparison = view.comparison.as_ref().filter(|_| listed)?;
+                    let change = comparison.files.get(index as usize)?;
+                    EditableFile::new(comparison, change)
+                }
+            };
+            Some((w.session_id.clone(), file, w.frozen_at_ms.is_some()))
+        })?
+        .ok_or_else(|| {
+            AppError::invalid_argument("This file is not part of the displayed comparison.")
+        })
+}
+
 /// One of the displayed symbol's files in full, from the displayed
 /// generation (frozen windows included); never recomputes the view.
 #[tauri::command]
@@ -621,19 +658,23 @@ async fn load(state: &AppState, label: &str, refresh: bool) -> AppResult<Compare
         Some(comparison) if comparison.selection == selection => comparison,
         _ => session.compare_detached(selection, token.clone()).await?,
     };
-    let (diff, symbol, retained) = match &subject {
+    let (diff, symbol, retained, editable) = match &subject {
         Subject::File(pair) => match pair.locate(&comparison) {
             Some(index) => (
                 Some(file_diff(&session, &comparison, index).await?),
                 None,
                 None,
+                comparison
+                    .files
+                    .get(index)
+                    .map(|change| EditableFile::new(&comparison, change)),
             ),
-            None => (None, None, None),
+            None => (None, None, None, None),
         },
         Subject::Symbol(subject) => {
             let compared = session.compared_architecture(&comparison, None).await?;
             let symbol = symbol_diff(&session, &comparison, &compared, subject).await?;
-            (None, symbol, Some(comparison.clone()))
+            (None, symbol, Some(comparison.clone()), None)
         }
     };
     let view = Arc::new(WindowView {
@@ -645,6 +686,7 @@ async fn load(state: &AppState, label: &str, refresh: bool) -> AppResult<Compare
         symbol,
         created_at_ms: comparison.created_at_ms,
         comparison: retained,
+        editable,
     });
 
     state.windows.with(label, |w| {

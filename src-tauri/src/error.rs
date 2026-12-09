@@ -43,6 +43,8 @@ pub enum ErrorCode {
     NetworkUnavailable,
     /// The operating system's secure storage could not be used.
     SecureStorageUnavailable,
+    /// The editor is not configured, not found or could not be started.
+    EditorUnavailable,
     Io,
     Settings,
     Internal,

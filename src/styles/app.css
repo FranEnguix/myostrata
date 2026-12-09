@@ -121,7 +121,8 @@ button[aria-pressed="true"] {
 }
 
 input[type="search"],
-input[type="text"] {
+input[type="text"],
+textarea {
   min-height: 28px;
   padding: 2px 8px;
   border: 1px solid var(--border);
@@ -2470,4 +2471,55 @@ input[type="text"] {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.settings-form {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 12px;
+  align-items: baseline;
+  margin: 8px 0;
+}
+
+.settings-form .checkbox-row,
+.settings-form .form-actions,
+.settings-wide {
+  grid-column: 1 / -1;
+}
+
+.settings-form .hint p,
+.settings-wide {
+  margin: 0;
+}
+
+.settings-form textarea {
+  font-family: var(--font-mono);
+  resize: vertical;
+}
+
+.settings-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.input-with-button {
+  display: flex;
+  gap: 8px;
+}
+
+.input-with-button input {
+  flex: 1;
+  min-width: 0;
+}
+
+.editor-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--border);
 }

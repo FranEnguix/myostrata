@@ -96,6 +96,8 @@ pub fn run() {
             app::windows::open_file_comparison,
             app::windows::open_symbol_comparison,
             app::windows::compare_window_file,
+            app::editor::open_in_editor,
+            app::editor::compare_window_open_in_editor,
             app::windows::compare_window_state,
             app::windows::compare_window_refresh,
             app::windows::compare_window_set_mode,

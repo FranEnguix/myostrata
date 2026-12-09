@@ -188,6 +188,11 @@ impl Worktrees {
         }
     }
 
+    /// The folder that holds every managed worktree.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     fn manifest_path(&self) -> PathBuf {
         self.root.join("manifest.json")
     }

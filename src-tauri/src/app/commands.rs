@@ -59,6 +59,7 @@ pub async fn get_environment(
     };
     Ok(EnvironmentDto {
         app_version: env!("CARGO_PKG_VERSION").to_owned(),
+        platform: std::env::consts::OS.to_owned(),
         git,
         git_error,
         settings: state.settings.lock().await.clone(),

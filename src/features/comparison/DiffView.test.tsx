@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { FileDiffContent } from "../../types/generated/FileDiffContent";
 import type { Excerpt } from "../../types/generated/Excerpt";
 import type { Terminator } from "../../types/generated/Terminator";
-import { DiffView, exactSource, excerptBoundaries, excerptSource, maxColumns } from "./DiffView";
+import { DiffView, editLine, exactSource, excerptBoundaries, excerptSource, maxColumns } from "./DiffView";
 
 const content: Extract<FileDiffContent, { type: "text" }> = {
   type: "text",
@@ -203,5 +203,71 @@ describe("excerpts", () => {
     // Labels are not rows: hunk navigation and scroll anchors ignore them.
     expect(container.querySelectorAll("[data-row]")).toHaveLength(4);
     expect(screen.getByRole("button", { name: "Copy excerpts A" })).toBeInTheDocument();
+  });
+});
+
+describe("Edit A / Edit B", () => {
+  it("opens each side where the selected change, or the first one, is", () => {
+    expect(editLine(content, null, "left")).toBe(2);
+    expect(editLine(content, 0, "right")).toBe(2);
+    // The second change only adds a line: A opens at the nearest line before it.
+    expect(editLine(content, 1, "left")).toBe(3);
+    expect(editLine(content, 1, "right")).toBe(4);
+    expect(editLine(content, 0, "left", { left: [10, 11, 12], right: [] })).toBe(11);
+    expect(editLine(symbolContent, null, "left")).toBeNull();
+  });
+
+  it("offers editing only with a handler, and only for a side that exists", () => {
+    const onEdit = vi.fn();
+    const { rerender } = renderDiff();
+    expect(screen.queryByRole("button", { name: "Edit A" })).not.toBeInTheDocument();
+    rerender(
+      <DiffView
+        content={content}
+        leftLabel="A side"
+        rightLabel="B side"
+        leftPresent={false}
+        rightPresent
+        mode="split"
+        wrap
+        ratio={50}
+        onRatioChange={vi.fn()}
+        onEdit={onEdit}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Edit A" })).toBeDisabled();
+    const next = screen.getByRole("button", { name: /next change/i });
+    fireEvent.click(next);
+    fireEvent.click(next);
+    fireEvent.click(screen.getByRole("button", { name: "Edit B" }));
+    expect(onEdit).toHaveBeenCalledWith("B", 4);
+  });
+
+  it("offers editing for content that is not shown as text", () => {
+    const onEdit = vi.fn();
+    render(
+      <DiffView
+        content={{
+          type: "noText",
+          leftKind: "binary",
+          rightKind: "binary",
+          leftUnavailable: null,
+          rightUnavailable: null,
+          limit: null,
+        }}
+        leftLabel="A"
+        rightLabel="B"
+        leftPresent
+        rightPresent
+        mode="split"
+        wrap
+        ratio={50}
+        onRatioChange={vi.fn()}
+        onEdit={onEdit}
+        editBusy={false}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit A" }));
+    expect(onEdit).toHaveBeenCalledWith("A", null);
   });
 });

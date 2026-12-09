@@ -107,6 +107,25 @@ and listed with its path. Records are dropped only when both the folder and
 Git's registration are gone; a damaged manifest is set aside, which leaves its
 worktrees unmanaged and therefore untouched.
 
+Edit A and Edit B (`actions::editor`) open a compared file in the user's
+editor, only on request and only as it is displayed. A working-tree file opens
+while it still has the displayed blob ID, read the way a capture reads it
+(real parent folders, a regular file, no link followed); when it changed, a
+live view may open the current file on a second request, and a frozen window
+offers only a copy. Staged content is never opened as if it were the file on
+disk: a copy is offered instead. A commit's file opens from a temporary
+worktree of that commit, created or reused (and verified unchanged either way)
+only after a confirmation that explains worktrees. Links and submodules are
+never opened. The editor is the system's text editor (Notepad from the
+Windows folder, `open -t` on macOS, and elsewhere the default application for
+`text/plain` through `xdg-mime` and `gtk-launch`; never the file's own
+association, which may be an interpreter) or a program the user chose by its
+full path: on Windows an `.exe` or `.com` file, never a script that the
+command shell would interpret, and never a file inside the repository, its
+Git folders or the worktrees folder. It is started directly with separate
+arguments, in which `{file}` and `{line}` are replaced; nothing in the
+repository's configuration is consulted.
+
 Fetch (`actions::fetch`) is the only action that uses the network. The
 repository's configuration is untrusted, so each remote is checked before it
 is offered: its URL after rewrites must be HTTPS, SSH or an absolute local
@@ -125,9 +144,9 @@ URIs are disabled. `git fetch --porcelain --no-recurse-submodules --no-prune
 --no-auto-gc --no-auto-maintenance --no-write-commit-graph` then runs with
 the user's SSH agent and proxy variables, a 30-minute limit and a
 cancellation token (`cancel_fetch`), and the porcelain output becomes the list
-of ref updates shown to the user. Credentials never pass through Myostrata:
-Git asks the user's credential manager or SSH agent, and prompts stay
-disabled.
+of ref updates shown to the user. Unless a token saved in Myostrata applies
+(see Authentication), Git asks the user's credential manager or SSH agent,
+and prompts stay disabled.
 
 ## Authentication
 

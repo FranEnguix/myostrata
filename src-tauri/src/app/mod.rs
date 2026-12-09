@@ -3,6 +3,7 @@
 pub mod accounts;
 pub mod commands;
 pub mod dto;
+pub mod editor;
 pub mod file_diff;
 pub mod live;
 pub mod session;
