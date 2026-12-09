@@ -476,6 +476,20 @@ pages carry their number, row, column and neighbors in the bottom margin
 If a character has no font, the PDF falls back to text as outlines and the
 result says so; nothing is rasterized.
 
+The interface (`features/export`) draws the export from a snapshot of the
+diagram taken when the dialog opens: the current layout with the user's
+arrangement, the part in view, or the complete architecture (both versions,
+every group expanded, filters ignored), which is laid out in a separate
+layout worker (`LayoutRunner`) so the diagram on screen is never interrupted,
+and only up to 3,000 boxes. The drawing uses presentation attributes only,
+in colors copied from the chosen theme's tokens, with the bundled fonts; a
+header names the scope and any filters and repeats warnings about incomplete
+results, and the legend lists only the states and relationships drawn. The
+repository name, revisions and date are added only when the user asks.
+Changes are planned and previewed (a PNG at most 1,600 pixels a side) after
+a short pause, and each answer is kept with the drawing and options it
+describes, so an outdated plan never enables the Export button.
+
 Saving (`app::export`) checks and plans first, then asks for the
 destination with the native save dialog from Rust (which asks before
 replacing a file), adds the format's extension when it is missing (and

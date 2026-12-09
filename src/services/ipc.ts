@@ -14,6 +14,9 @@ import type { ComparisonSide } from "../types/generated/ComparisonSide";
 import type { ComparisonDto } from "../types/generated/ComparisonDto";
 import type { DiagnosticReport } from "../types/generated/DiagnosticReport";
 import type { EditRequest } from "../types/generated/EditRequest";
+import type { ExportOptions } from "../types/generated/ExportOptions";
+import type { ExportOutcome } from "../types/generated/ExportOutcome";
+import type { ExportPlan } from "../types/generated/ExportPlan";
 import type { EditorOutcome } from "../types/generated/EditorOutcome";
 import type { EnvironmentDto } from "../types/generated/EnvironmentDto";
 import type { FetchResult } from "../types/generated/FetchResult";
@@ -168,6 +171,12 @@ export const ipc = {
   /** Asks GitHub for the newest release; only on request or when the setting allows it. */
   checkForUpdates: () => call<UpdateCheck>("check_for_updates"),
   getDiagnosticReport: (errors: RecentError[]) => call<DiagnosticReport>("get_diagnostic_report", { errors }),
+  planExport: (svg: string, options: ExportOptions) => call<ExportPlan>("plan_export", { svg, options }),
+  /** A PNG of the export as it will render, at most 1600 pixels a side. */
+  previewExport: (svg: string) => call<ArrayBuffer>("preview_export", { svg }),
+  saveExport: (svg: string, options: ExportOptions, suggestedName: string) =>
+    call<ExportOutcome>("save_export", { svg, options, suggestedName }),
+  cancelExport: () => call<null>("cancel_export"),
 
   // Comparison windows (main window side).
   openFileComparison: (sessionId: string, comparisonId: number, fileId: number) =>
@@ -206,6 +215,8 @@ export const events = {
   repositoryChanged: "repository-changed",
   /** To every window (`LiveStateDto`). */
   liveStateChanged: "live-state-changed",
+  /** To the main window while an export renders (`ExportProgress`). */
+  exportProgress: "export-progress",
 } as const;
 
 export function isAppError(value: unknown): value is AppError {

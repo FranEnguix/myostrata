@@ -12,6 +12,7 @@ import type { ChangeStatus } from "../../types/generated/ChangeStatus";
 import type { HeatMetric } from "../../types/generated/HeatMetric";
 import type { RelationshipKind } from "../../types/generated/RelationshipKind";
 import type { SourceLanguage } from "../../types/generated/SourceLanguage";
+import { ExportDialog, type ExportSource } from "../export/ExportDialog";
 import { DiagramLayers, DiagramMarkers } from "./DiagramLayers";
 import { applyArrangement, movable, savedPosition, type Arrangement } from "./arrange";
 import { useArrangementStore } from "./arrangementStore";
@@ -738,6 +739,28 @@ export function ArchitectureView() {
           ? "invalid"
           : "ok";
 
+  // The export shows the diagram as displayed when the dialog opens.
+  const [exportSource, setExportSource] = useState<ExportSource | null>(null);
+  const updatesPaused = useMainStore((s) => s.live?.paused ?? false);
+  const openExport = () => {
+    if (!diagram || !layout) return;
+    const { width, height } = sizeRef.current;
+    const focusNode = focus ? diagram.nodes.find((n) => n.id === focus.nodeId) : undefined;
+    setExportSource({
+      diagram,
+      layout,
+      visible: width > 0 && height > 0 ? visibleWorld(viewRef.current.t, width, height) : null,
+      heat,
+      heatMetric: heatOn ? heatMetric : null,
+      reduceDimming,
+      view: { filters, focusName: focusNode ? focusNode.qualifiedName : null },
+      revisions:
+        session && result ? { repository: session.repository.displayName, base: result.base, target: result.target } : null,
+      stale: arranging || load.status === "loading" || updatesPaused,
+      measure,
+    });
+  };
+
   return (
     <div className="architecture">
       <ArchitectureToolbar
@@ -747,6 +770,7 @@ export function ArchitectureView() {
         onZoomIn={() => zoomBy(ZOOM_STEP)}
         onZoomOut={() => zoomBy(1 / ZOOM_STEP)}
         onFit={fitAll}
+        onExport={layout && !empty && diagram ? openExport : null}
       />
       <ArchitectureBanners
         diagram={diagram}
@@ -848,6 +872,7 @@ export function ArchitectureView() {
       </div>
       {outlined ? <OutlineView diagram={diagram} filters={filters} only={hood?.nodes} /> : null}
       </div>
+      {exportSource ? <ExportDialog source={exportSource} onClose={() => setExportSource(null)} /> : null}
     </div>
   );
 }
@@ -896,6 +921,7 @@ function ArchitectureToolbar({
   onZoomIn,
   onZoomOut,
   onFit,
+  onExport,
 }: {
   graph: VisibleGraph | null;
   diagram: ArchitectureDiagram | null;
@@ -903,6 +929,8 @@ function ArchitectureToolbar({
   onZoomIn: () => void;
   onZoomOut: () => void;
   onFit: () => void;
+  /** Opens the export dialog; `null` while there is nothing to export. */
+  onExport: (() => void) | null;
 }) {
   const filters = useArchitectureStore((s) => s.filters);
   const setView = useArchitectureStore((s) => s.setView);
@@ -1108,6 +1136,9 @@ function ArchitectureToolbar({
       </button>
       <button type="button" onClick={onFit} title={`${t.architecture.fit} (F)`}>
         {t.architecture.fitShort}
+      </button>
+      <button type="button" onClick={onExport ?? undefined} disabled={!onExport} title={t.exportDiagram.openHint}>
+        {t.exportDiagram.open}
       </button>
     </div>
   );

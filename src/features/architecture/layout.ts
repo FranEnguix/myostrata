@@ -297,10 +297,6 @@ export function validateLayout(layout: DiagramLayout, graph: VisibleGraph): stri
 
 type ElkRunner = (graph: ElkNode) => Promise<ElkNode>;
 
-let worker: Worker | null = null;
-let pending: { id: number; resolve: (node: ElkNode) => void; reject: (error: Error) => void } | null = null;
-let sequence = 0;
-
 /** Thrown for a layout replaced by a newer request. */
 export class LayoutSuperseded extends Error {
   constructor() {
@@ -316,47 +312,70 @@ function inThread(): ElkRunner {
 }
 
 /**
- * Lays out a graph in the layout worker. A new request supersedes (and
- * stops) the one still running.
+ * Lays out graphs in a worker of its own. A new request supersedes (and
+ * stops) the one still running, so separate runners never interrupt each
+ * other.
  */
-export function runLayout(graph: ElkNode): Promise<ElkNode> {
-  if (typeof Worker === "undefined") return inThread()(graph);
-  if (pending) {
+export class LayoutRunner {
+  private worker: Worker | null = null;
+  private pending: { id: number; resolve: (node: ElkNode) => void; reject: (error: Error) => void } | null = null;
+  private sequence = 0;
+
+  run(graph: ElkNode): Promise<ElkNode> {
+    if (typeof Worker === "undefined") return inThread()(graph);
     // Stopping the worker is the only way to abandon ELK mid-layout.
-    pending.reject(new LayoutSuperseded());
-    pending = null;
-    worker?.terminate();
-    worker = null;
+    this.stop();
+    if (!this.worker) {
+      const worker = new Worker(new URL("./layout.worker.ts", import.meta.url), { type: "module" });
+      worker.onmessage = (event: MessageEvent<{ id: number; result?: ElkNode; error?: string }>) => {
+        const job = this.pending;
+        if (!job || job.id !== event.data.id) return;
+        this.pending = null;
+        if (event.data.result) job.resolve(event.data.result);
+        else job.reject(new Error(event.data.error ?? "The layout failed."));
+      };
+      worker.onerror = (event) => {
+        const job = this.pending;
+        this.pending = null;
+        this.worker?.terminate();
+        this.worker = null;
+        job?.reject(new Error(event.message || "The layout worker stopped."));
+      };
+      this.worker = worker;
+    }
+    const id = ++this.sequence;
+    const active = this.worker;
+    return new Promise<ElkNode>((resolve, reject) => {
+      this.pending = { id, resolve, reject };
+      active.postMessage({ id, graph });
+    });
   }
-  if (!worker) {
-    worker = new Worker(new URL("./layout.worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = (event: MessageEvent<{ id: number; result?: ElkNode; error?: string }>) => {
-      const job = pending;
-      if (!job || job.id !== event.data.id) return;
-      pending = null;
-      if (event.data.result) job.resolve(event.data.result);
-      else job.reject(new Error(event.data.error ?? "The layout failed."));
-    };
-    worker.onerror = (event) => {
-      const job = pending;
-      pending = null;
-      worker?.terminate();
-      worker = null;
-      job?.reject(new Error(event.message || "The layout worker stopped."));
-    };
+
+  /** Stops the layout in progress, if any, rejecting it as superseded. */
+  stop(): void {
+    if (!this.pending) return;
+    this.pending.reject(new LayoutSuperseded());
+    this.pending = null;
+    this.worker?.terminate();
+    this.worker = null;
   }
-  const id = ++sequence;
-  const active = worker;
-  return new Promise<ElkNode>((resolve, reject) => {
-    pending = { id, resolve, reject };
-    active.postMessage({ id, graph });
-  });
+}
+
+const shared = new LayoutRunner();
+
+/** Lays out a graph in the diagram's layout worker. */
+export function runLayout(graph: ElkNode): Promise<ElkNode> {
+  return shared.run(graph);
 }
 
 /** Measures, lays out and validates a visible graph. */
-export async function layoutDiagram(graph: VisibleGraph, measure: TextMeasure): Promise<DiagramLayout> {
+export async function layoutDiagram(
+  graph: VisibleGraph,
+  measure: TextMeasure,
+  runner: LayoutRunner = shared,
+): Promise<DiagramLayout> {
   await diagramFonts();
   const input = toElk(graph, measure);
-  const result = await runLayout(input.graph);
+  const result = await runner.run(input.graph);
   return fromElk(result, graph, input.boxes);
 }

@@ -2580,3 +2580,67 @@ textarea {
   padding: 4px 12px;
   border-bottom: 1px solid var(--border);
 }
+
+/* Diagram export */
+.export-dialog {
+  display: grid;
+  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+  gap: 16px;
+  min-height: 0;
+}
+
+.export-options fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 0;
+  border: none;
+}
+
+.export-options legend {
+  margin-bottom: 4px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.export-options .choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.export-options .choice .hint {
+  display: block;
+}
+
+.export-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 8px;
+}
+
+/* A checkerboard behind the preview shows where the export is transparent. */
+.export-preview-image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+  max-height: 360px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: repeating-conic-gradient(var(--bg-hover) 0% 25%, var(--bg-surface) 0% 50%) 50% / 16px 16px;
+}
+
+.export-preview-image img {
+  max-width: 100%;
+  max-height: 340px;
+  object-fit: contain;
+}
+
+.export-facts p {
+  margin: 4px 0;
+}

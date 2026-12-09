@@ -633,6 +633,102 @@ export const enUS = {
     goToGroupLabel: "Go to a group and fit the view to it",
     statusLegend: "Status legend",
   },
+  exportDiagram: {
+    open: "Export…",
+    openHint: "Export the architecture diagram as SVG, PNG or PDF",
+    title: "Export architecture",
+    contents: "Contents",
+    scopes: { current: "Current diagram", visible: "Visible area only", complete: "Complete architecture" },
+    scopeHints: {
+      current: "Everything the diagram shows with its current filters and groups, including parts outside the view.",
+      visible: "Only the part of the diagram in view, cut at its edges.",
+      complete:
+        "A and B combined, every group expanded and every component and member shown, ignoring filters. It is laid out separately; your diagram does not change.",
+    },
+    format: "Format",
+    formats: { svg: "SVG", png: "PNG", pdf: "PDF" },
+    colors: "Colors",
+    themes: { current: "Current theme", light: "Light", dark: "Dark" },
+    includeLegend: "Legend",
+    includeMetadata: "Repository name, revisions and date",
+    metadataHint: "Off unless you choose it. Folder paths and remote addresses are never included.",
+    background: "Background",
+    backgrounds: { opaque: "Opaque", transparent: "Transparent" },
+    pdfBackground: "PDF pages keep the background.",
+    pngScale: "PNG scale",
+    pages: "Pages",
+    paginations: { fit: "Fit to one page", tiled: "Tiled pages at full size" },
+    paper: "Paper",
+    papers: { a4: "A4", letter: "Letter" },
+    orientation: "Orientation",
+    orientations: { auto: "Automatic", portrait: "Portrait", landscape: "Landscape" },
+    preview: "Preview",
+    previewAlt: "Preview of the exported diagram",
+    preparing: "Preparing the preview…",
+    laying: "Laying out the complete architecture…",
+    nothing: "There is nothing to export: the diagram is empty.",
+    completeTooLarge: (count: number, limit: number) =>
+      `The complete architecture has ${count.toLocaleString("en-US")} components; up to ${limit.toLocaleString("en-US")} can be laid out for export. Export the current diagram, with groups collapsed or filters applied, instead.`,
+    naturalSize: (width: number, height: number) =>
+      `${Math.round(width).toLocaleString("en-US")} × ${Math.round(height).toLocaleString("en-US")} pixels at natural size`,
+    pngSize: (width: number, height: number, pixels: number) =>
+      `${width.toLocaleString("en-US")} × ${height.toLocaleString("en-US")} pixels (${(pixels / 1_000_000).toLocaleString("en-US", { maximumFractionDigits: 1 })} million)`,
+    pdfFit: (paper: string, orientation: string, percent: number) =>
+      `1 page, ${paper} ${orientation}, ${percent}% of natural size`,
+    pdfTiled: (pages: number, columns: number, rows: number, paper: string, orientation: string) =>
+      `${pages.toLocaleString("en-US")} pages (${columns} across, ${rows} down), ${paper} ${orientation}, full size`,
+    portrait: "portrait",
+    landscape: "landscape",
+    smallText: (points: number) =>
+      `The smallest text would be ${points.toLocaleString("en-US", { maximumFractionDigits: 1 })} pt, which is hard to read. Choose tiled pages to print at full size.`,
+    pngTooLarge:
+      "This PNG is over the size limit (16,384 pixels a side, 64 million in all). Choose a lower scale, a narrower scope, or SVG or PDF.",
+    pdfTooLarge: (pages: number) =>
+      `Tiled pages would need ${pages.toLocaleString("en-US")} pages; the limit is 200. Fit the diagram to one page, choose a narrower scope, or export SVG.`,
+    fallback: (count: number) =>
+      count === 1
+        ? "1 character is not in Myostrata's diagram fonts and is drawn with a system font in PNG and PDF."
+        : `${count} characters are not in Myostrata's diagram fonts and are drawn with a system font in PNG and PDF.`,
+    missing: (count: number) =>
+      count === 1
+        ? "1 character has no font on this system and is left out of PNG and PDF; the SVG keeps it."
+        : `${count} characters have no font on this system and are left out of PNG and PDF; the SVG keeps them.`,
+    stale: "The diagram is being updated: the export shows the last one displayed.",
+    confidential:
+      "The export shows names from your project and may be confidential even without metadata. Review it before sharing.",
+    exportButton: "Export…",
+    exporting: "Exporting…",
+    rendering: "Rendering…",
+    progress: (done: number, total: number) => `Page ${done.toLocaleString("en-US")} of ${total.toLocaleString("en-US")}`,
+    saved: (name: string, size: string) => `Saved ${name} (${size}).`,
+    textAsShapes: "Some text in the PDF is drawn as outlines because a character had no font.",
+    drawingTitle: "Architecture diagram",
+    legend: "Legend",
+    renamed: "Renamed",
+    moved: "Moved",
+    relationship: (status: string) => `${status} relationship`,
+    warning: (text: string) => `Warning: ${text}`,
+    layoutProblems: "the automatic layout reported problems; some parts may overlap.",
+    scopeLine: {
+      current: (view: string) => `Current diagram, ${view.toLowerCase()} view`,
+      visible: (view: string) => `Visible area of the diagram, ${view.toLowerCase()} view`,
+      complete: "Complete architecture: A and B combined, all groups expanded, filters ignored",
+    },
+    filtered: (parts: string) => `Filtered: ${parts}`,
+    hiddenStatuses: (names: string) => `hidden states ${names}`,
+    hiddenLanguages: (names: string) => `hidden languages ${names}`,
+    hiddenRelations: (names: string) => `hidden relationships ${names}`,
+    noExternals: "external placeholders hidden",
+    inGroup: (label: string) => `only inside ${label}`,
+    pathContains: (text: string) => `path contains "${text}"`,
+    focus: (name: string) => `Dependencies of ${name} only`,
+    collapsed: (count: number) =>
+      count === 1 ? "1 group collapsed into one box" : `${count.toLocaleString("en-US")} groups collapsed into boxes`,
+    repository: (name: string) => `Repository: ${name}`,
+    base: (label: string) => `A (base): ${label}`,
+    target: (label: string) => `B (target): ${label}`,
+    generated: (when: string) => `Generated ${when}`,
+  },
   files: {
     search: "Filter changed files",
     empty: "No changed files.",
