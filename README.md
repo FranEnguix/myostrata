@@ -78,3 +78,6 @@ described in [SECURITY.md](SECURITY.md).
 ## License
 
 Myostrata is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE).
+The third-party software it includes is listed, with its licenses, in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); the application shows the same texts in
+Settings, under About.

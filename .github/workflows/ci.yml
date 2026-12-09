@@ -27,6 +27,9 @@ jobs:
       - run: npm ci
       - name: Version consistency
         run: node scripts/check-version.mjs
+      - name: Third-party notices are up to date
+        # Reads Cargo.lock (through cargo metadata) and the installed packages.
+        run: npm run notices:check
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test

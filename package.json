@@ -23,6 +23,8 @@
     "check": "npm run typecheck && npm run lint && npm run test",
     "bindings": "cargo test --manifest-path src-tauri/Cargo.toml --lib export_bindings",
     "version:check": "node scripts/check-version.mjs",
+    "notices": "node scripts/third-party-notices.mjs",
+    "notices:check": "node scripts/third-party-notices.mjs --check",
     "tauri": "tauri"
   },
   "dependencies": {

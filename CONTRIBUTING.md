@@ -45,6 +45,10 @@ cargo test --manifest-path src-tauri/Cargo.toml
 If you change a Rust type that crosses the IPC boundary, regenerate the TypeScript
 bindings with `npm run bindings` and commit the result.
 
+If you add, remove or update a dependency, regenerate `THIRD_PARTY_NOTICES.md` with
+`npm run notices` (it needs `cargo` and installed npm packages) and commit the result.
+New dependencies need licenses compatible with Apache-2.0.
+
 ## Guidelines
 
 - Write code, comments, documentation, UI text and commit messages in US English.
