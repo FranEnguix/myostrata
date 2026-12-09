@@ -47,6 +47,8 @@ bindings with `npm run bindings` and commit the result.
 
 If you add, remove or update a dependency, regenerate `THIRD_PARTY_NOTICES.md` with
 `npm run notices` (it needs `cargo` and installed npm packages) and commit the result.
+Fonts in `public/fonts` are listed from the table at the top of
+`scripts/third-party-notices.mjs`; update it when you change them.
 New dependencies need licenses compatible with Apache-2.0.
 
 ## Guidelines

@@ -5,7 +5,7 @@
  */
 import type { ElkExtendedEdge, ElkNode, LayoutOptions } from "elkjs/lib/elk-api";
 
-import { boxGeometry, type BoxGeometry, type TextMeasure } from "./measure";
+import { boxGeometry, diagramFonts, type BoxGeometry, type TextMeasure } from "./measure";
 import type { VisibleGraph, VisualEdge, VisualGroup, VisualNode } from "./model";
 
 export interface Rect {
@@ -355,6 +355,7 @@ export function runLayout(graph: ElkNode): Promise<ElkNode> {
 
 /** Measures, lays out and validates a visible graph. */
 export async function layoutDiagram(graph: VisibleGraph, measure: TextMeasure): Promise<DiagramLayout> {
+  await diagramFonts();
   const input = toElk(graph, measure);
   const result = await runLayout(input.graph);
   return fromElk(result, graph, input.boxes);

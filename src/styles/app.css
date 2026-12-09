@@ -1,5 +1,41 @@
 /* Application layout and components. Colors come from tokens.css only. */
 
+/* Bundled diagram fonts (IBM Plex, SIL Open Font License 1.1; see public/fonts/LICENSE.txt). */
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-weight: 400;
+  font-style: normal;
+  src: url("/fonts/IBMPlexSans-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-weight: 600;
+  font-style: normal;
+  src: url("/fonts/IBMPlexSans-SemiBold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-weight: 600;
+  font-style: italic;
+  src: url("/fonts/IBMPlexSans-SemiBoldItalic.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-weight: 400;
+  font-style: normal;
+  src: url("/fonts/IBMPlexMono-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-weight: 400;
+  font-style: italic;
+  src: url("/fonts/IBMPlexMono-Italic.ttf") format("truetype");
+}
+
 *,
 *::before,
 *::after {
@@ -1472,12 +1508,12 @@ textarea {
 }
 
 .arch-group .group-label {
-  font: 600 13.5px var(--font-ui);
+  font: 600 13.5px var(--font-diagram);
   fill: var(--text-primary);
 }
 
 .arch-group .group-counts {
-  font: 11px var(--font-ui);
+  font: 11px var(--font-diagram);
   fill: var(--text-secondary);
 }
 
@@ -1599,18 +1635,18 @@ textarea {
 
 .edge-note text,
 .edge-label text {
-  font: 11px var(--font-ui);
+  font: 11px var(--font-diagram);
   fill: var(--text-primary);
 }
 
 .arch-edge.es-added .edge-note text {
   fill: var(--added-text);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .arch-edge.es-removed .edge-note text {
   fill: var(--deleted-text);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* Boxes */
@@ -1633,12 +1669,12 @@ textarea {
 }
 
 .arch-node .stereotype {
-  font: 11px var(--font-ui);
+  font: 11px var(--font-diagram);
   fill: var(--text-secondary);
 }
 
 .arch-node .name {
-  font: 600 13.5px var(--font-ui);
+  font: 600 13.5px var(--font-diagram);
   fill: var(--text-primary);
 }
 
@@ -1647,7 +1683,7 @@ textarea {
 }
 
 .arch-node .summary {
-  font: 11px var(--font-ui);
+  font: 11px var(--font-diagram);
   fill: var(--text-secondary);
 }
 
@@ -1660,12 +1696,12 @@ textarea {
 }
 
 .arch-node .badge text {
-  font: 700 11px var(--font-ui);
+  font: 600 11px var(--font-diagram);
   fill: var(--bg-surface);
 }
 
 .arch-node .partial-mark {
-  font: 700 12px var(--font-ui);
+  font: 600 12px var(--font-diagram);
   fill: var(--modified-text);
 }
 
@@ -1791,7 +1827,7 @@ textarea {
 
 .arch-row .row-text,
 .arch-node .omitted {
-  font: 12px var(--font-mono);
+  font: 12px var(--font-diagram-mono);
   fill: var(--text-primary);
   white-space: pre;
 }
@@ -1815,7 +1851,7 @@ textarea {
 }
 
 .arch-row .row-glyph {
-  font: 700 10px var(--font-mono);
+  font: 600 10px var(--font-diagram);
 }
 
 .arch-row.st-added .row-glyph,

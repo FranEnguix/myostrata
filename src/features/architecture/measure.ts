@@ -20,11 +20,34 @@ export const BOX = {
   badge: 22,
 } as const;
 
+/** The bundled diagram fonts (see `--font-diagram` in tokens.css), the same in exports. */
 export const FONTS = {
-  name: "600 13.5px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
-  row: "12px ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace",
-  label: "11px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+  name: "600 13.5px 'IBM Plex Sans', system-ui, sans-serif",
+  row: "12px 'IBM Plex Mono', ui-monospace, monospace",
+  label: "11px 'IBM Plex Sans', system-ui, sans-serif",
 } as const;
+
+/** Every face the diagram draws with, so all of them are loaded before text is measured. */
+const FACES = [FONTS.name, FONTS.row, FONTS.label, `italic ${FONTS.name}`, `italic ${FONTS.row}`];
+
+let fontsReady: Promise<void> | null = null;
+/** Bumped when the fonts finish loading: widths measured before then are dropped. */
+let fontEpoch = 0;
+
+/**
+ * Loads the bundled diagram fonts once. Layout waits for them, since boxes
+ * are sized from measured text; a font that fails to load leaves the
+ * fallback in place rather than blocking the diagram.
+ */
+export function diagramFonts(): Promise<void> {
+  fontsReady ??= (async () => {
+    const fonts = typeof document !== "undefined" && "fonts" in document ? document.fonts : null;
+    if (!fonts) return;
+    await Promise.all(FACES.map((face) => fonts.load(face))).catch(() => undefined);
+    fontEpoch += 1;
+  })();
+  return fontsReady;
+}
 
 export type FontRole = keyof typeof FONTS;
 export type TextMeasure = (text: string, font: FontRole) => number;
@@ -40,7 +63,12 @@ export function createMeasure(): TextMeasure {
     context = null;
   }
   const cache = new Map<string, number>();
+  let epoch = fontEpoch;
   return (text, font) => {
+    if (epoch !== fontEpoch) {
+      cache.clear();
+      epoch = fontEpoch;
+    }
     const key = `${font}\u0000${text}`;
     const known = cache.get(key);
     if (known !== undefined) return known;

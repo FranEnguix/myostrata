@@ -6,6 +6,9 @@
 :root {
   --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  /* The diagram uses bundled fonts so that boxes measure the same everywhere and exports match the screen. */
+  --font-diagram: "IBM Plex Sans", system-ui, sans-serif;
+  --font-diagram-mono: "IBM Plex Mono", ui-monospace, monospace;
   --ui-scale: 1;
   --font-size-ui: calc(14px * var(--ui-scale));
   --font-size-small: calc(12px * var(--ui-scale));

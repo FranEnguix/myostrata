@@ -400,7 +400,9 @@ The Architecture view (`features/architecture`) is a pipeline of pure
 steps: `model.ts` turns the backend diagram, the view, filters and collapsed
 groups into the drawable graph (module rows, aggregates of collapsed groups,
 merged aggregated relationships, external placeholders); `measure.ts` sizes
-boxes from their text; `layout.ts` lays the graph out with ELK (layered,
+boxes from their text, drawn in the bundled IBM Plex Sans and Mono fonts
+(`public/fonts`), which are loaded before the first layout so that every
+platform measures the same widths; `layout.ts` lays the graph out with ELK (layered,
 orthogonal routing, fixed seed, sorted input) in a module worker, where a
 newer request stops the running one, and validates the geometry (placement,
 overlaps, containment, edge endpoints). The result is drawn as SVG by
