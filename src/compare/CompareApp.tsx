@@ -58,20 +58,21 @@ export function CompareApp({ label }: { label: string }) {
   const [ratio, setRatio] = useState(50);
   const [live, setLive] = useState<LiveStateDto | null>(null);
   const request = useRef(0);
+  // Event handlers read these; they are set with the state, not after the
+  // render, so an event arriving right after an update already sees it.
   const latest = useRef<CompareWindowDto | null>(null);
-  useEffect(() => {
-    latest.current = state;
-  }, [state]);
   const liveRef = useRef<LiveStateDto | null>(null);
-  useEffect(() => {
-    liveRef.current = live;
-  }, [live]);
+  const showLive = useCallback((next: LiveStateDto) => {
+    liveRef.current = next;
+    setLive(next);
+  }, []);
 
   /** Displays the response of request `id` unless a newer request started. */
   const settle = useCallback((id: number, pending: Promise<CompareWindowDto>) => {
     pending.then(
       (next) => {
         if (id !== request.current) return;
+        latest.current = next;
         setState(next);
         setError(null);
         setBusy(false);
@@ -113,8 +114,8 @@ export function CompareApp({ label }: { label: string }) {
       .catch(() => undefined);
     settle(++request.current, ipc.compareWindowState());
     loadRefs();
-    ipc.getLiveState().then(setLive, () => undefined);
-  }, [settle, loadRefs]);
+    ipc.getLiveState().then(showLive, () => undefined);
+  }, [settle, loadRefs, showLive]);
 
   useEffect(() => {
     // An independent live window follows the repository by itself: one
@@ -148,7 +149,7 @@ export function CompareApp({ label }: { label: string }) {
         if (!follows(current) || current.sessionId !== event.payload.sessionId) return;
         if (selectionAffected(current.selection.selection, event.payload.changes)) refreshAutomatically();
       }),
-      listen<LiveStateDto>(events.liveStateChanged, (event) => setLive(event.payload)),
+      listen<LiveStateDto>(events.liveStateChanged, (event) => showLive(event.payload)),
       listen<Settings>(events.settingsChanged, (event) => {
         setSettings(event.payload);
         applyTheme(event.payload.theme, event.payload.uiScale, event.payload.codeFontSize);
@@ -163,7 +164,7 @@ export function CompareApp({ label }: { label: string }) {
     return () => {
       for (const unlisten of unlisteners) void unlisten.then((fn) => fn());
     };
-  }, [run, settle, loadRefs]);
+  }, [run, settle, loadRefs, showLive]);
 
   // Escape closes this window (but never interrupts text entry or an open control).
   useEffect(() => {

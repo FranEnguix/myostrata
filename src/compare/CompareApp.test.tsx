@@ -13,7 +13,10 @@ const listeners = new Map<string, (event: { payload: unknown }) => void>();
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn((name: string, handler: (event: { payload: unknown }) => void) => {
     listeners.set(name, handler);
-    return Promise.resolve(() => listeners.delete(name));
+    // Unlistening is asynchronous: remove only this handler, never one registered since.
+    return Promise.resolve(() => {
+      if (listeners.get(name) === handler) listeners.delete(name);
+    });
   }),
 }));
 function emit(name: string, payload: unknown) {
