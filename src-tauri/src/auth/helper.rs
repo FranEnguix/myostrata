@@ -92,7 +92,12 @@ fn exchange(endpoint: &OsStr, message: &[u8]) -> io::Result<Zeroizing<Vec<u8>>> 
     loop {
         let read = stream.read(&mut chunk[..])?;
         if read == 0 {
-            break;
+            // The channel closed before a whole answer, for example because
+            // the fetch ended: nothing of it is passed on.
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "the channel closed before answering",
+            ));
         }
         answer.extend_from_slice(&chunk[..read]);
         if answer.len() > MAX_MESSAGE {
@@ -102,10 +107,9 @@ fn exchange(endpoint: &OsStr, message: &[u8]) -> io::Result<Zeroizing<Vec<u8>>> 
             ));
         }
         if answer.as_slice() == b"\n" || answer.ends_with(b"\n\n") {
-            break;
+            return Ok(answer);
         }
     }
-    Ok(answer)
 }
 
 #[cfg(windows)]
