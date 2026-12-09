@@ -253,6 +253,37 @@ fn refuses_worktree_folders_that_are_not_plain_folders_outside_repositories() {
 }
 
 #[test]
+fn measures_worktrees_without_following_links() {
+    let s = setup();
+    assert_eq!(s.worktrees.usage_folders(), (0, 0, Vec::new()));
+    let head = s.fx.head();
+    let worktree = s.open(&head).unwrap().worktree;
+    let (count, kept, folders) = s.worktrees.usage_folders();
+    assert_eq!((count, kept), (1, 0));
+    assert_eq!(folders, [PathBuf::from(&worktree.path)]);
+    let (before, partial) = disk_usage(&folders);
+    assert!(!partial);
+    // Checked-out files plus the `.git` file that points at the repository.
+    assert!(before >= "pub fn one() {}\n".len() as u64 + "*.log\n".len() as u64);
+
+    std::fs::write(
+        Path::new(&worktree.path).join("debug.log"),
+        "x".repeat(1000),
+    )
+    .unwrap();
+    assert_eq!(disk_usage(&folders).0, before + 1000);
+    #[cfg(unix)]
+    {
+        // A link to a large folder outside adds nothing.
+        let outside = s.fx.dir.path().join("outside");
+        std::fs::create_dir(&outside).unwrap();
+        std::fs::write(outside.join("big"), "y".repeat(5000)).unwrap();
+        std::os::unix::fs::symlink(&outside, Path::new(&worktree.path).join("link")).unwrap();
+        assert_eq!(disk_usage(&folders).0, before + 1000);
+    }
+}
+
+#[test]
 fn reconciles_leftovers_after_a_restart() {
     let s = setup();
     let head = s.fx.head();

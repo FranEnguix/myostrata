@@ -113,6 +113,53 @@ pub struct OpenedWorktree {
     pub unconverted: Option<PathList>,
 }
 
+/// The managed worktrees and the space they take.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct WorktreeUsage {
+    pub count: u32,
+    /// Protected or interrupted when last checked.
+    pub kept: u32,
+    /// Bytes of the files in their folders, links not followed.
+    #[ts(type = "number")]
+    pub bytes: u64,
+    /// Counting stopped at its limit: `bytes` is a lower bound.
+    pub partial: bool,
+}
+
+/// Most folder entries counted by [`disk_usage`].
+const USAGE_ENTRIES: usize = 2_000_000;
+
+/// Bytes of the regular files under `folders`, without following links, and
+/// whether counting stopped at its limit.
+pub fn disk_usage(folders: &[PathBuf]) -> (u64, bool) {
+    let mut total = 0u64;
+    let mut seen = 0usize;
+    let mut pending = folders.to_vec();
+    while let Some(folder) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&folder) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            seen += 1;
+            if seen > USAGE_ENTRIES {
+                return (total, true);
+            }
+            // The entry's own type: a link is neither a folder nor a file here.
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
+                pending.push(entry.path());
+            } else if kind.is_file() {
+                total = total.saturating_add(entry.metadata().map_or(0, |m| m.len()));
+            }
+        }
+    }
+    (total, false)
+}
+
 /// What a check found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Verdict {
@@ -284,6 +331,22 @@ impl Worktrees {
     /// again.
     pub fn recorded_states(&self) -> Vec<WorktreeState> {
         self.load().worktrees.iter().map(|w| w.state).collect()
+    }
+
+    /// How many worktrees are recorded, how many were kept, and the folders
+    /// of those still where Myostrata created them, to measure.
+    pub fn usage_folders(&self) -> (u32, u32, Vec<PathBuf>) {
+        let recorded = self.load().worktrees;
+        let count = u32::try_from(recorded.len()).unwrap_or(u32::MAX);
+        let kept = recorded
+            .iter()
+            .filter(|w| w.state != WorktreeState::Clean)
+            .count();
+        let folders = recorded
+            .iter()
+            .filter_map(|w| self.location(&w.id).ok())
+            .collect();
+        (count, u32::try_from(kept).unwrap_or(u32::MAX), folders)
     }
 
     /// Every recorded worktree as last checked, without checking again.

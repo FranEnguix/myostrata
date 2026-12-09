@@ -75,6 +75,7 @@ pub fn run() {
             app::commands::get_environment,
             app::commands::save_settings,
             app::commands::set_worktree_folder,
+            app::commands::get_worktree_usage,
             app::commands::prepare_quit,
             app::commands::quit,
             app::commands::forget_recent_repository,

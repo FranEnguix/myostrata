@@ -28,6 +28,7 @@ vi.mock("../../services/ipc", () => ({
     saveArrangement: vi.fn(),
     listWorktrees: vi.fn(),
     setWorktreeFolder: vi.fn(),
+    getWorktreeUsage: vi.fn(),
     getLegalText: vi.fn(),
     openOfficialLink: vi.fn(),
     checkForUpdates: vi.fn(),
@@ -371,8 +372,10 @@ describe("Settings → other sections", () => {
   });
 
   it("shows where worktrees live and changes the folder only as the backend accepts it", async () => {
+    vi.mocked(ipc.getWorktreeUsage).mockResolvedValue({ count: 3, kept: 1, bytes: 1.5 * 1024 * MiB, partial: false });
     render(<SettingsDialog section="worktrees" />);
     expect(await screen.findByText("/data/worktrees")).toBeInTheDocument();
+    expect(await screen.findByText("3 temporary worktrees, 1 kept, using 1.5 GiB.")).toBeInTheDocument();
     expect(screen.getByText(/Unchanged temporary worktrees are removed when you quit/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Use the default folder" })).toBeNull();
 
@@ -404,6 +407,10 @@ describe("Settings → other sections", () => {
   it("states that nothing is sent anywhere and clears recent repositories", async () => {
     render(<SettingsDialog section="privacy" />);
     expect(screen.getByText(/no telemetry/)).toBeInTheDocument();
+    expect(screen.getByText(/No repository or remote is trusted permanently/)).toBeInTheDocument();
+    expect(screen.getByText(/are never run/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Open Accounts" }));
+    expect(useMainStore.getState().settingsSection).toBe("accounts");
     expect(await screen.findByText("/config/settings.json")).toBeInTheDocument();
     expect(screen.getByText("2 repositories are listed.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Clear the list" }));

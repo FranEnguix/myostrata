@@ -25,6 +25,7 @@ import type { HistoryPageDto } from "../types/generated/HistoryPageDto";
 import type { LegalDocument } from "../types/generated/LegalDocument";
 import type { LiveStateDto } from "../types/generated/LiveStateDto";
 import type { ManagedWorktree } from "../types/generated/ManagedWorktree";
+import type { WorktreeUsage } from "../types/generated/WorktreeUsage";
 import type { MemberRef } from "../types/generated/MemberRef";
 import type { ModeChange } from "../types/generated/ModeChange";
 import type { ObjectId } from "../types/generated/ObjectId";
@@ -172,6 +173,8 @@ export const ipc = {
   /** Closes comparison windows, ends the session and removes unchanged worktrees; returns those kept. */
   prepareQuit: () => call<ManagedWorktree[]>("prepare_quit"),
   quit: () => call<null>("quit"),
+  /** The worktrees as last checked and the space their folders take. */
+  getWorktreeUsage: () => call<WorktreeUsage>("get_worktree_usage"),
   getLegalText: (document: LegalDocument) => call<string>("get_legal_text", { document }),
   openOfficialLink: (link: OfficialLink) => call<null>("open_official_link", { link }),
   /** Asks GitHub for the newest release; only on request or when the setting allows it. */

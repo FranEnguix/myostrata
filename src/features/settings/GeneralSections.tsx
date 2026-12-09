@@ -6,6 +6,7 @@ import { t } from "../../i18n/en-US";
 import { ipc, toAppError } from "../../services/ipc";
 import type { HeatMetric } from "../../types/generated/HeatMetric";
 import type { StorageInfoDto } from "../../types/generated/StorageInfoDto";
+import type { WorktreeUsage } from "../../types/generated/WorktreeUsage";
 import type { ThemePreference } from "../../types/generated/ThemePreference";
 import { useArrangementStore } from "../architecture/arrangementStore";
 import { WorktreesDialog } from "../worktrees/WorktreesDialog";
@@ -224,6 +225,21 @@ export function WorktreesSection() {
   const { info, error, reload } = useStorageInfo();
   const chosen = useMainStore((s) => s.settings?.worktreeFolder ?? null);
   const [managing, setManaging] = useState(false);
+  // Measured when the section opens and after the manager closes.
+  const [usage, setUsage] = useState<WorktreeUsage | null>(null);
+  useEffect(() => {
+    if (managing) return;
+    let active = true;
+    ipc.getWorktreeUsage().then(
+      (value) => {
+        if (active) setUsage(value);
+      },
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, [managing]);
   const [message, setMessage] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -272,6 +288,9 @@ export function WorktreesSection() {
         <p className="error-text" role="alert">
           {failure}
         </p>
+      ) : null}
+      {usage ? (
+        <p>{t.worktreeSettings.usage(usage.count, usage.kept, t.common.size(usage.bytes), usage.partial)}</p>
       ) : null}
       <p>{t.worktreeSettings.retention}</p>
       <button type="button" onClick={() => setManaging(true)}>
@@ -379,6 +398,7 @@ export function PrivacySection() {
   const settings = useMainStore((s) => s.settings);
   const updateSettings = useMainStore((s) => s.updateSettings);
   const forgetRecent = useMainStore((s) => s.forgetRecent);
+  const openSettings = useMainStore((s) => s.openSettings);
   const { info } = useStorageInfo();
   const ids = useId();
   const [message, setMessage] = useState<string | null>(null);
@@ -390,6 +410,15 @@ export function PrivacySection() {
       <section className="settings-group" aria-label={t.settings.sections.privacy}>
         <p>{t.privacy.local}</p>
         {info ? <Path label={t.privacy.settingsFile} path={info.settingsFile} /> : null}
+      </section>
+      <section className="settings-group" aria-labelledby={`${ids}-permissions`}>
+        <h3 id={`${ids}-permissions`}>{t.privacy.permissionsTitle}</h3>
+        {t.privacy.permissions.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+        <button type="button" onClick={() => openSettings("accounts")}>
+          {t.privacy.openAccounts}
+        </button>
       </section>
       <section className="settings-group" aria-labelledby={`${ids}-recent`}>
         <h3 id={`${ids}-recent`}>{t.privacy.recentTitle}</h3>

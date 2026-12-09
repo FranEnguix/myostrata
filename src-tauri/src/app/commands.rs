@@ -13,7 +13,7 @@ use super::session::{ArchitectureProgress, RepoSession};
 use super::AppState;
 use crate::actions::fetch::{self, AppCredential, FetchResult, RemoteDto};
 use crate::actions::switch::{self, SwitchCheck, SwitchOutcome};
-use crate::actions::worktrees::{ManagedWorktree, OpenedWorktree};
+use crate::actions::worktrees::{ManagedWorktree, OpenedWorktree, WorktreeUsage};
 use crate::analysis::disk_cache::{self, DiskCache};
 use crate::auth::broker::Broker;
 use crate::auth::helper::helper_setting;
@@ -330,6 +330,28 @@ pub fn quit(app: AppHandle, window: Window, state: State<'_, AppState>) -> AppRe
     state.quitting.confirm();
     app.exit(0);
     Ok(())
+}
+
+/// How many temporary worktrees there are and the space they take, as last
+/// checked. Reads only.
+#[tauri::command]
+pub async fn get_worktree_usage(
+    window: Window,
+    state: State<'_, AppState>,
+) -> AppResult<WorktreeUsage> {
+    require_main(&window)?;
+    let (count, kept, folders) = state.worktrees.usage_folders();
+    let (bytes, partial) = tauri::async_runtime::spawn_blocking(move || {
+        crate::actions::worktrees::disk_usage(&folders)
+    })
+    .await
+    .map_err(|_| AppError::internal("Measuring the worktrees stopped unexpectedly."))?;
+    Ok(WorktreeUsage {
+        count,
+        kept,
+        bytes,
+        partial,
+    })
 }
 
 /// Every temporary worktree, checked again now.

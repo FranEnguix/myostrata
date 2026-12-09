@@ -213,6 +213,14 @@ export const enUS = {
     chooseTitle: "Folder for temporary worktrees",
     useDefault: "Use the default folder",
     folderChanged: "New temporary worktrees will be created in this folder.",
+    usage: (count: number, kept: number, size: string, partial: boolean) => {
+      if (count === 0) return "There are no temporary worktrees.";
+      const worktrees = count === 1 ? "1 temporary worktree" : `${count.toLocaleString(LOCALE)} temporary worktrees`;
+      const amount = partial ? `at least ${size}` : size;
+      return kept === 0
+        ? `${worktrees}, using ${amount}.`
+        : `${worktrees}, ${kept.toLocaleString(LOCALE)} kept, using ${amount}.`;
+    },
     retention:
       "Unchanged temporary worktrees are removed when you quit Myostrata. Changed ones are kept so that nothing is lost, and are listed in the manager until you remove them.",
     manage: "Manage temporary worktrees…",
@@ -239,6 +247,13 @@ export const enUS = {
   privacy: {
     local:
       "Myostrata works locally. It sends nothing anywhere: no telemetry, usage analytics or crash reports. The network is used only when you fetch.",
+    permissionsTitle: "Permissions",
+    permissions: [
+      "No repository or remote is trusted permanently. Fetching, switching branches and creating a temporary worktree each ask when you use them, and the answer is not remembered.",
+      "Programs that a repository's own configuration names, such as hooks, content filters, credential helpers and SSH commands, are never run.",
+      "Each saved token is limited to one host, or one repository on it, and is sent nowhere else. You can remove tokens in Accounts.",
+    ],
+    openAccounts: "Open Accounts",
     recentTitle: "Recent repositories",
     recentCount: (n: number) => (n === 1 ? "1 repository is listed." : `${n} repositories are listed.`),
     clearRecent: "Clear the list",
