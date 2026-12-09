@@ -38,6 +38,10 @@ fs4 = "0.13"
 tauri-plugin-opener = "2"
 keyring = "4.2"
 zeroize = "1"
+resvg = { version = "0.45.1", default-features = false, features = ["text", "system-fonts"] }
+svg2pdf = { version = "0.13", default-features = false, features = ["text"] }
+pdf-writer = "0.12"
+ttf-parser = "0.25"
 
 [dev-dependencies]
 tempfile = "3"

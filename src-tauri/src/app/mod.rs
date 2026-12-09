@@ -6,6 +6,7 @@ pub mod commands;
 pub mod diagnostics;
 pub mod dto;
 pub mod editor;
+pub mod export;
 pub mod file_diff;
 pub mod live;
 pub mod session;
@@ -71,6 +72,8 @@ pub struct AppState {
     pub fetch: CancelSlot,
     /// The browser sign-in in progress, if any.
     pub sign_in: CancelSlot,
+    /// The diagram export in progress, if any.
+    pub export: CancelSlot,
     /// Personal access tokens saved in Myostrata.
     pub tokens: Arc<TokenStore>,
 }
@@ -138,6 +141,7 @@ impl AppState {
             worktrees,
             fetch: CancelSlot::default(),
             sign_in: CancelSlot::default(),
+            export: CancelSlot::default(),
             tokens,
         }
     }

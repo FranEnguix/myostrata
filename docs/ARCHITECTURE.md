@@ -33,6 +33,7 @@ over a small set of IPC commands and sends back only explicit user actions.
 | `settings` | Versioned settings stored outside any repository, with atomic writes and corruption recovery. |
 | `live` | Watches the open repository (working tree and the Git metadata that decides what endpoints resolve to), debounces and classifies changes, and falls back to periodic fingerprint checks when notifications are unreliable. |
 | `actions` | Explicit actions that change the repository (branch switching, temporary worktrees), with the checks they run first and the overrides that keep repository-configured programs (content filters, hooks) from running. |
+| `export` | Checks the SVG the interface draws for an export, plans its pixel and page sizes against the limits, and renders PNG (resvg) and vector PDF (svg2pdf) with the bundled diagram fonts. |
 | `layouts` | Manual diagram positions per repository (keyed by the Git common directory) in the application data folder, validated on load and save, written atomically. |
 | `app` | Application state, the open session, IPC commands, DTOs and the comparison-window registry. |
 
@@ -441,6 +442,49 @@ moves boxes by dragging (ordinary drags still pan) or with the arrow keys.
 
 The Content Security Policy allows only bundled scripts and styles and IPC
 connections. The UI renders source text as text, never as HTML.
+
+## Diagram export
+
+The interface draws an export as one self-contained SVG; `export` treats it
+as untrusted, because its text comes from analyzed repositories. The check
+(`export::svg`) parses it without a document type, and accepts only drawing
+elements (groups, shapes, paths, text, markers, patterns, clip paths) with
+presentation attributes, `xml:space`, and `url(#id)` references to elements
+that exist in the same document. Scripts, styles, links, images, foreign
+content, event attributes and namespaced attributes make it fail; nothing is
+removed silently. The check also bounds the size (64 MiB, 400,000 elements,
+one million pixels a side) and collects the characters drawn and the
+smallest font size.
+
+Before anything renders, the plan computes the PNG pixel size at the chosen
+scale (at most 16,384 pixels a side and 64 million in all, in checked
+integer arithmetic) and the PDF pages (`export::pages`): fitted to one page
+of A4 or Letter with 10 mm margins (never enlarged past natural size, with a
+warning when the smallest text falls below 6 pt), or tiled at natural size
+(96 pixels per inch) with 5 mm overlaps, the orientation with fewer pages
+when automatic, and at most 200 pages. An export over a limit is refused
+with the alternatives, never cut short.
+
+Rendering parses the SVG with usvg using the bundled IBM Plex fonts only;
+the system's fonts are loaded (once) only when the diagram has characters
+those lack, and characters no font has are counted in the plan. Image
+references resolve to nothing. PNG comes from resvg, with transparency kept
+where the drawing has no background. PDF comes from svg2pdf as one form
+object with embedded font subsets, placed on each page with a clip; tiled
+pages carry their number, row, column and neighbors in the bottom margin
+(standard Helvetica, ASCII text) and marks where the shared strip begins.
+If a character has no font, the PDF falls back to text as outlines and the
+result says so; nothing is rasterized.
+
+Saving (`app::export`) checks and plans first, then asks for the
+destination with the native save dialog from Rust (which asks before
+replacing a file), adds the format's extension when it is missing (and
+refuses if that names an existing file the dialog never asked about),
+refuses folders inside the open repository's Git directories, renders on a
+blocking thread with progress events and cancellation between pages, and
+writes through a temporary file renamed over the destination, so an
+existing file is either replaced whole or left as it was. Closing the
+dialog or cancelling writes nothing.
 
 ## Diagnostic report
 

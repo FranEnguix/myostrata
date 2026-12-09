@@ -92,7 +92,7 @@ recorded manual evidence), `blocked` (with the reason).
 | Item | Status | Notes |
 |---|---|---|
 | Settings dialog | in progress | sections Appearance (theme, size, frozen-frame highlight, panel reset), Git (automatic updates; fetching stays manual), Accounts, Architecture (placeholders, dimming, heat map, layout reset), Code comparison (default layout, wrapping, code font size, editor), Worktrees (folder, retention, manager), Performance and Privacy & security (local-only statement, settings file, clearing recent repositories); About (see below), Privacy & security also turns the optional update check on or off and previews the diagnostic report; a user-chosen worktree folder pending |
-| SVG, PNG, PDF export with preview and limits | todo | |
+| SVG, PNG, PDF export with preview and limits | in progress | backend: SVG allowlist check, size and page plan with limits, PNG (resvg) and vector PDF (svg2pdf) with bundled fonts, fitted or tiled pages with continuation notes, native save dialog, atomic write, progress and cancel; export drawing and dialog pending |
 | Localization resource for all UI strings | todo | |
 | Diagnostics report with redaction | done | built only from typed facts (versions, platform, Git features, setting choices, counts, error codes); previewed in full in Privacy & security, copied on request, never sent; Open GitHub Issues opens the official page |
 | Icon and branding assets | done | vector master `assets/brand/myostrata.svg`, PNG renders and the Tauri icon set (ICO, ICNS, PNG) |
@@ -165,5 +165,9 @@ their reason.
 | 2026-12-09 | Update checks read the official repository's release tags with `git ls-remote` instead of an HTTP client | Git is already required and hardened here; no new network library or API token, and only tag names are exchanged |
 | 2026-12-09 | License, notice and third-party texts are compiled into the application | They stay available offline and cannot drift from the build; the Markdown file in the repository is the same text |
 | 2026-12-09 | The diagram is drawn in bundled IBM Plex Sans and Mono (OFL-1.1), not system fonts | Box sizes come from measured text; the same fonts on every platform and in the PNG and PDF renderer make exports match the screen and layouts identical across systems |
+| 2026-12-09 | PNG and PDF are rendered in Rust with resvg 0.45 and svg2pdf 0.13, which share one usvg | Maintained local converters from one family: the same parsed tree and fonts give both formats, and PDF stays vector with embedded font subsets |
+| 2026-12-09 | The export SVG is drawn by the interface and checked in Rust against an allowlist before any use | The interface already has the layout and styles; the check keeps repository text from smuggling scripts, links, styles or external resources into a file or the renderer, whichever code drew it |
+| 2026-12-09 | The export's save dialog runs in Rust, and a missing extension is added only when no file has that name | The destination never comes from web content; a name the dialog did not confirm must not replace an existing file |
+| 2026-12-09 | Tiled PDF notes use the standard Helvetica font with ASCII text | Page numbers and directions need no embedded font, and keep the notes outside the diagram's own fonts |
 | 2026-12-09 | The diagnostic report is assembled from typed values and never from messages, paths or Git output | Pattern-based redaction of free text misses what it does not recognize; values that cannot hold a name or a secret need no redaction |
 | 2026-12-09 | The interface keeps its recent failures as a command name and an error code, in memory, for the report only | Error messages may quote paths, references or remote text; the code is enough to tell which area failed |

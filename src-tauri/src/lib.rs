@@ -14,6 +14,7 @@ pub mod auth;
 pub mod comparison;
 pub mod diff;
 pub mod error;
+pub mod export;
 pub mod git;
 pub mod layouts;
 pub mod live;
@@ -95,6 +96,10 @@ pub fn run() {
             app::about::open_official_link,
             app::about::check_for_updates,
             app::diagnostics::get_diagnostic_report,
+            app::export::plan_export,
+            app::export::preview_export,
+            app::export::save_export,
+            app::export::cancel_export,
             app::live::get_live_state,
             app::live::set_updates_paused,
             app::live::check_repository,
