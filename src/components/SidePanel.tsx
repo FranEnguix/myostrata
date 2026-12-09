@@ -83,7 +83,7 @@ export function SidePanel(props: SidePanelProps) {
         className={`panel-resizer ${side}`}
         role="separator"
         aria-orientation="vertical"
-        aria-label={`Resize ${title}`}
+        aria-label={t.common.resize(title)}
         aria-valuenow={width}
         aria-valuemin={minWidth}
         aria-valuemax={maxWidth}

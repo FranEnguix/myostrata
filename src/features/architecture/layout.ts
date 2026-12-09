@@ -7,6 +7,7 @@ import type { ElkExtendedEdge, ElkNode, LayoutOptions } from "elkjs/lib/elk-api"
 
 import { boxGeometry, diagramFonts, type BoxGeometry, type TextMeasure } from "./measure";
 import type { VisibleGraph, VisualEdge, VisualGroup, VisualNode } from "./model";
+import { t } from "../../i18n/en-US";
 
 export interface Rect {
   x: number;
@@ -236,10 +237,10 @@ function contains(outer: Rect, inner: Rect, tolerance = 0.5): boolean {
 export function validateLayout(layout: DiagramLayout, graph: VisibleGraph): string[] {
   const problems: string[] = [];
   if (layout.nodes.length !== graph.nodes.length) {
-    problems.push(`${graph.nodes.length - layout.nodes.length} components were not placed.`);
+    problems.push(t.architecture.layoutProblem.componentsNotPlaced(graph.nodes.length - layout.nodes.length));
   }
   if (layout.groups.length !== graph.groups.length) {
-    problems.push(`${graph.groups.length - layout.groups.length} groups were not placed.`);
+    problems.push(t.architecture.layoutProblem.groupsNotPlaced(graph.groups.length - layout.groups.length));
   }
   // Overlaps between boxes, found with a sweep along x.
   const sorted = [...layout.nodes].sort((a, b) => a.x - b.x);
@@ -249,20 +250,20 @@ export function validateLayout(layout: DiagramLayout, graph: VisibleGraph): stri
     for (let j = i + 1; j < sorted.length; j += 1) {
       const b = sorted[j];
       if (!b || b.x >= a.x + a.width) break;
-      if (intersects(a, b)) problems.push(`Components ${a.visual.id} and ${b.visual.id} overlap.`);
+      if (intersects(a, b)) problems.push(t.architecture.layoutProblem.componentsOverlap(a.visual.id, b.visual.id));
     }
   }
   const frames = new Map(layout.groups.map((g) => [g.group.id, g]));
   for (const node of layout.nodes) {
     const parent = groupOf(node.visual);
     const frame = parent ? frames.get(parent) : undefined;
-    if (frame && !contains(frame, node)) problems.push(`Component ${node.visual.id} is outside its group.`);
+    if (frame && !contains(frame, node)) problems.push(t.architecture.layoutProblem.componentOutside(node.visual.id));
   }
   const siblings = new Map<string, PlacedGroup[]>();
   for (const group of layout.groups) {
     const parent = group.group.parent;
     const frame = parent ? frames.get(parent) : undefined;
-    if (frame && !contains(frame, group)) problems.push(`Group ${group.group.id} is outside its parent.`);
+    if (frame && !contains(frame, group)) problems.push(t.architecture.layoutProblem.groupOutside(group.group.id));
     const key = parent && frames.has(parent) ? parent : "";
     siblings.set(key, [...(siblings.get(key) ?? []), group]);
   }
@@ -271,7 +272,7 @@ export function validateLayout(layout: DiagramLayout, graph: VisibleGraph): stri
       for (let j = i + 1; j < list.length; j += 1) {
         const a = list[i];
         const b = list[j];
-        if (a && b && intersects(a, b)) problems.push(`Groups ${a.group.id} and ${b.group.id} overlap.`);
+        if (a && b && intersects(a, b)) problems.push(t.architecture.layoutProblem.groupsOverlap(a.group.id, b.group.id));
       }
     }
   }
@@ -282,15 +283,15 @@ export function validateLayout(layout: DiagramLayout, graph: VisibleGraph): stri
     contains({ x: rect.x - 2, y: rect.y - 2, width: rect.width + 4, height: rect.height + 4 }, { ...point, width: 0, height: 0 });
   for (const edge of layout.edges) {
     if (edge.points.length < 2) {
-      problems.push(`Relationship ${edge.edge.id} has no route.`);
+      problems.push(t.architecture.layoutProblem.noRoute(edge.edge.id));
       continue;
     }
     if (!onBorder(edge.points[0], placed.get(edge.edge.source)) || !onBorder(edge.points.at(-1), placed.get(edge.edge.target))) {
-      problems.push(`Relationship ${edge.edge.id} does not end on its components.`);
+      problems.push(t.architecture.layoutProblem.offEnds(edge.edge.id));
     }
   }
   if (layout.edges.length !== graph.edges.length) {
-    problems.push(`${graph.edges.length - layout.edges.length} relationships were not routed.`);
+    problems.push(t.architecture.layoutProblem.relationshipsNotRouted(graph.edges.length - layout.edges.length));
   }
   return problems;
 }
@@ -332,14 +333,14 @@ export class LayoutRunner {
         if (!job || job.id !== event.data.id) return;
         this.pending = null;
         if (event.data.result) job.resolve(event.data.result);
-        else job.reject(new Error(event.data.error ?? "The layout failed."));
+        else job.reject(new Error(event.data.error ?? t.architecture.layoutError));
       };
       worker.onerror = (event) => {
         const job = this.pending;
         this.pending = null;
         this.worker?.terminate();
         this.worker = null;
-        job?.reject(new Error(event.message || "The layout worker stopped."));
+        job?.reject(new Error(event.message || t.architecture.layoutStopped));
       };
       this.worker = worker;
     }

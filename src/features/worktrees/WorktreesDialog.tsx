@@ -2,12 +2,9 @@ import { useEffect, useState } from "react";
 
 import { Modal } from "../../components/Modal";
 import { t } from "../../i18n/en-US";
+import { formatDateTime } from "../../i18n/format";
 import { ipc, toAppError } from "../../services/ipc";
 import type { ManagedWorktree } from "../../types/generated/ManagedWorktree";
-
-function formatDate(ms: number): string {
-  return new Date(ms).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
-}
 
 function WorktreeRow({
   worktree,
@@ -30,7 +27,7 @@ function WorktreeRow({
         {worktree.thisSession ? null : <span className="chip subtle">{t.worktrees.earlier}</span>}
       </div>
       <code className="selectable-path">{worktree.path}</code>
-      <span className="muted small">{formatDate(worktree.createdAtMs)}</span>
+      <span className="muted small">{formatDateTime(worktree.createdAtMs)}</span>
       {worktree.note ? <p className="warning-text small">{worktree.note}</p> : null}
       {worktree.state !== "clean" ? <p className="muted small">{t.worktrees.keptHint(worktree.path)}</p> : null}
       <div className="worktree-actions">

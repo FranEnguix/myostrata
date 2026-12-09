@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 
 import { currentResult, useMainStore } from "../../app/store";
 import { t } from "../../i18n/en-US";
+import { formatNumber } from "../../i18n/format";
 import type { ArchitectureDiagram } from "../../types/generated/ArchitectureDiagram";
 import type { ChangeStatus } from "../../types/generated/ChangeStatus";
 import type { HeatMetric } from "../../types/generated/HeatMetric";
@@ -898,12 +899,7 @@ export function AnalysisProgressText({ load }: { load: ArchitectureLoad }) {
     const progress = load.progress[side];
     if (!progress) return [];
     return [
-      t.architecture.progress(
-        t.architecture.side[side],
-        t.architecture.phase[progress.phase],
-        progress.done,
-        progress.total,
-      ),
+      t.architecture.progress(side, progress.phase, progress.done, progress.total),
     ];
   });
   return (
@@ -1242,12 +1238,7 @@ function ArchitectureBanners({
       {focus && focused ? (
         <div className="banner focus" role="status">
           <span>
-            {t.architecture.focus.banner(
-              focused.name,
-              t.architecture.focus.directions[focus.direction],
-              t.architecture.focus.depths[focus.depth],
-              focusSize,
-            )}
+            {t.architecture.focus.banner(focused.name, focus.direction, focus.depth, focusSize)}
           </span>
           <button type="button" onClick={clearFocus}>
             {t.architecture.focus.exit}
@@ -1414,9 +1405,9 @@ function HeatLegend({ heat }: { heat: Heat }) {
         <div className="small">{t.architecture.heat.none}</div>
       ) : (
         <div className="heat-scale small">
-          <span>{heat.min.toLocaleString("en-US")}</span>
+          <span>{formatNumber(heat.min)}</span>
           <span className="heat-gradient" aria-hidden="true" />
-          <span>{heat.max.toLocaleString("en-US")}</span>
+          <span>{formatNumber(heat.max)}</span>
         </div>
       )}
       <div className="heat-swatches small">

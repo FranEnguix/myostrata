@@ -1,3 +1,5 @@
+import { LOCALE } from "./format";
+
 /** A byte count in binary units: `512 bytes`, `1.5 KiB`, `10 MiB`. */
 function formatSize(bytes: number): string {
   const units = ["KiB", "MiB", "GiB", "TiB"];
@@ -11,6 +13,14 @@ function formatSize(bytes: number): string {
   const shown = value >= 100 ? value.toFixed(0) : value.toFixed(1).replace(/\.0$/, "");
   return `${shown} ${units[unit]}`;
 }
+
+type DiagramView = "combined" | "base" | "target" | "changed";
+const VIEW_PHRASES: Record<DiagramView, string> = {
+  combined: "combined view",
+  base: "base-only view",
+  target: "target-only view",
+  changed: "changed-only view",
+};
 
 /**
  * US English UI strings. Every user-visible string lives here so the UI can be
@@ -33,7 +43,11 @@ export const enUS = {
     copy: "Copy",
     collapse: "Collapse panel",
     expand: "Expand panel",
-    more: (count: number) => `and ${count.toLocaleString("en-US")} more`,
+    more: (count: number) => `and ${count.toLocaleString(LOCALE)} more`,
+    /** A control's name with its keyboard shortcut, for tooltips. */
+    shortcut: (label: string, keys: string) => `${label} (${keys})`,
+    resize: (panel: string) => `Resize ${panel}`,
+    unexpected: "An unexpected error occurred.",
     size: formatSize,
   },
   welcome: {
@@ -45,6 +59,12 @@ export const enUS = {
     removeRecent: (name: string) => `Remove ${name} from recent repositories`,
     settings: "Settings",
     about: "About Myostrata",
+  },
+  workspace: {
+    toolbar: "Main toolbar",
+    openRepository: "Open repository",
+    centralView: "Central view",
+    detachedAt: (hash: string) => `Detached at ${hash}`,
   },
   git: {
     missingTitle: "Git is required",
@@ -70,10 +90,14 @@ export const enUS = {
     selectB: "Select as B (target)",
     selectHelp: "Click to choose A. Right-click (or Shift+Enter) to choose B.",
     unsupportedRef: "This reference cannot be compared.",
-    totalCommits: (count: number) => `${count.toLocaleString("en-US")} commits`,
+    totalCommits: (count: number) => `${count.toLocaleString(LOCALE)} commits`,
     mergeCommit: "Merge commit",
-    ahead: (n: number) => `${n} ahead`,
-    behind: (n: number) => `${n} behind`,
+    localPoints: "Local points",
+    copyHash: "Copy full hash",
+    copyHashOf: (shortId: string) => `Copy the full hash of ${shortId}`,
+    author: (name: string, time: string) => `${name} · ${time}`,
+    ahead: (n: number) => `${n.toLocaleString(LOCALE)} ahead`,
+    behind: (n: number) => `${n.toLocaleString(LOCALE)} behind`,
     upstreamGone: "Upstream gone",
     checkedOut: "Checked out",
   },
@@ -85,7 +109,7 @@ export const enUS = {
     destination: "Destination",
     detached: (id: string) => `Detached at ${id}`,
     effect: (files: number) =>
-      `Git updates ${files === 1 ? "1 file" : `${files.toLocaleString("en-US")} files`} in the working tree to match the destination. Nothing is discarded, stashed or merged.`,
+      `Git updates ${files === 1 ? "1 file" : `${files.toLocaleString(LOCALE)} files`} in the working tree to match the destination. Nothing is discarded, stashed or merged.`,
     selectionKept:
       "Selected branches, tags and commits stay selected. HEAD, Staging area and Working tree then show the new branch.",
     blocked: "Switching is not safe right now:",
@@ -303,6 +327,7 @@ export const enUS = {
     host: "Host",
     repository: "Repository",
     repositoryHint: "owner/name, or empty for every repository on the host",
+    repositoryPlaceholder: "owner/name",
     allRepositories: (host: string) => `all repositories on ${host}`,
     username: "User name",
     usernameHint: "Optional",
@@ -467,14 +492,36 @@ export const enUS = {
     expandAll: "Expand groups",
     externals: "External placeholders",
     analyzing: "Analyzing architecture…",
-    side: { base: "A", target: "B" },
-    phase: { reading: "reading", parsing: "parsing", resolving: "resolving" },
-    progress: (side: string, phase: string, done: number, total: number) =>
-      total > 0 ? `${side}: ${phase} ${done.toLocaleString("en-US")} of ${total.toLocaleString("en-US")}` : `${side}: ${phase}`,
+    progress: (
+      side: "base" | "target",
+      phase: "reading" | "parsing" | "resolving",
+      done: number,
+      total: number,
+    ) => {
+      const what = `${{ base: "A", target: "B" }[side]}: ${phase}`;
+      return total > 0 ? `${what} ${done.toLocaleString(LOCALE)} of ${total.toLocaleString(LOCALE)}` : what;
+    },
     laying: "Arranging the diagram…",
     layoutFailed: "The diagram could not be arranged.",
     layoutProblems: (n: number) =>
       n === 1 ? "The arranged diagram has 1 geometry problem." : `The arranged diagram has ${n} geometry problems.`,
+    layoutProblem: {
+      componentsNotPlaced: (n: number) =>
+        n === 1 ? "1 component was not placed." : `${n.toLocaleString(LOCALE)} components were not placed.`,
+      groupsNotPlaced: (n: number) =>
+        n === 1 ? "1 group was not placed." : `${n.toLocaleString(LOCALE)} groups were not placed.`,
+      relationshipsNotRouted: (n: number) =>
+        n === 1 ? "1 relationship was not routed." : `${n.toLocaleString(LOCALE)} relationships were not routed.`,
+      componentsOverlap: (a: string, b: string) => `Components ${a} and ${b} overlap.`,
+      componentOutside: (id: string) => `Component ${id} is outside its group.`,
+      groupOutside: (id: string) => `Group ${id} is outside its parent.`,
+      groupsOverlap: (a: string, b: string) => `Groups ${a} and ${b} overlap.`,
+      noRoute: (id: string) => `Relationship ${id} has no route.`,
+      offEnds: (id: string) => `Relationship ${id} does not end on its components.`,
+    },
+    layoutError: "The layout failed.",
+    layoutStopped: "The layout worker stopped.",
+    externalStereotype: "«external»",
     stale: "Updating",
     noSource: "Neither snapshot contains Rust, Python, JavaScript or TypeScript source files.",
     noChanges: "No architectural changes between A and B.",
@@ -483,8 +530,8 @@ export const enUS = {
       n === 1 ? "1 source file could not be fully analyzed." : `${n} source files could not be fully analyzed.`,
     limited: "Some line counts or matches are unknown because a work limit was reached.",
     membersOmitted: "Members are shown in Details",
-    components: (n: number) => (n === 1 ? "1 component" : `${n.toLocaleString("en-US")} components`),
-    hidden: (n: number) => `${n.toLocaleString("en-US")} hidden by filters`,
+    components: (n: number) => (n === 1 ? "1 component" : `${n.toLocaleString(LOCALE)} components`),
+    hidden: (n: number) => `${n.toLocaleString(LOCALE)} hidden by filters`,
     expandGroup: (label: string) => `Expand ${label}`,
     collapseGroup: (label: string) => `Collapse ${label}`,
     status: {
@@ -512,15 +559,15 @@ export const enUS = {
     },
     noComponents: "The analyzed source files declare no components.",
     languages: { rust: "Rust", python: "Python", javaScript: "JavaScript", typeScript: "TypeScript" },
-    aggregated: (n: number) => `${n.toLocaleString("en-US")} relationships drawn as one`,
-    evidence: (n: number) => (n === 1 ? "1 occurrence in the source" : `${n.toLocaleString("en-US")} occurrences in the source`),
+    aggregated: (n: number) => `${n.toLocaleString(LOCALE)} relationships drawn as one`,
+    evidence: (n: number) => (n === 1 ? "1 occurrence in the source" : `${n.toLocaleString(LOCALE)} occurrences in the source`),
     standardLibrary: "Standard library",
     externalHint: "Declared outside the repository; no source is available to compare.",
     expandHint: "Click to expand this group.",
     summary: (changed: number, total: number) =>
-      `${changed.toLocaleString("en-US")} changed of ${total.toLocaleString("en-US")}`,
+      `${changed.toLocaleString(LOCALE)} changed of ${total.toLocaleString(LOCALE)}`,
     lines: (added: number, removed: number) =>
-      `+${added.toLocaleString("en-US")} −${removed.toLocaleString("en-US")}`,
+      `+${added.toLocaleString(LOCALE)} −${removed.toLocaleString(LOCALE)}`,
     linesUnknown: "Line changes unknown",
     details: {
       kind: "Kind",
@@ -564,7 +611,7 @@ export const enUS = {
     search: {
       label: "Search components",
       placeholder: "Search (Ctrl+K)",
-      results: (n: number) => (n === 1 ? "1 result" : `${n.toLocaleString("en-US")} results`),
+      results: (n: number) => (n === 1 ? "1 result" : `${n.toLocaleString(LOCALE)} results`),
       none: "No matching components.",
       more: (n: number) => `Showing the first ${n} results; refine the search to see others.`,
       switchedView: (view: string) => `Switched to ${view}`,
@@ -631,7 +678,7 @@ export const enUS = {
       none: "No measured changes for this metric.",
       legend: (metric: string) => `Heat map: ${metric}`,
       range: (min: number, max: number) =>
-        min === max ? `${max.toLocaleString("en-US")}` : `${min.toLocaleString("en-US")} to ${max.toLocaleString("en-US")}`,
+        min === max ? `${max.toLocaleString(LOCALE)}` : `${min.toLocaleString(LOCALE)} to ${max.toLocaleString(LOCALE)}`,
       scope: "Scale over the visible components present in A and B.",
       states: "Added, deleted and unknown components keep their state outlines.",
       faded: "Unchanged or zero",
@@ -644,8 +691,8 @@ export const enUS = {
       depths: { 1: "1", 2: "2", all: "All" },
       show: "Show dependencies",
       exit: "Exit focus",
-      banner: (name: string, direction: string, depth: string, n: number) =>
-        `Dependencies of ${name} (${direction.toLowerCase()}, depth ${depth}): ${n === 1 ? "1 component" : `${n.toLocaleString("en-US")} components`}.`,
+      banner: (name: string, direction: "both" | "incoming" | "outgoing", depth: 1 | 2 | "all", n: number) =>
+        `Dependencies of ${name} (${{ both: "both directions", incoming: "incoming", outgoing: "outgoing" }[direction]}, depth ${depth === "all" ? "all" : depth}): ${n === 1 ? "1 component" : `${n.toLocaleString(LOCALE)} components`}.`,
     },
     overview: "Overview",
     levelLock: "Lock detail",
@@ -653,7 +700,7 @@ export const enUS = {
     pinGone: (name: string | null) =>
       `${name ? `The pinned component ${name}` : "The pinned component"} is no longer in this comparison, so the pin was cleared.`,
     budgetCollapsed: (groups: number, budget: number) =>
-      `${groups === 1 ? "1 group was" : `${groups.toLocaleString("en-US")} groups were`} collapsed to keep at most ${budget.toLocaleString("en-US")} components on screen.`,
+      `${groups === 1 ? "1 group was" : `${groups.toLocaleString(LOCALE)} groups were`} collapsed to keep at most ${budget.toLocaleString(LOCALE)} components on screen.`,
     goToGroupLabel: "Go to a group and fit the view to it",
     statusLegend: "Status legend",
   },
@@ -692,23 +739,23 @@ export const enUS = {
     laying: "Laying out the complete architecture…",
     nothing: "There is nothing to export: the diagram is empty.",
     completeTooLarge: (count: number, limit: number) =>
-      `The complete architecture has ${count.toLocaleString("en-US")} components; up to ${limit.toLocaleString("en-US")} can be laid out for export. Export the current diagram, with groups collapsed or filters applied, instead.`,
+      `The complete architecture has ${count.toLocaleString(LOCALE)} components; up to ${limit.toLocaleString(LOCALE)} can be laid out for export. Export the current diagram, with groups collapsed or filters applied, instead.`,
     naturalSize: (width: number, height: number) =>
-      `${Math.round(width).toLocaleString("en-US")} × ${Math.round(height).toLocaleString("en-US")} pixels at natural size`,
+      `${Math.round(width).toLocaleString(LOCALE)} × ${Math.round(height).toLocaleString(LOCALE)} pixels at natural size`,
     pngSize: (width: number, height: number, pixels: number) =>
-      `${width.toLocaleString("en-US")} × ${height.toLocaleString("en-US")} pixels (${(pixels / 1_000_000).toLocaleString("en-US", { maximumFractionDigits: 1 })} million)`,
+      `${width.toLocaleString(LOCALE)} × ${height.toLocaleString(LOCALE)} pixels (${(pixels / 1_000_000).toLocaleString(LOCALE, { maximumFractionDigits: 1 })} million)`,
     pdfFit: (paper: string, orientation: string, percent: number) =>
       `1 page, ${paper} ${orientation}, ${percent}% of natural size`,
     pdfTiled: (pages: number, columns: number, rows: number, paper: string, orientation: string) =>
-      `${pages.toLocaleString("en-US")} pages (${columns} across, ${rows} down), ${paper} ${orientation}, full size`,
+      `${pages.toLocaleString(LOCALE)} pages (${columns} across, ${rows} down), ${paper} ${orientation}, full size`,
     portrait: "portrait",
     landscape: "landscape",
     smallText: (points: number) =>
-      `The smallest text would be ${points.toLocaleString("en-US", { maximumFractionDigits: 1 })} pt, which is hard to read. Choose tiled pages to print at full size.`,
+      `The smallest text would be ${points.toLocaleString(LOCALE, { maximumFractionDigits: 1 })} pt, which is hard to read. Choose tiled pages to print at full size.`,
     pngTooLarge:
       "This PNG is over the size limit (16,384 pixels a side, 64 million in all). Choose a lower scale, a narrower scope, or SVG or PDF.",
     pdfTooLarge: (pages: number) =>
-      `Tiled pages would need ${pages.toLocaleString("en-US")} pages; the limit is 200. Fit the diagram to one page, choose a narrower scope, or export SVG.`,
+      `Tiled pages would need ${pages.toLocaleString(LOCALE)} pages; the limit is 200. Fit the diagram to one page, choose a narrower scope, or export SVG.`,
     fallback: (count: number) =>
       count === 1
         ? "1 character is not in Myostrata's diagram fonts and is drawn with a system font in PNG and PDF."
@@ -723,19 +770,24 @@ export const enUS = {
     exportButton: "Export…",
     exporting: "Exporting…",
     rendering: "Rendering…",
-    progress: (done: number, total: number) => `Page ${done.toLocaleString("en-US")} of ${total.toLocaleString("en-US")}`,
+    progress: (done: number, total: number) => `Page ${done.toLocaleString(LOCALE)} of ${total.toLocaleString(LOCALE)}`,
     saved: (name: string, size: string) => `Saved ${name} (${size}).`,
     textAsShapes: "Some text in the PDF is drawn as outlines because a character had no font.",
     drawingTitle: "Architecture diagram",
     legend: "Legend",
     renamed: "Renamed",
     moved: "Moved",
-    relationship: (status: string) => `${status} relationship`,
+    relationships: {
+      added: "Added relationship",
+      removed: "Removed relationship",
+      unchanged: "Unchanged relationship",
+      unknown: "Unknown relationship",
+    },
     warning: (text: string) => `Warning: ${text}`,
     layoutProblems: "the automatic layout reported problems; some parts may overlap.",
     scopeLine: {
-      current: (view: string) => `Current diagram, ${view.toLowerCase()} view`,
-      visible: (view: string) => `Visible area of the diagram, ${view.toLowerCase()} view`,
+      current: (view: DiagramView) => `Current diagram, ${VIEW_PHRASES[view]}`,
+      visible: (view: DiagramView) => `Visible area of the diagram, ${VIEW_PHRASES[view]}`,
       complete: "Complete architecture: A and B combined, all groups expanded, filters ignored",
     },
     filtered: (parts: string) => `Filtered: ${parts}`,
@@ -747,7 +799,7 @@ export const enUS = {
     pathContains: (text: string) => `path contains "${text}"`,
     focus: (name: string) => `Dependencies of ${name} only`,
     collapsed: (count: number) =>
-      count === 1 ? "1 group collapsed into one box" : `${count.toLocaleString("en-US")} groups collapsed into boxes`,
+      count === 1 ? "1 group collapsed into one box" : `${count.toLocaleString(LOCALE)} groups collapsed into boxes`,
     repository: (name: string) => `Repository: ${name}`,
     base: (label: string) => `A (base): ${label}`,
     target: (label: string) => `B (target): ${label}`,
@@ -845,7 +897,7 @@ export const enUS = {
       symlink: "Symbolic link",
       gitlink: "Submodule",
     },
-    bytes: (n: number) => `${n.toLocaleString("en-US")} bytes`,
+    bytes: (n: number) => `${n.toLocaleString(LOCALE)} bytes`,
     howToRead: "How to read this",
     help: [
       "A is the base and B is the target. Changes read from A to B.",

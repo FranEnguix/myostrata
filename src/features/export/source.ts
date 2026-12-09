@@ -5,6 +5,7 @@
  * revisions.
  */
 import { t } from "../../i18n/en-US";
+import { formatDateTime } from "../../i18n/format";
 import type { ArchitectureDiagram } from "../../types/generated/ArchitectureDiagram";
 import type { EndpointLabel } from "../../types/generated/EndpointLabel";
 import type { HeatMetric } from "../../types/generated/HeatMetric";
@@ -55,7 +56,7 @@ export function scopeLines(
 ): string[] {
   if (scope === "complete") return [t.exportDiagram.scopeLine.complete];
   const { filters } = view;
-  const lines = [t.exportDiagram.scopeLine[scope](t.architecture.views[filters.view])];
+  const lines = [t.exportDiagram.scopeLine[scope](filters.view)];
   const parts: string[] = [];
   const list = (names: string[]) => names.join(", ");
   if (filters.hiddenStatuses.length) {
@@ -111,6 +112,6 @@ export function metadataLines(revisions: Revisions, now: Date): string[] {
     t.exportDiagram.repository(revisions.repository),
     t.exportDiagram.base(endpointText(revisions.base)),
     t.exportDiagram.target(endpointText(revisions.target)),
-    t.exportDiagram.generated(now.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })),
+    t.exportDiagram.generated(formatDateTime(now.getTime())),
   ];
 }

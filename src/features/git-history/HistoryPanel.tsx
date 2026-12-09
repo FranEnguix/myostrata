@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 
 import { HISTORY_PAGE_SIZE, sameEndpoint, useMainStore } from "../../app/store";
 import { t } from "../../i18n/en-US";
+import { formatDate, formatGitTime } from "../../i18n/format";
 import type { Endpoint } from "../../types/generated/Endpoint";
 import type { HistoryRowDto } from "../../types/generated/HistoryRowDto";
 import type { RefEntry } from "../../types/generated/RefEntry";
@@ -167,10 +168,6 @@ function RefChip({ label }: { label: RefLabelDto }) {
   );
 }
 
-function formatDate(seconds: number): string {
-  return new Date(seconds * 1000).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
-}
-
 function CommitRow({
   row,
   graphWidth,
@@ -187,7 +184,7 @@ function CommitRow({
   const author = row.author;
   const tooltip = [
     row.id,
-    author ? `${author.name} · ${new Date(author.time * 1000).toISOString()}` : "",
+    author ? t.history.author(author.name, formatGitTime(author.time, author.tzOffsetMinutes)) : "",
     row.isMerge ? t.history.mergeCommit : "",
     row.shallowBoundary ? t.history.shallowBoundary : "",
     t.history.selectHelp,
@@ -210,15 +207,15 @@ function CommitRow({
       ))}
       <AbMarkers endpoint={endpoint} />
       <code className="short-hash">{row.shortId}</code>
-      {author ? <span className="muted small commit-date">{formatDate(author.time)}</span> : null}
+      {author ? <span className="muted small commit-date">{formatDate(author.time * 1000)}</span> : null}
       <RowButton label={t.worktrees.open(row.shortId)} onClick={() => onWorktree({ commit: row.id, label: row.shortId })}>
         ▣
       </RowButton>
       <button
         type="button"
         className="icon-button row-menu"
-        aria-label={`Copy full hash ${row.shortId}`}
-        title="Copy full hash"
+        aria-label={t.history.copyHashOf(row.shortId)}
+        title={t.history.copyHash}
         onClick={(event) => {
           event.stopPropagation();
           void navigator.clipboard.writeText(row.id);
@@ -305,7 +302,7 @@ export function HistoryPanel() {
       ref={scroller}
       onScroll={measure}
     >
-      <div className="history-points" role="group" aria-label="Local points">
+      <div className="history-points" role="group" aria-label={t.history.localPoints}>
         <PointRow endpoint={{ kind: "workingTree" }} label={t.endpoints.workingTree} />
         <PointRow endpoint={{ kind: "index" }} label={t.endpoints.stagingArea} />
         <PointRow

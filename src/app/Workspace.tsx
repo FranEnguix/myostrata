@@ -14,15 +14,12 @@ import { pickAndOpenRepository } from "../features/repository/WelcomeScreen";
 import { FetchDialog } from "../features/remotes/FetchDialog";
 import { WorktreesDialog } from "../features/worktrees/WorktreesDialog";
 import { t } from "../i18n/en-US";
+import { formatTime } from "../i18n/format";
 import { events, ipc } from "../services/ipc";
 import type { LiveStateDto } from "../types/generated/LiveStateDto";
 import type { RepositoryChangedEvent } from "../types/generated/RepositoryChangedEvent";
 import type { EndpointLabel } from "../types/generated/EndpointLabel";
 import { currentResult, useMainStore } from "./store";
-
-function formatTime(ms: number): string {
-  return new Date(ms).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-}
 
 /** Header text for one side of the effective comparison. */
 export function EndpointTitle({ label, marker }: { label: EndpointLabel; marker: "A" | "B" }) {
@@ -140,8 +137,8 @@ export function Workspace() {
 
   return (
     <div className="workspace">
-      <header className="toolbar" role="toolbar" aria-label="Main toolbar">
-        <button type="button" onClick={() => void pickAndOpenRepository()} title="Open repository (Ctrl+O)">
+      <header className="toolbar" role="toolbar" aria-label={t.workspace.toolbar}>
+        <button type="button" onClick={() => void pickAndOpenRepository()} title={t.common.shortcut(t.workspace.openRepository, "Ctrl+O")}>
           {session.repository.displayName}
         </button>
         <div className="toolbar-comparison" aria-live="polite">
@@ -157,13 +154,13 @@ export function Workspace() {
           )}
           {loading && result ? <span className="badge stale">{t.comparison.comparing}</span> : null}
         </div>
-        <button type="button" onClick={() => void swap()} title={`${t.comparison.swap} (Ctrl+Shift+S)`}>
+        <button type="button" onClick={() => void swap()} title={t.common.shortcut(t.comparison.swap, "Ctrl+Shift+S")}>
           ⇄ <span className="visually-hidden">{t.comparison.swap}</span>
         </button>
         <button type="button" onClick={() => void resetSelection()} title={t.comparison.reset}>
           {t.comparison.reset}
         </button>
-        <button type="button" onClick={() => void refresh()} title={`${t.comparison.refresh} (Ctrl+R)`}>
+        <button type="button" onClick={() => void refresh()} title={t.common.shortcut(t.comparison.refresh, "Ctrl+R")}>
           ↻ <span className="visually-hidden">{t.comparison.refresh}</span>
         </button>
         <button
@@ -176,7 +173,7 @@ export function Workspace() {
           {live?.paused ? t.status.resume : t.status.pause}
         </button>
         <div className="toolbar-spacer" />
-        <div className="segmented" role="tablist" aria-label="Central view">
+        <div className="segmented" role="tablist" aria-label={t.workspace.centralView}>
           {(["architecture", "files"] as const).map((v) => (
             <button
               key={v}
@@ -314,6 +311,6 @@ function LiveStatus({ live }: { live: LiveStateDto | null }) {
 }
 
 function headLabel(head: { state: "branch"; refName: string } | { state: "detached"; commit: string }): string {
-  if (head.state === "detached") return `Detached at ${head.commit.slice(0, 7)}`;
+  if (head.state === "detached") return t.workspace.detachedAt(head.commit.slice(0, 7));
   return head.refName.replace(/^refs\/heads\//, "") || "HEAD";
 }

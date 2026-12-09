@@ -62,7 +62,7 @@ function NodeDetails({ node, diagram }: { node: DiagramNode; diagram: Architectu
         <span className="muted small">{t.architecture.kinds[edge.kind]}</span>{" "}
         {external ? (
           <span>
-            {label} <span className="muted small">«external»</span>
+            {label} <span className="muted small">{t.architecture.externalStereotype}</span>
           </span>
         ) : (
           <button type="button" className="link-button" onClick={() => reveal(other)}>
@@ -144,7 +144,9 @@ function NodeDetails({ node, diagram }: { node: DiagramNode; diagram: Architectu
         ) : null}
       </dl>
       <div className="button-row">
-        <button type="button" className="primary" onClick={() => compareNode(node.id)} title="Shift+Enter">
+        <button type="button" className="primary" onClick={() => compareNode(node.id)}
+          title={t.common.shortcut(t.compare.compareCode, "Shift+Enter")}
+        >
           {t.compare.compareCode}
         </button>
         {file && session && result ? (

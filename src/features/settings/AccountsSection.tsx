@@ -2,6 +2,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { useEffect, useId, useState, type FormEvent } from "react";
 
 import { t } from "../../i18n/en-US";
+import { formatDateTime } from "../../i18n/format";
 import { ipc, toAppError } from "../../services/ipc";
 import type { AccountsDto } from "../../types/generated/AccountsDto";
 import type { AppError } from "../../types/generated/AppError";
@@ -9,7 +10,6 @@ import type { SignInSetup } from "../../types/generated/SignInSetup";
 import type { TokenAccount } from "../../types/generated/TokenAccount";
 
 const DEFAULT_USERNAME = "x-access-token";
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function ErrorMessage({ error }: { error: AppError }) {
   return (
@@ -174,7 +174,7 @@ function scopeOf(account: TokenAccount): string {
 }
 
 function statusOf(account: TokenAccount): string {
-  const when = account.usedAtMs ? dateFormat.format(new Date(account.usedAtMs)) : "";
+  const when = account.usedAtMs ? formatDateTime(account.usedAtMs) : "";
   switch (account.status) {
     case "accepted":
       return t.accounts.status.accepted(when);
@@ -247,7 +247,7 @@ function TokenForm({
           id={`${ids}-repository`}
           value={repository}
           disabled={Boolean(initial)}
-          placeholder="owner/name"
+          placeholder={t.accounts.repositoryPlaceholder}
           autoComplete="off"
           spellCheck={false}
           aria-describedby={`${ids}-repository-hint`}

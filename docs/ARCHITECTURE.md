@@ -405,7 +405,7 @@ rows the rows of unchanged declarations are left out (and marked so).
 | `features` | Architecture diagram, history panel and graph, changed files, diff view, details panel, repository screens. |
 | `compare` | The comparison-window UI. |
 | `services` | Typed wrappers around IPC commands and backend events. |
-| `i18n` | All user-visible strings (US English). |
+| `i18n` | All user-visible strings (US English) in one typed resource, whose sentences take keys and numbers rather than other translated words, and every number and date format (`i18n/format`, one locale; Git times in the commit's own timezone). A test keeps locale formatting and literal labels, tooltips and placeholders out of the components. |
 | `styles` | Design tokens and application styles. |
 | `types/generated` | TypeScript types generated from Rust with `ts-rs` (`npm run bindings`); never edit by hand. |
 

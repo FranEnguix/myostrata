@@ -1,5 +1,6 @@
 import { currentResult, useMainStore } from "../../app/store";
 import { t } from "../../i18n/en-US";
+import { formatNumber } from "../../i18n/format";
 import type { FileChangeDto } from "../../types/generated/FileChangeDto";
 import type { FileSideDto } from "../../types/generated/FileSideDto";
 import { FileStatusBadge, LineCountText } from "./ChangedFilesView";
@@ -43,11 +44,11 @@ export function ComparisonSummary() {
         <dt>{t.comparison.target}</dt>
         <dd>{result.target.unborn ? t.endpoints.noCommits : result.target.title}</dd>
         <dt>{t.details.changedFiles}</dt>
-        <dd>{result.totals.changedFiles.toLocaleString("en-US")}</dd>
+        <dd>{formatNumber(result.totals.changedFiles)}</dd>
         <dt>{t.details.lines}</dt>
         <dd>
-          <span className="added-text">+{result.totals.addedLines.toLocaleString("en-US")}</span>{" "}
-          <span className="deleted-text">−{result.totals.removedLines.toLocaleString("en-US")}</span>
+          <span className="added-text">+{formatNumber(result.totals.addedLines)}</span>{" "}
+          <span className="deleted-text">−{formatNumber(result.totals.removedLines)}</span>
           {result.totals.uncountedFiles > 0 ? (
             <span className="muted small"> · {t.details.uncounted(result.totals.uncountedFiles)}</span>
           ) : null}

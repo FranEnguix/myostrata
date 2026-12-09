@@ -14,6 +14,7 @@ import { FileStatusBadge, LineCountText } from "../features/comparison/ChangedFi
 import { DiffView, unavailableText, type DiffMode } from "../features/comparison/DiffView";
 import { useEditor } from "../features/comparison/EditorPrompt";
 import { t } from "../i18n/en-US";
+import { formatDayTime } from "../i18n/format";
 import { events, ipc, toAppError } from "../services/ipc";
 import { selectionAffected } from "../services/live";
 import type { AppError } from "../types/generated/AppError";
@@ -33,15 +34,7 @@ import type { SidePresence } from "../types/generated/SidePresence";
 import type { SymbolDiffDto } from "../types/generated/SymbolDiffDto";
 import type { SymbolFile } from "../types/generated/SymbolFile";
 
-function formatTime(ms: number): string {
-  return new Date(ms).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-}
+const formatTime = formatDayTime;
 
 function isTextEntry(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;

@@ -621,7 +621,7 @@ function legendItems(layout: DiagramLayout, heat: Heat | null, p: Palette): Lege
         stroke: edgeColor(status, p),
         "stroke-width": status === "unknown" ? 1.25 : 1.75,
       }),
-      label: t.exportDiagram.relationship(t.architecture.edgeStatus[status]),
+      label: t.exportDiagram.relationships[status],
     });
   }
   if (heat && heat.values.size > 0) {

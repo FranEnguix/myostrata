@@ -45,6 +45,7 @@ import type { SwitchCheck } from "../types/generated/SwitchCheck";
 import type { SwitchOutcome } from "../types/generated/SwitchOutcome";
 import type { TokenAccount } from "../types/generated/TokenAccount";
 import type { UpdateCheck } from "../types/generated/UpdateCheck";
+import { t } from "../i18n/en-US";
 
 /** A personal access token being saved; the token is not kept after the call. */
 export interface TokenInput {
@@ -62,7 +63,7 @@ export function toAppError(error: unknown): AppError {
   }
   return {
     code: "INTERNAL",
-    message: typeof error === "string" ? error : "An unexpected error occurred.",
+    message: typeof error === "string" ? error : t.common.unexpected,
     retryable: false,
   };
 }
