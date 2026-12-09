@@ -180,6 +180,79 @@ fn cleans_up_clean_worktrees_and_keeps_the_rest() {
 }
 
 #[test]
+fn creates_worktrees_in_a_chosen_folder_and_keeps_managing_them() {
+    let s = setup();
+    let chosen = s.fx.dir.path().join("chosen");
+    std::fs::create_dir(&chosen).unwrap();
+    let resolved = block_on(check_folder(&s.fx.runtime(), &chosen)).unwrap();
+    assert_eq!(resolved, canonical(&chosen).unwrap());
+    s.worktrees.set_folder(Some(resolved.clone()));
+    assert_eq!(s.worktrees.root(), resolved);
+
+    let head = s.fx.head();
+    let worktree = s.open(&head).unwrap().worktree;
+    assert!(Path::new(&worktree.path).starts_with(&resolved));
+    assert_eq!(worktree.root.as_deref(), Some(&*resolved.to_string_lossy()));
+    // The manifest stays in the data folder.
+    assert!(s
+        .fx
+        .dir
+        .path()
+        .join("data/worktrees/manifest.json")
+        .exists());
+    assert!(!resolved.join("manifest.json").exists());
+
+    // Back to the default folder: the worktree stays managed where it is.
+    s.worktrees.set_folder(None);
+    assert!(s.worktrees.roots().contains(&resolved));
+    assert_eq!(s.list()[0].state, WorktreeState::Clean);
+    assert!(s.open(&head).unwrap().reused);
+    s.remove(&worktree.id).unwrap();
+    assert!(!Path::new(&worktree.path).exists());
+    // The chosen folder itself is left in place, empty.
+    assert_eq!(std::fs::read_dir(&resolved).unwrap().count(), 0);
+}
+
+#[test]
+fn refuses_worktree_folders_that_are_not_plain_folders_outside_repositories() {
+    let s = setup();
+    let runtime = s.fx.runtime();
+    let refused = |path: &Path| block_on(check_folder(&runtime, path)).unwrap_err().code;
+    assert_eq!(refused(Path::new("relative")), ErrorCode::InvalidArgument);
+    assert_eq!(
+        refused(&s.fx.dir.path().join("missing")),
+        ErrorCode::RepositoryUnavailable
+    );
+    let file = s.fx.dir.path().join("file.txt");
+    std::fs::write(&file, "x").unwrap();
+    assert_eq!(refused(&file), ErrorCode::ActionBlocked);
+    let nested = s.fx.root.join("src/nested");
+    std::fs::create_dir_all(&nested).unwrap();
+    assert_eq!(refused(&nested), ErrorCode::ActionBlocked);
+    let head = s.fx.head();
+    let worktree = s.open(&head).unwrap().worktree;
+    assert_eq!(
+        refused(&Path::new(&worktree.path).join("src")),
+        ErrorCode::ActionBlocked
+    );
+    #[cfg(unix)]
+    {
+        let target = s.fx.dir.path().join("target");
+        std::fs::create_dir(&target).unwrap();
+        let link = s.fx.dir.path().join("link");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        assert_eq!(refused(&link), ErrorCode::ActionBlocked);
+    }
+
+    // A folder that becomes unsafe after it was chosen is refused when used.
+    s.fx.write("src/lib.rs", "pub fn two() {}\n");
+    let second = s.fx.commit_all("second");
+    s.worktrees.set_folder(Some(nested.clone()));
+    assert_eq!(s.open(&second).unwrap_err().code, ErrorCode::ActionBlocked);
+    assert_eq!(std::fs::read_dir(&nested).unwrap().count(), 0);
+}
+
+#[test]
 fn reconciles_leftovers_after_a_restart() {
     let s = setup();
     let head = s.fx.head();

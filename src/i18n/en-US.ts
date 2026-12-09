@@ -183,6 +183,12 @@ export const enUS = {
   },
   worktreeSettings: {
     folder: "Folder",
+    folderHint:
+      "New temporary worktrees are created here, each in a subfolder of its own. Choose a folder outside every repository; Myostrata never deletes the folder itself. Worktrees created before a change stay where they are and are still managed.",
+    chooseFolder: "Choose folder…",
+    chooseTitle: "Folder for temporary worktrees",
+    useDefault: "Use the default folder",
+    folderChanged: "New temporary worktrees will be created in this folder.",
     retention:
       "Unchanged temporary worktrees are removed when you quit Myostrata. Changed ones are kept so that nothing is lost, and are listed in the manager until you remove them.",
     manage: "Manage temporary worktrees…",

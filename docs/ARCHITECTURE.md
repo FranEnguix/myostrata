@@ -89,9 +89,14 @@ cancelled, forced or rolled back; afterwards HEAD is read again and a failure
 reports where it stands.
 
 Temporary worktrees (`actions::worktrees`) are detached checkouts of one
-commit in `<data>/worktrees/<random id>/<repository name>`, recorded in
+commit in `<root>/<random id>/<repository name>`, recorded with their root in
 `<data>/worktrees/manifest.json` before `git worktree add --detach` runs (with
-hooks and every content filter disabled). Creation is refused when the commit
+hooks and every content filter disabled). The root is `<data>/worktrees`
+unless the user chose another folder in Settings: an existing plain folder,
+given by its full path and resolved, that Git finds inside no repository or
+worktree, checked when it is chosen and again before each creation. The
+manifest never moves, and worktrees created before a change of folder stay
+where they are and stay managed; the chosen folder itself is never removed. Creation is refused when the commit
 is missing, when a configured content filter applies to any of its files,
 when there is not enough free space, or when the folder is a link or lies
 inside the repository; files whose filter is not configured (such as LFS
@@ -123,7 +128,7 @@ Windows folder, `open -t` on macOS, and elsewhere the default application for
 association, which may be an interpreter) or a program the user chose by its
 full path: on Windows an `.exe` or `.com` file, never a script that the
 command shell would interpret, and never a file inside the repository, its
-Git folders or the worktrees folder. It is started directly with separate
+Git folders or any worktree folder. It is started directly with separate
 arguments, in which `{file}` and `{line}` are replaced; nothing in the
 repository's configuration is consulted.
 

@@ -1,9 +1,10 @@
 //! Managed temporary worktrees: detached checkouts of one commit, created on
-//! request in the application's data folder so the user can open them in
-//! other tools.
+//! request in the application's data folder, or in a folder the user chose,
+//! so the user can open them in other tools.
 //!
-//! A manifest outside every repository records each worktree before Git
-//! creates it. Worktrees are kept for the whole application session. One is
+//! A manifest in the application's data folder, outside every repository,
+//! records each worktree and the folder it was created in before Git creates
+//! it. Worktrees are kept for the whole application session. One is
 //! removed (on request, or when the application exits) only after checks show
 //! that it is still registered to its repository, detached at its original
 //! commit with an unmoved HEAD, and holds no change of any kind: no staged,
@@ -84,6 +85,11 @@ pub struct ManagedWorktree {
     /// Created during this run of the application.
     #[serde(default)]
     pub this_session: bool,
+    /// The folder it was created in. Absent in records from before folders
+    /// could be chosen: those are in the default folder.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub root: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -173,24 +179,105 @@ fn repository_name(location: &RepositoryLocation) -> String {
     )
 }
 
+/// A folder the user chose for new worktrees, resolved: an existing plain
+/// folder given by its full path, not a link, and inside no repository or
+/// worktree.
+pub async fn check_folder(runtime: &Arc<GitRuntime>, folder: &Path) -> AppResult<PathBuf> {
+    if !folder.is_absolute() {
+        return Err(AppError::invalid_argument(
+            "Choose the worktree folder by its full path.",
+        ));
+    }
+    let Ok(meta) = std::fs::symlink_metadata(folder) else {
+        return Err(AppError::new(
+            ErrorCode::RepositoryUnavailable,
+            "The folder chosen for temporary worktrees does not exist.",
+        ));
+    };
+    let resolved = canonical(folder).filter(|_| meta.is_dir() && !meta.file_type().is_symlink());
+    let Some(resolved) = resolved else {
+        return Err(AppError::new(
+            ErrorCode::ActionBlocked,
+            "The folder chosen for temporary worktrees is a link or not a folder; choose a plain folder.",
+        ));
+    };
+    match crate::repository::discover(runtime, &resolved).await {
+        Err(error) if error.code == ErrorCode::NotARepository => Ok(resolved),
+        Ok(_) | Err(AppError { code: ErrorCode::BareRepository, .. }) => Err(AppError::new(
+            ErrorCode::ActionBlocked,
+            "The folder chosen for temporary worktrees is inside a Git repository or worktree; choose a folder outside every repository.",
+        )),
+        Err(error) => Err(error),
+    }
+}
+
 /// The worktrees Myostrata manages, recorded in `<data>/worktrees`.
 ///
 /// Callers serialize every call that changes worktrees (see
 /// `AppState::actions`).
 pub struct Worktrees {
-    root: PathBuf,
+    /// `<data>/worktrees`: the manifest, and new worktrees unless a folder
+    /// is chosen.
+    home: PathBuf,
+    /// The folder chosen in Settings for new worktrees.
+    chosen: std::sync::RwLock<Option<PathBuf>>,
 }
 
 impl Worktrees {
     pub fn new(data_dir: &Path) -> Self {
         Self {
-            root: data_dir.join("worktrees"),
+            home: data_dir.join("worktrees"),
+            chosen: std::sync::RwLock::new(None),
         }
     }
 
-    /// The folder that holds every managed worktree.
-    pub fn root(&self) -> &Path {
-        &self.root
+    /// The default folder for worktrees, which also holds the manifest.
+    pub fn home(&self) -> &Path {
+        &self.home
+    }
+
+    fn chosen(&self) -> Option<PathBuf> {
+        self.chosen
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Sets the folder for new worktrees; `None` restores the default.
+    /// Worktrees created before stay where they are, and stay managed.
+    pub fn set_folder(&self, folder: Option<PathBuf>) {
+        *self
+            .chosen
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = folder;
+    }
+
+    /// The folder new worktrees are created in.
+    pub fn root(&self) -> PathBuf {
+        self.chosen().unwrap_or_else(|| self.home.clone())
+    }
+
+    /// Every folder that holds or will hold managed worktrees.
+    pub fn roots(&self) -> Vec<PathBuf> {
+        let mut roots = vec![self.home.clone()];
+        roots.extend(self.chosen());
+        for worktree in self.load().worktrees {
+            if let Some(root) = worktree.root.map(PathBuf::from) {
+                if !roots.contains(&root) {
+                    roots.push(root);
+                }
+            }
+        }
+        roots
+    }
+
+    /// The folder Myostrata created to hold `worktree`'s checkout.
+    fn holder(&self, worktree: &ManagedWorktree) -> Option<PathBuf> {
+        let root = worktree
+            .root
+            .as_ref()
+            .map_or_else(|| self.home.clone(), PathBuf::from);
+        canonical(&root).map(|root| root.join(&worktree.id))
     }
 
     /// The state each worktree had when it was last checked, without checking
@@ -200,7 +287,7 @@ impl Worktrees {
     }
 
     fn manifest_path(&self) -> PathBuf {
-        self.root.join("manifest.json")
+        self.home.join("manifest.json")
     }
 
     /// The recorded worktrees. A damaged manifest is set aside, never
@@ -214,7 +301,7 @@ impl Worktrees {
             Ok(manifest) if manifest.version <= MANIFEST_VERSION => manifest,
             _ => {
                 let aside = self
-                    .root
+                    .home
                     .join(format!("manifest.damaged-{}.json", now_ms()));
                 let _ = std::fs::rename(&path, aside);
                 Manifest::default()
@@ -224,7 +311,7 @@ impl Worktrees {
 
     fn save(&self, manifest: &mut Manifest) -> AppResult<()> {
         manifest.version = MANIFEST_VERSION;
-        create_private_dir(&self.root).map_err(|e| AppError::io("Saving the worktree list", &e))?;
+        create_private_dir(&self.home).map_err(|e| AppError::io("Saving the worktree list", &e))?;
         let bytes = serde_json::to_vec_pretty(manifest)
             .map_err(|_| AppError::internal("The worktree list could not be saved."))?;
         write_atomic(&self.manifest_path(), &bytes)
@@ -270,8 +357,7 @@ impl Worktrees {
                 AppError::invalid_argument("This worktree is not managed by Myostrata.")
             })?;
         let path = PathBuf::from(&worktree.path);
-        let holder = canonical(&self.root).map(|root| root.join(&worktree.id));
-        match (canonical(&path), holder) {
+        match (canonical(&path), self.holder(&worktree)) {
             (Some(found), Some(holder)) if found.parent() == Some(holder.as_path()) => Ok(found),
             _ => Err(AppError::new(
                 ErrorCode::RepositoryUnavailable,
@@ -391,7 +477,7 @@ impl Worktrees {
             }
         }
 
-        let root = self.prepare_root(location)?;
+        let root = self.prepare_root(runtime, location).await?;
         let available = fs4::available_space(&root)
             .map_err(|e| AppError::io("Checking free disk space", &e))?;
         if available < size.saturating_add(SPACE_MARGIN) {
@@ -427,6 +513,7 @@ impl Worktrees {
             state: WorktreeState::Creating,
             note: None,
             this_session: true,
+            root: Some(root.to_string_lossy().into_owned()),
         };
         // Recorded first, so an interrupted creation is found again.
         self.update(&record)?;
@@ -481,15 +568,25 @@ impl Worktrees {
         })
     }
 
-    /// Creates the worktree root and checks that it is a plain folder outside
+    /// The folder for a new worktree: the chosen one, checked again now, or
+    /// the default one, created if needed. Either is a plain folder outside
     /// the repository.
-    fn prepare_root(&self, location: &RepositoryLocation) -> AppResult<PathBuf> {
-        create_private_dir(&self.root)
-            .map_err(|e| AppError::io("Creating the worktree folder", &e))?;
-        let meta = std::fs::symlink_metadata(&self.root)
+    async fn prepare_root(
+        &self,
+        runtime: &Arc<GitRuntime>,
+        location: &RepositoryLocation,
+    ) -> AppResult<PathBuf> {
+        let folder = match self.chosen() {
+            Some(chosen) => check_folder(runtime, &chosen).await?,
+            None => {
+                create_private_dir(&self.home)
+                    .map_err(|e| AppError::io("Creating the worktree folder", &e))?;
+                self.home.clone()
+            }
+        };
+        let meta = std::fs::symlink_metadata(&folder)
             .map_err(|e| AppError::io("Checking the worktree folder", &e))?;
-        let root =
-            canonical(&self.root).filter(|_| meta.is_dir() && !meta.file_type().is_symlink());
+        let root = canonical(&folder).filter(|_| meta.is_dir() && !meta.file_type().is_symlink());
         let inside = |root: &Path| {
             [&location.worktree_root, &location.common_dir]
                 .iter()
@@ -533,8 +630,7 @@ impl Worktrees {
         if !meta.is_dir() || meta.file_type().is_symlink() {
             return Ok(Verdict::Protected("It is no longer a plain folder.".into()));
         }
-        let holder = canonical(&self.root).map(|root| root.join(&worktree.id));
-        if holder.is_none_or(|holder| {
+        if self.holder(worktree).is_none_or(|holder| {
             canonical(&path).and_then(|p| p.parent().map(Path::to_path_buf)) != Some(holder)
         }) {
             return Ok(Verdict::Protected(

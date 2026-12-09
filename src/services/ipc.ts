@@ -101,6 +101,8 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
 export const ipc = {
   getEnvironment: (retryGit = false) => call<EnvironmentDto>("get_environment", { retryGit }),
   saveSettings: (settings: Settings) => call<Settings>("save_settings", { settings }),
+  /** Checks and sets the folder for new temporary worktrees; null restores the default. */
+  setWorktreeFolder: (folder: string | null) => call<Settings>("set_worktree_folder", { folder }),
   forgetRecentRepository: (path: string | null) => call<Settings>("forget_recent_repository", { path }),
   openRepository: (path: string) => call<OpenedRepositoryDto>("open_repository", { path }),
   closeRepository: (sessionId: string) => call<null>("close_repository", { sessionId }),

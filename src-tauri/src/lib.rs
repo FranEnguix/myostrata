@@ -61,6 +61,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app::commands::get_environment,
             app::commands::save_settings,
+            app::commands::set_worktree_folder,
             app::commands::forget_recent_repository,
             app::commands::open_repository,
             app::commands::close_repository,

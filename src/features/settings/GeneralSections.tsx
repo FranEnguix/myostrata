@@ -1,3 +1,4 @@
+import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useId, useState } from "react";
 
 import { useMainStore } from "../../app/store";
@@ -220,14 +221,56 @@ export function ArchitectureSection() {
 }
 
 export function WorktreesSection() {
-  const { info, error } = useStorageInfo();
+  const { info, error, reload } = useStorageInfo();
+  const chosen = useMainStore((s) => s.settings?.worktreeFolder ?? null);
   const [managing, setManaging] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  // The backend checks the folder; the settings it returns hold it only if accepted.
+  const setFolder = async (folder: string | null) => {
+    setMessage(null);
+    setFailure(null);
+    try {
+      useMainStore.setState({ settings: await ipc.setWorktreeFolder(folder) });
+      setMessage(t.worktreeSettings.folderChanged);
+      reload();
+    } catch (problem) {
+      setFailure(toAppError(problem).message);
+    }
+  };
+  const choose = async () => {
+    const folder = await open({ title: t.worktreeSettings.chooseTitle, directory: true, multiple: false });
+    if (typeof folder === "string") await setFolder(folder);
+  };
+
   return (
     <section className="settings-group" aria-label={t.settings.sections.worktrees}>
       {info ? <Path label={t.worktreeSettings.folder} path={info.worktreesDir} /> : null}
       {error ? (
         <p className="error-text" role="alert">
           {error}
+        </p>
+      ) : null}
+      <p className="hint">{t.worktreeSettings.folderHint}</p>
+      <div className="button-row">
+        <button type="button" onClick={() => void choose()}>
+          {t.worktreeSettings.chooseFolder}
+        </button>
+        {chosen ? (
+          <button type="button" onClick={() => void setFolder(null)}>
+            {t.worktreeSettings.useDefault}
+          </button>
+        ) : null}
+      </div>
+      {message ? (
+        <p className="muted" role="status">
+          {message}
+        </p>
+      ) : null}
+      {failure ? (
+        <p className="error-text" role="alert">
+          {failure}
         </p>
       ) : null}
       <p>{t.worktreeSettings.retention}</p>

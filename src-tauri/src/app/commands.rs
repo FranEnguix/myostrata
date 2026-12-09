@@ -2,7 +2,7 @@
 //! arguments in Rust; the frontend is never trusted with paths or Git input.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, Manager, State, Window};
@@ -74,9 +74,13 @@ pub async fn save_settings(
     settings: Settings,
 ) -> AppResult<Settings> {
     require_main(&window)?;
-    let settings = settings.sanitized();
+    let mut settings = settings.sanitized();
+    let mut slot = state.settings.lock().await;
+    // Changed only through `set_worktree_folder`, which checks the folder.
+    settings.worktree_folder.clone_from(&slot.worktree_folder);
     crate::settings::save(&state.paths.config_dir, &settings)?;
-    let previous = std::mem::replace(&mut *state.settings.lock().await, settings.clone());
+    let previous = std::mem::replace(&mut *slot, settings.clone());
+    drop(slot);
     let _ = window.emit(SETTINGS_CHANGED, &settings);
     if previous.automatic_updates != settings.automatic_updates {
         state
@@ -264,6 +268,44 @@ pub async fn open_worktree(
         .await
 }
 
+/// Sets the folder for new temporary worktrees after checking it; `None`
+/// restores the default folder. Existing worktrees stay where they are.
+#[tauri::command]
+pub async fn set_worktree_folder(
+    window: Window,
+    state: State<'_, AppState>,
+    folder: Option<String>,
+) -> AppResult<Settings> {
+    require_main(&window)?;
+    let folder = match folder {
+        None => None,
+        Some(folder) => {
+            let runtime = state.runtime().await?;
+            let resolved =
+                crate::actions::worktrees::check_folder(&runtime, Path::new(&folder)).await?;
+            let home = state
+                .worktrees
+                .home()
+                .canonicalize()
+                .ok()
+                .map(crate::repository::normalize_verbatim);
+            // The default folder chosen by hand is the default.
+            (home.as_ref() != Some(&resolved)).then_some(resolved)
+        }
+    };
+    // Not while a worktree is being created or removed.
+    let _action = state.actions.lock().await;
+    let mut slot = state.settings.lock().await;
+    let mut settings = slot.clone();
+    settings.worktree_folder = folder.as_ref().map(|f| f.to_string_lossy().into_owned());
+    crate::settings::save(&state.paths.config_dir, &settings)?;
+    *slot = settings.clone();
+    drop(slot);
+    state.worktrees.set_folder(folder);
+    let _ = window.emit(SETTINGS_CHANGED, &settings);
+    Ok(settings)
+}
+
 /// Every temporary worktree, checked again now.
 #[tauri::command]
 pub async fn list_worktrees(
@@ -334,7 +376,7 @@ pub async fn get_storage_info(
     let display = |path: &std::path::Path| path.to_string_lossy().into_owned();
     Ok(StorageInfoDto {
         settings_file: display(&crate::settings::settings_path(&state.paths.config_dir)),
-        worktrees_dir: display(state.worktrees.root()),
+        worktrees_dir: display(&state.worktrees.root()),
         cache_dir: display(&cache),
         cache_used_bytes,
         limits: LimitsDto {

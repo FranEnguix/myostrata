@@ -29,4 +29,9 @@ note?: string | null,
 /**
  * Created during this run of the application.
  */
-thisSession: boolean, };
+thisSession: boolean, 
+/**
+ * The folder it was created in. Absent in records from before folders
+ * could be chosen: those are in the default folder.
+ */
+root?: string | null, };

@@ -57,7 +57,7 @@ pub enum EditorOutcome {
         file: String,
         /// The temporary worktree that holds the file, for a commit's file.
         #[ts(optional = nullable)]
-        worktree: Option<OpenedWorktree>,
+        worktree: Option<Box<OpenedWorktree>>,
     },
     /// The working-tree file no longer matches what is shown.
     Changed,
@@ -210,7 +210,7 @@ pub async fn open_file(
             launch(ctx, &host, &root, line).await?;
             Ok(EditorOutcome::Opened {
                 file: host.to_string_lossy().into_owned(),
-                worktree: Some(opened),
+                worktree: Some(Box::new(opened)),
             })
         }
         (SnapshotSource::Commit { commit, .. }, _) => Ok(EditorOutcome::Historical {
@@ -247,17 +247,16 @@ async fn launch(
 ) -> AppResult<()> {
     let invocation = match ctx.editor.kind {
         EditorKind::System => system_editor(file).await?,
-        EditorKind::Custom => custom_editor(
-            ctx.editor,
-            file,
-            line,
-            &[
-                &ctx.location.worktree_root,
-                &ctx.location.git_dir,
-                &ctx.location.common_dir,
-                ctx.worktrees.root(),
-            ],
-        )?,
+        EditorKind::Custom => {
+            let roots = ctx.worktrees.roots();
+            let mut forbidden = vec![
+                ctx.location.worktree_root.as_path(),
+                ctx.location.git_dir.as_path(),
+                ctx.location.common_dir.as_path(),
+            ];
+            forbidden.extend(roots.iter().map(PathBuf::as_path));
+            custom_editor(ctx.editor, file, line, &forbidden)?
+        }
     };
     invocation.spawn(cwd)
 }

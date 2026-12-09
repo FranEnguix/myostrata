@@ -130,6 +130,11 @@ pub struct Settings {
     /// The explanation of temporary worktrees was shown and accepted.
     pub worktree_intro_seen: bool,
     pub editor: EditorSettings,
+    /// The folder for new temporary worktrees, by its full path; the
+    /// application's data folder when absent. Set only through
+    /// `set_worktree_folder`, which checks it.
+    #[ts(optional = nullable)]
+    pub worktree_folder: Option<String>,
 }
 
 impl Default for Settings {
@@ -155,6 +160,7 @@ impl Default for Settings {
             panels: PanelSettings::default(),
             worktree_intro_seen: false,
             editor: EditorSettings::default(),
+            worktree_folder: None,
         }
     }
 }
@@ -176,6 +182,13 @@ impl Settings {
         }
         self.editor.arguments.retain(usable);
         self.editor.arguments.truncate(MAX_EDITOR_ARGUMENTS);
+        if !self
+            .worktree_folder
+            .as_ref()
+            .is_some_and(|f| usable(f) && Path::new(f).is_absolute())
+        {
+            self.worktree_folder = None;
+        }
         self.panels.left_width = self.panels.left_width.clamp(200, 900);
         self.panels.right_width = self.panels.right_width.clamp(240, 900);
         self.recent_repositories.truncate(MAX_RECENT);
@@ -354,6 +367,23 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn keeps_only_a_full_worktree_folder_path() {
+        let full = std::env::temp_dir().to_string_lossy().into_owned();
+        for (folder, kept) in [
+            (full.as_str(), true),
+            ("relative/folder", false),
+            ("", false),
+        ] {
+            let settings = Settings {
+                worktree_folder: Some(folder.to_owned()),
+                ..Settings::default()
+            }
+            .sanitized();
+            assert_eq!(settings.worktree_folder.is_some(), kept, "{folder}");
+        }
     }
 
     #[test]

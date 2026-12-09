@@ -27,6 +27,7 @@ vi.mock("../../services/ipc", () => ({
     getArrangement: vi.fn(),
     saveArrangement: vi.fn(),
     listWorktrees: vi.fn(),
+    setWorktreeFolder: vi.fn(),
     getLegalText: vi.fn(),
     openOfficialLink: vi.fn(),
     checkForUpdates: vi.fn(),
@@ -369,10 +370,35 @@ describe("Settings → other sections", () => {
     expect(screen.getByLabelText("Disk cache size")).toBeDisabled();
   });
 
-  it("shows where worktrees live", async () => {
+  it("shows where worktrees live and changes the folder only as the backend accepts it", async () => {
     render(<SettingsDialog section="worktrees" />);
     expect(await screen.findByText("/data/worktrees")).toBeInTheDocument();
     expect(screen.getByText(/Unchanged temporary worktrees are removed when you quit/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Use the default folder" })).toBeNull();
+
+    vi.mocked(openDialog).mockResolvedValueOnce("/inside/repo");
+    vi.mocked(ipc.setWorktreeFolder).mockRejectedValueOnce({
+      code: "ACTION_BLOCKED",
+      message: "The folder chosen for temporary worktrees is inside a Git repository or worktree.",
+      retryable: false,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/inside a Git repository/);
+    expect(settings()?.worktreeFolder).toBeUndefined();
+
+    vi.mocked(openDialog).mockResolvedValueOnce("/work/trees");
+    vi.mocked(ipc.setWorktreeFolder).mockResolvedValueOnce({ ...initial, worktreeFolder: "/work/trees" });
+    vi.mocked(ipc.getStorageInfo).mockResolvedValue({ ...storage, worktreesDir: "/work/trees" });
+    fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
+    expect(await screen.findByText("/work/trees")).toBeInTheDocument();
+    expect(ipc.setWorktreeFolder).toHaveBeenLastCalledWith("/work/trees");
+    expect(vi.mocked(openDialog).mock.calls.at(-1)?.[0]).toMatchObject({ directory: true });
+    expect(screen.getByRole("status")).toHaveTextContent("New temporary worktrees will be created in this folder.");
+
+    vi.mocked(ipc.setWorktreeFolder).mockResolvedValueOnce({ ...initial, worktreeFolder: null });
+    fireEvent.click(screen.getByRole("button", { name: "Use the default folder" }));
+    await waitFor(() => expect(ipc.setWorktreeFolder).toHaveBeenLastCalledWith(null));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Use the default folder" })).toBeNull());
   });
 
   it("states that nothing is sent anywhere and clears recent repositories", async () => {

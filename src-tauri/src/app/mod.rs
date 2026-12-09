@@ -126,6 +126,8 @@ impl AppState {
         let loaded = crate::settings::load(&paths.config_dir);
         let live = live::LiveHub::new(!loaded.settings.automatic_updates);
         let worktrees = Worktrees::new(&paths.data_dir);
+        // Checked again before each use.
+        worktrees.set_folder(loaded.settings.worktree_folder.as_ref().map(PathBuf::from));
         let tokens = Arc::new(TokenStore::load(&paths.config_dir, Arc::new(OsSecretStore)));
         worktrees.start_session();
         Self {

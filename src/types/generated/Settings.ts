@@ -18,4 +18,10 @@ reduceDimming: boolean, highlightFrozenFrames: boolean, compareView: CompareView
 /**
  * The explanation of temporary worktrees was shown and accepted.
  */
-worktreeIntroSeen: boolean, editor: EditorSettings, };
+worktreeIntroSeen: boolean, editor: EditorSettings, 
+/**
+ * The folder for new temporary worktrees, by its full path; the
+ * application's data folder when absent. Set only through
+ * `set_worktree_folder`, which checks it.
+ */
+worktreeFolder?: string | null, };
