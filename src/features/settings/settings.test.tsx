@@ -30,7 +30,9 @@ vi.mock("../../services/ipc", () => ({
     getLegalText: vi.fn(),
     openOfficialLink: vi.fn(),
     checkForUpdates: vi.fn(),
+    getDiagnosticReport: vi.fn(),
   },
+  recentErrors: () => [{ command: "fetch_remote", code: "GIT_TIMEOUT", secondsAgo: 5 }],
   toAppError: (error: unknown) => error,
 }));
 
@@ -383,6 +385,29 @@ describe("Settings → other sections", () => {
     expect(screen.getByRole("button", { name: "Clear the list" })).toBeDisabled();
     fireEvent.click(screen.getByRole("checkbox", { name: /Check for a new release/ }));
     expect(settings()?.updateChecks).toBe(true);
+  });
+
+  it("previews the diagnostic report before copying it, and sends nothing", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const report = ["Myostrata diagnostic report", "Version: 0.1.0"].join("\n");
+    vi.mocked(ipc.getDiagnosticReport).mockResolvedValue({ text: report });
+    vi.mocked(ipc.openOfficialLink).mockResolvedValue(null);
+    render(<SettingsDialog section="privacy" />);
+    fireEvent.click(screen.getByRole("button", { name: "Preview diagnostic report…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Diagnostic report" });
+    const errors = [{ command: "fetch_remote", code: "GIT_TIMEOUT", secondsAgo: 5 }];
+    expect(ipc.getDiagnosticReport).toHaveBeenCalledWith(errors);
+    expect(within(dialog).getByText(/best effort: read the report before you share it/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/Version: 0.1.0/)).toBeInTheDocument();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(ipc.openOfficialLink).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Copy report" }));
+    expect(await within(dialog).findByText("Copied.")).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith(report);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Open GitHub Issues" }));
+    expect(ipc.openOfficialLink).toHaveBeenCalledWith("issues");
   });
 
   it("shows who makes Myostrata, its licenses and official links, and checks for updates on request", async () => {

@@ -193,6 +193,12 @@ impl Worktrees {
         &self.root
     }
 
+    /// The state each worktree had when it was last checked, without checking
+    /// again.
+    pub fn recorded_states(&self) -> Vec<WorktreeState> {
+        self.load().worktrees.iter().map(|w| w.state).collect()
+    }
+
     fn manifest_path(&self) -> PathBuf {
         self.root.join("manifest.json")
     }

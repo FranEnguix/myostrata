@@ -214,6 +214,18 @@ export const enUS = {
     clearRecent: "Clear the list",
     recentCleared: "The list of recent repositories was cleared.",
     settingsFile: "Settings file",
+    diagnosticsTitle: "Diagnostic report",
+    diagnosticsIntro:
+      "When you report a problem, a diagnostic report helps. It lists versions, your system, which features are on, counts and recent error codes, and you see all of it before copying.",
+    preview: "Preview diagnostic report…",
+    reportTitle: "Diagnostic report",
+    reportNote: [
+      "The report leaves out repository and file names, paths, addresses, commit hashes and messages, people's names, tokens and source code. Removing them is best effort: read the report before you share it.",
+      "Nothing is sent anywhere. Copy the report and paste it where you choose, for example into a GitHub issue.",
+    ],
+    copyReport: "Copy report",
+    copied: "Copied.",
+    openIssues: "Open GitHub Issues",
     updatesTitle: "Updates",
     updateChecks: "Check for a new release when Myostrata starts",
     updateChecksHint:

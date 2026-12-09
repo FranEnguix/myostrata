@@ -8,6 +8,7 @@ import type { StorageInfoDto } from "../../types/generated/StorageInfoDto";
 import type { ThemePreference } from "../../types/generated/ThemePreference";
 import { useArrangementStore } from "../architecture/arrangementStore";
 import { WorktreesDialog } from "../worktrees/WorktreesDialog";
+import { DiagnosticDialog } from "./DiagnosticDialog";
 
 const THEMES: ThemePreference[] = ["system", "light", "dark"];
 const SCALES = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
@@ -338,6 +339,7 @@ export function PrivacySection() {
   const { info } = useStorageInfo();
   const ids = useId();
   const [message, setMessage] = useState<string | null>(null);
+  const [report, setReport] = useState(false);
   if (!settings) return null;
   const count = settings.recentRepositories.length;
   return (
@@ -379,6 +381,14 @@ export function PrivacySection() {
           {t.privacy.updateChecksHint}
         </p>
       </section>
+      <section className="settings-group" aria-labelledby={`${ids}-report`}>
+        <h3 id={`${ids}-report`}>{t.privacy.diagnosticsTitle}</h3>
+        <p>{t.privacy.diagnosticsIntro}</p>
+        <button type="button" onClick={() => setReport(true)}>
+          {t.privacy.preview}
+        </button>
+      </section>
+      {report ? <DiagnosticDialog onClose={() => setReport(false)} /> : null}
     </>
   );
 }

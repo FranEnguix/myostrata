@@ -94,6 +94,7 @@ pub fn run() {
             app::about::get_legal_text,
             app::about::open_official_link,
             app::about::check_for_updates,
+            app::diagnostics::get_diagnostic_report,
             app::live::get_live_state,
             app::live::set_updates_paused,
             app::live::check_repository,

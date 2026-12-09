@@ -3,6 +3,7 @@
 pub mod about;
 pub mod accounts;
 pub mod commands;
+pub mod diagnostics;
 pub mod dto;
 pub mod editor;
 pub mod file_diff;

@@ -12,6 +12,7 @@ import type { CompareWindowDto } from "../types/generated/CompareWindowDto";
 import type { CompareWindowSummary } from "../types/generated/CompareWindowSummary";
 import type { ComparisonSide } from "../types/generated/ComparisonSide";
 import type { ComparisonDto } from "../types/generated/ComparisonDto";
+import type { DiagnosticReport } from "../types/generated/DiagnosticReport";
 import type { EditRequest } from "../types/generated/EditRequest";
 import type { EditorOutcome } from "../types/generated/EditorOutcome";
 import type { EnvironmentDto } from "../types/generated/EnvironmentDto";
@@ -28,6 +29,7 @@ import type { OfficialLink } from "../types/generated/OfficialLink";
 import type { OpenedRepositoryDto } from "../types/generated/OpenedRepositoryDto";
 import type { OpenedWorktree } from "../types/generated/OpenedWorktree";
 import type { Perspective } from "../types/generated/Perspective";
+import type { RecentError } from "../types/generated/RecentError";
 import type { RefSnapshot } from "../types/generated/RefSnapshot";
 import type { RemoteDto } from "../types/generated/RemoteDto";
 import type { SavedPosition } from "../types/generated/SavedPosition";
@@ -62,13 +64,34 @@ export function toAppError(error: unknown): AppError {
   };
 }
 
+/** Most failures remembered for the diagnostic report. */
+const MAX_FAILURES = 20;
+/** Outcomes that are part of normal use, not failures worth reporting. */
+const EXPECTED: readonly AppError["code"][] = ["CANCELLED", "STALE_GENERATION"];
+/** Recent failures in this window: the command and the code, nothing else. */
+const failures: { command: string; code: AppError["code"]; at: number }[] = [];
+
+/** Recent failures, for the diagnostic report. */
+export function recentErrors(now = Date.now()): RecentError[] {
+  return failures.map(({ command, code, at }) => ({
+    command,
+    code,
+    secondsAgo: Math.max(0, Math.round((now - at) / 1000)),
+  }));
+}
+
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   try {
     return await invoke<T>(command, args);
   } catch (error) {
+    const failure = toAppError(error);
+    if (!EXPECTED.includes(failure.code)) {
+      failures.push({ command, code: failure.code, at: Date.now() });
+      if (failures.length > MAX_FAILURES) failures.shift();
+    }
     // Rejections carry the backend's serializable error shape by design.
     // eslint-disable-next-line @typescript-eslint/only-throw-error
-    throw toAppError(error);
+    throw failure;
   }
 }
 
@@ -144,6 +167,7 @@ export const ipc = {
   openOfficialLink: (link: OfficialLink) => call<null>("open_official_link", { link }),
   /** Asks GitHub for the newest release; only on request or when the setting allows it. */
   checkForUpdates: () => call<UpdateCheck>("check_for_updates"),
+  getDiagnosticReport: (errors: RecentError[]) => call<DiagnosticReport>("get_diagnostic_report", { errors }),
 
   // Comparison windows (main window side).
   openFileComparison: (sessionId: string, comparisonId: number, fileId: number) =>

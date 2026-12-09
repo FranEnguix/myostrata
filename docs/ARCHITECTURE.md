@@ -440,6 +440,22 @@ moves boxes by dragging (ordinary drags still pan) or with the arrow keys.
 The Content Security Policy allows only bundled scripts and styles and IPC
 connections. The UI renders source text as text, never as HTML.
 
+## Diagnostic report
+
+The report (`app::diagnostics`) is built only from typed facts: the
+application, system and Git versions, which optional Git features are
+available, setting values that are choices or numbers (never paths or editor
+arguments), whether a repository is open and its object format, the live-update
+state, counts of windows, worktrees and saved tokens by storage and status, the
+disk cache size, and recent failures as a command name and an error code. No
+message text, path, URL, reference, commit, person or source text can reach
+it, so redaction does not depend on recognizing secrets in free text. The
+interface remembers its last 20 failed IPC commands by name and code only
+(cancelled and superseded requests are expected and skipped) and passes them
+in; command names that are not plain identifiers are replaced. The report is
+shown in full in Privacy & security, copied only when the user asks, and never
+sent: the dialog still tells the user to read it before sharing.
+
 ## Tests
 
 - `cargo test` (in `src-tauri`) runs unit tests and integration tests against

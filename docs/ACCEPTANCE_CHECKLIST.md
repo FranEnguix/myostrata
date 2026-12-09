@@ -61,7 +61,7 @@ Status legend: `todo`, `partial` (some evidence, gaps listed), `pass`, `blocked`
 | EXP-02 | Hidden groups, metadata off, oversized export, cancel | todo | |
 | SEC-01 | Malicious hooks/filters/helpers/attributes/config execute nothing during passive analysis | partial | `app::tests::passive_analysis_runs_no_repository_programs_and_writes_nothing`, `snapshot::tests::passive_capture_leaves_repository_state_untouched`, `live::tests::fingerprints_never_run_repository_filters`, `actions::switch::tests::checks_and_switches_never_run_repository_filters`, `actions::fetch::tests::keeps_only_trusted_credential_helpers_and_ssh_commands` (repository credential helpers and SSH commands are dropped on fetch) |
 | SEC-02 | Traversal/symlink/unusual names/malicious IPC rejected gracefully | partial | `git::repo_path::tests::*`, `git::object_id::tests::rejects_abbreviated_uppercase_and_options`, `revisions::endpoint::tests::validates_reference_names` |
-| SEC-03 | No secrets in logs, cache, diagnostics or process arguments | todo | |
+| SEC-03 | No secrets in logs, cache, diagnostics or process arguments | partial | `app::diagnostics::tests` (report from typed facts only; error command names filtered; capped), `services/ipc.test.ts` (failures kept as command and code only), `auth::tokens::tests::keeps_secrets_out_of_the_accounts_file`, `auth::tokens::tests::keeps_session_tokens_in_memory_only`, `actions::fetch::tests::gives_a_saved_token_only_to_the_app_helper`; log and process-argument review pending |
 | A11Y-01 | Keyboard-only operation in both themes with visible focus and noncolor cues | todo | |
 | REL-01 | Installers build and run on target OSs without developer tools | todo | |
 | REL-02 | Opt-in signed updates; invalid signatures rejected | todo | |
