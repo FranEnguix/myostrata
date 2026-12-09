@@ -11,6 +11,7 @@ import { ComparisonDetails } from "../features/comparison/ComparisonDetails";
 import { CompareWindowsMenu } from "../features/comparison/CompareWindowsMenu";
 import { HistoryPanel } from "../features/git-history/HistoryPanel";
 import { pickAndOpenRepository } from "../features/repository/WelcomeScreen";
+import { FetchDialog } from "../features/remotes/FetchDialog";
 import { WorktreesDialog } from "../features/worktrees/WorktreesDialog";
 import { t } from "../i18n/en-US";
 import { events, ipc } from "../services/ipc";
@@ -105,6 +106,7 @@ export function Workspace() {
   const [leftWidth, setLeftWidth] = useState(panels?.leftWidth ?? 300);
   const [rightWidth, setRightWidth] = useState(panels?.rightWidth ?? 380);
   const [worktreesOpen, setWorktreesOpen] = useState(false);
+  const [fetchOpen, setFetchOpen] = useState(false);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -188,6 +190,9 @@ export function Workspace() {
           ))}
         </div>
         <CompareWindowsMenu />
+        <button type="button" onClick={() => setFetchOpen(true)} title={t.fetch.toolbarHint}>
+          {t.fetch.toolbar}
+        </button>
         <button type="button" onClick={() => setWorktreesOpen(true)} title={t.worktrees.toolbarHint}>
           {t.worktrees.toolbar}
         </button>
@@ -280,6 +285,7 @@ export function Workspace() {
         <LiveStatus live={live} />
       </footer>
       {worktreesOpen ? <WorktreesDialog onClose={() => setWorktreesOpen(false)} /> : null}
+      {fetchOpen ? <FetchDialog onClose={() => setFetchOpen(false)} /> : null}
     </div>
   );
 }

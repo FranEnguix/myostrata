@@ -2300,3 +2300,73 @@ input[type="text"] {
 .worktree-state.creating {
   color: var(--modified-text);
 }
+
+/* Fetch */
+.remote-list {
+  margin: 8px 0;
+  padding: 4px 8px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.remote-option {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 8px;
+  align-items: center;
+  padding: 6px 0;
+}
+
+.remote-option + .remote-option {
+  border-top: 1px solid var(--border);
+}
+
+.remote-details {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.remote-details p {
+  margin: 2px 0 0;
+}
+
+.remote-url {
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-small);
+}
+
+.remote-transport {
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  font-size: var(--font-size-small);
+}
+
+.ref-updates {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ref-update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.ref-update-change {
+  color: var(--text-secondary);
+}
+
+.ref-update-new .ref-update-change {
+  color: var(--added-text);
+}
+
+.ref-update-forced .ref-update-change,
+.ref-update-rejected .ref-update-change,
+.ref-update-deleted .ref-update-change {
+  color: var(--modified-text);
+}

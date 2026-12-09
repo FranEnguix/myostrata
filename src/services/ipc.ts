@@ -11,6 +11,7 @@ import type { CompareWindowDto } from "../types/generated/CompareWindowDto";
 import type { CompareWindowSummary } from "../types/generated/CompareWindowSummary";
 import type { ComparisonDto } from "../types/generated/ComparisonDto";
 import type { EnvironmentDto } from "../types/generated/EnvironmentDto";
+import type { FetchResult } from "../types/generated/FetchResult";
 import type { FileDiffDto } from "../types/generated/FileDiffDto";
 import type { HistoryPageDto } from "../types/generated/HistoryPageDto";
 import type { LiveStateDto } from "../types/generated/LiveStateDto";
@@ -22,6 +23,7 @@ import type { OpenedRepositoryDto } from "../types/generated/OpenedRepositoryDto
 import type { OpenedWorktree } from "../types/generated/OpenedWorktree";
 import type { Perspective } from "../types/generated/Perspective";
 import type { RefSnapshot } from "../types/generated/RefSnapshot";
+import type { RemoteDto } from "../types/generated/RemoteDto";
 import type { SavedPosition } from "../types/generated/SavedPosition";
 import type { Selection } from "../types/generated/Selection";
 import type { SelectionDto } from "../types/generated/SelectionDto";
@@ -84,6 +86,11 @@ export const ipc = {
   checkBranchSwitch: (sessionId: string, refName: string) =>
     call<SwitchCheck>("check_branch_switch", { sessionId, refName }),
   switchBranch: (sessionId: string, refName: string) => call<SwitchOutcome>("switch_branch", { sessionId, refName }),
+  /** Configured remotes, with the reason when Myostrata refuses to fetch from one. */
+  listRemotes: (sessionId: string) => call<RemoteDto[]>("list_remotes", { sessionId }),
+  /** Fetches into remote-tracking refs only; stop it with `cancelFetch`. */
+  fetchRemote: (sessionId: string, remote: string) => call<FetchResult>("fetch_remote", { sessionId, remote }),
+  cancelFetch: () => call<null>("cancel_fetch"),
   openWorktree: (sessionId: string, commit: ObjectId, label: string) =>
     call<OpenedWorktree>("open_worktree", { sessionId, commit, label }),
   listWorktrees: () => call<ManagedWorktree[]>("list_worktrees"),

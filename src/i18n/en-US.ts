@@ -101,6 +101,37 @@ export const enUS = {
       filters: "The switch would run content filter programs (such as Git LFS) for:",
     },
   },
+  fetch: {
+    toolbar: "Fetch",
+    toolbarHint: "Download new commits from a remote",
+    title: "Fetch from a remote",
+    loading: "Reading the remotes…",
+    noRemotes: "This repository has no remotes.",
+    remote: "Remote",
+    explanation:
+      "Fetching downloads new commits, branches and tags into remote-tracking branches such as origin/main. Your branches, files and staging area do not change.",
+    signIn:
+      "Git signs in with your own setup: a credential manager for HTTPS, or your SSH keys. Myostrata never sees your credentials.",
+    transports: { https: "HTTPS", ssh: "SSH", local: "Local" },
+    refused: "Not available",
+    confirm: "Fetch",
+    fetching: (remote: string) => `Fetching from ${remote}…`,
+    stop: "Stop",
+    cancelled: "The fetch was stopped. Anything already downloaded stays, and you can fetch again.",
+    upToDate: (remote: string) => `${remote} has nothing new.`,
+    done: (remote: string, count: number) =>
+      `Fetched from ${remote}: ${count === 1 ? "1 ref updated" : `${count} refs updated`}.`,
+    again: "Fetch again",
+    changes: {
+      new: "new",
+      fastForward: "updated",
+      forced: "rewritten",
+      tag: "tag updated",
+      rejected: "not updated",
+      deleted: "deleted",
+    },
+    rejectedHint: "Refs marked “not updated” would have been overwritten, so Git kept them as they were.",
+  },
   worktrees: {
     open: (label: string) => `Open ${label} in a temporary worktree…`,
     toolbar: "Worktrees",

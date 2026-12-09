@@ -62,6 +62,8 @@ pub struct AppState {
     pub actions: Mutex<()>,
     /// Temporary worktrees created on request, across repositories.
     pub worktrees: Worktrees,
+    /// Cancels the fetch in progress, if any.
+    pub fetch_cancel: std::sync::Mutex<Option<tokio_util::sync::CancellationToken>>,
 }
 
 impl AppState {
@@ -81,6 +83,7 @@ impl AppState {
             disk_cache: std::sync::Mutex::new(None),
             actions: Mutex::new(()),
             worktrees,
+            fetch_cancel: std::sync::Mutex::new(None),
         }
     }
 

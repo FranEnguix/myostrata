@@ -107,6 +107,28 @@ and listed with its path. Records are dropped only when both the folder and
 Git's registration are gone; a damaged manifest is set aside, which leaves its
 worktrees unmanaged and therefore untouched.
 
+Fetch (`actions::fetch`) is the only action that uses the network. The
+repository's configuration is untrusted, so each remote is checked before it
+is offered: its URL after rewrites must be HTTPS, SSH or an absolute local
+path, without a password, a remote helper (`<helper>::`, `ext::`) or a host
+that SSH would read as an option; it is refused when a URL rewrite from the
+repository changes it, when it sets `vcs`, `uploadpack` or a proxy, or when a
+refspec writes outside `refs/remotes/<name>/` (negative refspecs and
+non-forced `refs/tags/*:refs/tags/*` are accepted). The fetch itself resets
+`credential.helper` and adds back only the helpers from the system and global
+scopes, takes `core.sshCommand` from those scopes only, forces
+`http.sslVerify` (including URL-specific keys), and refuses repository-scope
+proxies, certificate authorities, client certificates, cookie files and DNS
+overrides. Only the needed protocols are allowed (`file` only for a local
+remote), redirects are followed for the initial request only, and bundle
+URIs are disabled. `git fetch --porcelain --no-recurse-submodules --no-prune
+--no-auto-gc --no-auto-maintenance --no-write-commit-graph` then runs with
+the user's SSH agent and proxy variables, a 30-minute limit and a
+cancellation token (`cancel_fetch`), and the porcelain output becomes the list
+of ref updates shown to the user. Credentials never pass through Myostrata:
+Git asks the user's credential manager or SSH agent, and prompts stay
+disabled.
+
 ## Comparisons and generations
 
 The main window's comparison is a numbered generation. Starting a new one

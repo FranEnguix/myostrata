@@ -212,6 +212,8 @@ pub struct GitCommand {
     /// Command-local settings applied after (and so overriding) the passive
     /// ones.
     config: Vec<OsString>,
+    /// Variables of the user's environment passed to this command only.
+    env: Vec<(OsString, OsString)>,
 }
 
 impl GitCommand {
@@ -226,13 +228,27 @@ impl GitCommand {
             cancel: None,
             literal_pathspecs: true,
             config: Vec::new(),
+            env: Vec::new(),
         }
     }
 
+    /// Passes the named variables of the user's environment (SSH agent,
+    /// proxies) to this command. Only for commands that use the network on
+    /// the user's request.
+    pub fn network_env(mut self, names: &[&str]) -> Self {
+        for name in names {
+            if let Some(value) = std::env::var_os(name) {
+                self.env.push((OsString::from(name), value));
+            }
+        }
+        self
+    }
+
     /// Adds a command-local `-c name=value` setting, emitted after the
-    /// passive ones. Only for settings that disable more than they do (such
-    /// as the content-filter overrides of [`crate::actions::filters`]), never
-    /// to re-enable anything they disable.
+    /// passive ones. For settings that disable more than they do (such as
+    /// the content-filter overrides of [`crate::actions::filters`]); only an
+    /// explicit network action may re-enable something, and then only with
+    /// values from trusted configuration ([`crate::actions::fetch`]).
     pub fn config(mut self, setting: impl AsRef<OsStr>) -> Self {
         self.config.push(setting.as_ref().to_os_string());
         self
@@ -319,6 +335,7 @@ impl GitCommand {
             .args(self.full_args())
             .env_clear()
             .envs(GitRuntime::sanitized_env())
+            .envs(self.env.iter().cloned())
             .envs(self.runtime.extra_env.iter().cloned())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

@@ -11,6 +11,7 @@ use super::dto::*;
 use super::file_diff::file_diff;
 use super::session::{ArchitectureProgress, RepoSession};
 use super::AppState;
+use crate::actions::fetch::{self, FetchResult, RemoteDto};
 use crate::actions::switch::{self, SwitchCheck, SwitchOutcome};
 use crate::actions::worktrees::{ManagedWorktree, OpenedWorktree};
 use crate::analysis::disk_cache::{self, DiskCache};
@@ -137,6 +138,76 @@ pub async fn switch_branch(
         &session.cancel,
     )
     .await
+}
+
+/// The configured remotes and whether Myostrata fetches from each. Reads
+/// configuration only.
+#[tauri::command]
+pub async fn list_remotes(
+    window: Window,
+    state: State<'_, AppState>,
+    session_id: String,
+) -> AppResult<Vec<RemoteDto>> {
+    require_main(&window)?;
+    let session = state.session(&session_id).await?;
+    fetch::list_remotes(&session.runtime, &session.location, &session.cancel).await
+}
+
+/// Clears the stored fetch token when the fetch ends, however it ends.
+struct FetchSlot<'a>(&'a std::sync::Mutex<Option<tokio_util::sync::CancellationToken>>);
+
+impl Drop for FetchSlot<'_> {
+    fn drop(&mut self) {
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    }
+}
+
+/// Fetches one remote into its remote-tracking refs, on the user's request.
+/// Cancellable with `cancel_fetch`.
+#[tauri::command]
+pub async fn fetch_remote(
+    window: Window,
+    state: State<'_, AppState>,
+    session_id: String,
+    remote: String,
+) -> AppResult<FetchResult> {
+    require_main(&window)?;
+    let session = state.session(&session_id).await?;
+    let cancel = session.cancel.child_token();
+    {
+        let mut slot = state
+            .fetch_cancel
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if slot.is_some() {
+            return Err(AppError::new(
+                ErrorCode::ActionBlocked,
+                "A fetch is already in progress.",
+            ));
+        }
+        *slot = Some(cancel.clone());
+    }
+    let _slot = FetchSlot(&state.fetch_cancel);
+    let _action = state.actions.lock().await;
+    fetch::fetch(&session.runtime, &session.location, &remote, &cancel).await
+}
+
+/// Stops the fetch in progress, if any.
+#[tauri::command]
+pub async fn cancel_fetch(window: Window, state: State<'_, AppState>) -> AppResult<()> {
+    require_main(&window)?;
+    if let Some(cancel) = state
+        .fetch_cancel
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_ref()
+    {
+        cancel.cancel();
+    }
+    Ok(())
 }
 
 /// A temporary worktree of `commit`: a clean existing one, or a new one.

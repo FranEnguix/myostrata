@@ -37,6 +37,10 @@ pub enum ErrorCode {
     LimitExceeded,
     /// An action was refused to protect the user's work.
     ActionBlocked,
+    /// The remote needs credentials Git does not have.
+    AuthenticationRequired,
+    /// The remote could not be reached.
+    NetworkUnavailable,
     Io,
     Settings,
     Internal,
