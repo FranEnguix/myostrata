@@ -37,10 +37,10 @@ use crate::snapshot::{Content, EntryKind, Snapshot, UnavailableReason};
 pub const ANALYZER_VERSION: u32 = 1;
 
 /// Extracted models kept for reuse, by estimated size.
-const MODEL_CACHE_BYTES: u64 = 128 * 1024 * 1024;
+pub(crate) const MODEL_CACHE_BYTES: u64 = 128 * 1024 * 1024;
 /// Whole analyses kept for reuse; the most recent one is always kept.
 const RETAINED_ANALYSES: usize = 8;
-const ANALYSIS_CACHE_BYTES: u64 = 256 * 1024 * 1024;
+pub(crate) const ANALYSIS_CACHE_BYTES: u64 = 256 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AnalysisLimits {

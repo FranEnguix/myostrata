@@ -198,13 +198,13 @@ export function Workspace() {
           {t.worktrees.toolbar}
         </button>
         <select
-          aria-label="Theme"
+          aria-label={t.appearance.theme}
           value={settings.theme}
           onChange={(e) => void updateSettings({ theme: e.target.value as typeof settings.theme })}
         >
-          <option value="system">System theme</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
+          <option value="system">{t.appearance.themeShort.system}</option>
+          <option value="light">{t.appearance.themeShort.light}</option>
+          <option value="dark">{t.appearance.themeShort.dark}</option>
         </select>
         <button type="button" onClick={() => openSettings()} title={t.settings.openHint}>
           {t.settings.open}

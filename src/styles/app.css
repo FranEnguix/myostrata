@@ -2409,6 +2409,11 @@ textarea {
   min-width: 0;
 }
 
+.settings-heading {
+  margin: 8px 0 0;
+  font-size: 1.1em;
+}
+
 .settings-group {
   margin: 16px 0;
   padding-top: 8px;

@@ -316,6 +316,38 @@ pub async fn get_disk_cache_usage(window: Window, state: State<'_, AppState>) ->
         .map_err(|_| AppError::internal("Measuring the cache stopped unexpectedly."))
 }
 
+/// Where Myostrata keeps its files, how much the disk cache uses, and the
+/// limits it works within.
+#[tauri::command]
+pub async fn get_storage_info(
+    window: Window,
+    state: State<'_, AppState>,
+) -> AppResult<StorageInfoDto> {
+    require_main(&window)?;
+    let cache = state.paths.models_cache_dir();
+    let measured = cache.clone();
+    let cache_used_bytes =
+        tauri::async_runtime::spawn_blocking(move || disk_cache::usage(&measured))
+            .await
+            .map_err(|_| AppError::internal("Measuring the cache stopped unexpectedly."))?;
+    let read = crate::snapshot::ReadLimits::default();
+    let display = |path: &std::path::Path| path.to_string_lossy().into_owned();
+    Ok(StorageInfoDto {
+        settings_file: display(&crate::settings::settings_path(&state.paths.config_dir)),
+        worktrees_dir: display(state.worktrees.root()),
+        cache_dir: display(&cache),
+        cache_used_bytes,
+        limits: LimitsDto {
+            diff_file_bytes: read.max_file_bytes,
+            hash_file_bytes: read.max_hash_bytes,
+            parse_file_bytes: crate::analysis::snapshot::AnalysisLimits::default().parse_bytes,
+            content_memory_bytes: super::session::BLOB_CACHE_BYTES,
+            analysis_memory_bytes: crate::analysis::snapshot::MODEL_CACHE_BYTES
+                + crate::analysis::snapshot::ANALYSIS_CACHE_BYTES,
+        },
+    })
+}
+
 /// Deletes the disk cache. Analyses in memory and frozen windows are kept.
 #[tauri::command]
 pub async fn clear_disk_cache(window: Window, state: State<'_, AppState>) -> AppResult<()> {

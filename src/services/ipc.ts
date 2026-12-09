@@ -33,6 +33,7 @@ import type { Selection } from "../types/generated/Selection";
 import type { SelectionDto } from "../types/generated/SelectionDto";
 import type { SignInSetup } from "../types/generated/SignInSetup";
 import type { Settings } from "../types/generated/Settings";
+import type { StorageInfoDto } from "../types/generated/StorageInfoDto";
 import type { SwitchCheck } from "../types/generated/SwitchCheck";
 import type { SwitchOutcome } from "../types/generated/SwitchOutcome";
 import type { TokenAccount } from "../types/generated/TokenAccount";
@@ -135,6 +136,7 @@ export const ipc = {
   /** Bytes used by the disk cache of extracted models. */
   getDiskCacheUsage: () => call<number>("get_disk_cache_usage"),
   clearDiskCache: () => call<null>("clear_disk_cache"),
+  getStorageInfo: () => call<StorageInfoDto>("get_storage_info"),
 
   // Comparison windows (main window side).
   openFileComparison: (sessionId: string, comparisonId: number, fileId: number) =>

@@ -38,6 +38,42 @@ pub struct EnvironmentDto {
     pub settings_notice: Option<String>,
 }
 
+/// Where Myostrata keeps its files, and the limits it works within.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct StorageInfoDto {
+    pub settings_file: String,
+    pub worktrees_dir: String,
+    pub cache_dir: String,
+    /// Bytes the disk cache uses now.
+    #[ts(type = "number")]
+    pub cache_used_bytes: u64,
+    pub limits: LimitsDto,
+}
+
+/// Fixed limits, in bytes.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LimitsDto {
+    /// Larger files are not compared line by line.
+    #[ts(type = "number")]
+    pub diff_file_bytes: u64,
+    /// Larger working-tree files are not read at all.
+    #[ts(type = "number")]
+    pub hash_file_bytes: u64,
+    /// Larger source files are listed but not analyzed.
+    #[ts(type = "number")]
+    pub parse_file_bytes: u64,
+    /// Memory for file contents, per repository.
+    #[ts(type = "number")]
+    pub content_memory_bytes: u64,
+    /// Memory for extracted models and analyses, per repository.
+    #[ts(type = "number")]
+    pub analysis_memory_bytes: u64,
+}
+
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]

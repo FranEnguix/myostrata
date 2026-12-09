@@ -6,6 +6,8 @@ import { useMainStore } from "../../app/store";
 import { ipc } from "../../services/ipc";
 import type { AccountsDto } from "../../types/generated/AccountsDto";
 import type { Settings } from "../../types/generated/Settings";
+import type { StorageInfoDto } from "../../types/generated/StorageInfoDto";
+import { useArrangementStore } from "../architecture/arrangementStore";
 import type { SignInSetup } from "../../types/generated/SignInSetup";
 import type { TokenAccount } from "../../types/generated/TokenAccount";
 import { SettingsDialog } from "./SettingsDialog";
@@ -20,6 +22,11 @@ vi.mock("../../services/ipc", () => ({
     getAccounts: vi.fn(),
     saveToken: vi.fn(),
     removeToken: vi.fn(),
+    getStorageInfo: vi.fn(),
+    clearDiskCache: vi.fn(),
+    getArrangement: vi.fn(),
+    saveArrangement: vi.fn(),
+    listWorktrees: vi.fn(),
   },
   toAppError: (error: unknown) => error,
 }));
@@ -184,6 +191,7 @@ describe("Settings → Code comparison", () => {
   const initial = {
     compareView: "split",
     wordWrap: true,
+    codeFontSize: 12,
     editor: { kind: "system", executable: "", arguments: ["{file}"] },
   } as unknown as Settings;
   const updateSettings = vi.fn((patch: Partial<Settings>) => {
@@ -237,5 +245,137 @@ describe("Settings → Code comparison", () => {
     fireEvent.change(screen.getByLabelText("New comparison windows start in"), { target: { value: "right" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "Wrap long lines" }));
     expect(useMainStore.getState().settings).toMatchObject({ compareView: "right", wordWrap: false });
+  });
+});
+
+describe("Settings → other sections", () => {
+  const MiB = 1024 * 1024;
+  const storage: StorageInfoDto = {
+    settingsFile: "/config/settings.json",
+    worktreesDir: "/data/worktrees",
+    cacheDir: "/data/cache/models",
+    cacheUsedBytes: 1.5 * MiB,
+    limits: {
+      diffFileBytes: 10 * MiB,
+      hashFileBytes: 256 * MiB,
+      parseFileBytes: 5 * MiB,
+      contentMemoryBytes: 256 * MiB,
+      analysisMemoryBytes: 384 * MiB,
+    },
+  };
+  const initial = {
+    theme: "system",
+    uiScale: 1,
+    highlightFrozenFrames: true,
+    automaticUpdates: true,
+    showExternalPlaceholders: true,
+    reduceDimming: false,
+    heatMapEnabled: false,
+    heatMetric: "changedLines",
+    diskCacheEnabled: true,
+    diskCacheMib: 512,
+    recentRepositories: ["/a", "/b"],
+    panels: { leftWidth: 500, rightWidth: 600, leftCollapsed: true, rightCollapsed: false },
+  } as unknown as Settings;
+  const updateSettings = vi.fn((patch: Partial<Settings>) => {
+    const current = useMainStore.getState().settings;
+    useMainStore.setState({ settings: { ...current, ...patch } as Settings });
+    return Promise.resolve();
+  });
+  const forgetRecent = vi.fn(() => {
+    const current = useMainStore.getState().settings;
+    useMainStore.setState({ settings: { ...current, recentRepositories: [] } as unknown as Settings });
+    return Promise.resolve();
+  });
+  const settings = () => useMainStore.getState().settings;
+
+  beforeEach(() => {
+    updateSettings.mockClear();
+    forgetRecent.mockClear();
+    vi.mocked(ipc.getStorageInfo).mockResolvedValue(storage);
+    vi.mocked(ipc.clearDiskCache).mockResolvedValue(null);
+    useMainStore.setState({
+      settings: initial,
+      session: null,
+      environment: { git: { versionText: "2.47.1" } } as never,
+      updateSettings,
+      forgetRecent,
+    });
+  });
+
+  it("changes the theme, size and frozen-frame highlight, and resets panels", () => {
+    render(<SettingsDialog section="appearance" />);
+    fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "dark" } });
+    fireEvent.change(screen.getByLabelText("Text and controls size"), { target: { value: "1.25" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: /Highlight the frame/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset panel sizes" }));
+    expect(settings()).toMatchObject({
+      theme: "dark",
+      uiScale: 1.25,
+      highlightFrozenFrames: false,
+      panels: { leftWidth: 300, rightWidth: 380, leftCollapsed: false, rightCollapsed: false },
+    });
+  });
+
+  it("turns automatic updates off and says fetching is manual", () => {
+    render(<SettingsDialog section="git" />);
+    expect(screen.getByText("Git 2.47.1")).toBeInTheDocument();
+    expect(screen.getByText(/never fetches on its own/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Update automatically/ }));
+    expect(settings()?.automaticUpdates).toBe(false);
+  });
+
+  it("sets diagram defaults and resets the open repository's layout", async () => {
+    const { unmount } = render(<SettingsDialog section="architecture" />);
+    expect(screen.getByText("Open a repository to reset its layout.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: /external dependencies/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show the change heat map" }));
+    fireEvent.change(screen.getByLabelText("Heat map measures"), { target: { value: "changedRelations" } });
+    expect(settings()).toMatchObject({
+      showExternalPlaceholders: false,
+      heatMapEnabled: true,
+      heatMetric: "changedRelations",
+    });
+    unmount();
+
+    vi.mocked(ipc.getArrangement).mockResolvedValue({ "app::User": { x: 1, y: 2 } } as never);
+    vi.mocked(ipc.saveArrangement).mockResolvedValue(null);
+    useMainStore.setState({ session: { id: "s1" } as never });
+    render(<SettingsDialog section="architecture" />);
+    fireEvent.click(screen.getByRole("button", { name: "Reset this repository's layout" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("The layout was reset.");
+    expect(useArrangementStore.getState().positions).toEqual({});
+    await waitFor(() => expect(ipc.saveArrangement).toHaveBeenCalledWith("s1", {}));
+  });
+
+  it("shows the disk cache, its size and limits, and clears it", async () => {
+    render(<SettingsDialog section="performance" />);
+    expect(await screen.findByText("In use: 1.5 MiB")).toBeInTheDocument();
+    expect(screen.getByText("Files larger than 10 MiB are not compared line by line.")).toBeInTheDocument();
+    expect(screen.getByText(/256 MiB of file contents and 384 MiB of analysis results/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Disk cache size"), { target: { value: "1024" } });
+    expect(settings()?.diskCacheMib).toBe(1024);
+    fireEvent.click(screen.getByRole("button", { name: "Clear the disk cache" }));
+    expect(await screen.findByText("The disk cache was cleared.")).toBeInTheDocument();
+    expect(ipc.getStorageInfo).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Keep analysis results on disk/ }));
+    expect(screen.getByLabelText("Disk cache size")).toBeDisabled();
+  });
+
+  it("shows where worktrees live", async () => {
+    render(<SettingsDialog section="worktrees" />);
+    expect(await screen.findByText("/data/worktrees")).toBeInTheDocument();
+    expect(screen.getByText(/Unchanged temporary worktrees are removed when you quit/)).toBeInTheDocument();
+  });
+
+  it("states that nothing is sent anywhere and clears recent repositories", async () => {
+    render(<SettingsDialog section="privacy" />);
+    expect(screen.getByText(/no telemetry/)).toBeInTheDocument();
+    expect(await screen.findByText("/config/settings.json")).toBeInTheDocument();
+    expect(screen.getByText("2 repositories are listed.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear the list" }));
+    expect(await screen.findByText("The list of recent repositories was cleared.")).toBeInTheDocument();
+    expect(forgetRecent).toHaveBeenCalledWith(null);
+    expect(screen.getByRole("button", { name: "Clear the list" })).toBeDisabled();
   });
 });

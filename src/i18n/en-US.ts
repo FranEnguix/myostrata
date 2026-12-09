@@ -1,3 +1,17 @@
+/** A byte count in binary units: `512 bytes`, `1.5 KiB`, `10 MiB`. */
+function formatSize(bytes: number): string {
+  const units = ["KiB", "MiB", "GiB", "TiB"];
+  if (bytes < 1024) return `${bytes} bytes`;
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  const shown = value >= 100 ? value.toFixed(0) : value.toFixed(1).replace(/\.0$/, "");
+  return `${shown} ${units[unit]}`;
+}
+
 /**
  * US English UI strings. Every user-visible string lives here so the UI can be
  * localized later; sentences are whole units (never concatenated fragments).
@@ -20,6 +34,7 @@ export const enUS = {
     collapse: "Collapse panel",
     expand: "Expand panel",
     more: (count: number) => `and ${count.toLocaleString("en-US")} more`,
+    size: formatSize,
   },
   welcome: {
     openRepository: "Open repository…",
@@ -105,12 +120,87 @@ export const enUS = {
     open: "Settings",
     openHint: "Settings (Ctrl+,)",
     title: "Settings",
-    sections: { accounts: "Accounts", codeComparison: "Code comparison" },
+    sections: {
+      appearance: "Appearance",
+      git: "Git",
+      accounts: "Accounts",
+      architecture: "Architecture",
+      codeComparison: "Code comparison",
+      worktrees: "Worktrees",
+      performance: "Performance",
+      privacy: "Privacy & security",
+    },
+  },
+  appearance: {
+    theme: "Theme",
+    themes: { system: "Same as the system", light: "Light", dark: "Dark" },
+    themeShort: { system: "System theme", light: "Light", dark: "Dark" },
+    uiScale: "Text and controls size",
+    percent: (value: number) => `${value}%`,
+    highlightFrozen: "Highlight the frame of frozen comparison windows",
+    motion: "Animations follow the system's reduced-motion setting.",
+    panels: "Side panels",
+    resetPanels: "Reset panel sizes",
+  },
+  gitSettings: {
+    automaticUpdates: "Update automatically when files or Git data change",
+    automaticUpdatesHint:
+      "Watches the open repository's files and Git data and refreshes comparisons. You can pause updates from the status bar at any time.",
+    fetchNote: "Myostrata never fetches on its own. Remote branches change only when you use Fetch.",
+    gitFound: (version: string) => `Git ${version}`,
+    gitMissing: "Git was not found.",
+  },
+  architectureSettings: {
+    externals: "Show placeholders for external dependencies",
+    reduceDimming: "Fade unrelated elements less",
+    heatMap: "Show the change heat map",
+    heatMetric: "Heat map measures",
+    layoutTitle: "Layout",
+    layoutHint: "Components you moved by hand keep their place in each repository.",
+    resetLayout: "Reset this repository's layout",
+    layoutReset: "The layout was reset. Undo is available in the architecture view.",
+    noRepository: "Open a repository to reset its layout.",
+  },
+  worktreeSettings: {
+    folder: "Folder",
+    retention:
+      "Unchanged temporary worktrees are removed when you quit Myostrata. Changed ones are kept so that nothing is lost, and are listed in the manager until you remove them.",
+    manage: "Manage temporary worktrees…",
+  },
+  performance: {
+    diskCache: "Keep analysis results on disk between sessions",
+    diskCacheHint:
+      "Stores the structure extracted from source files (names, kinds and relations, never the source text) so that reopening a repository is faster.",
+    cacheSize: "Disk cache size",
+    mebibytes: (value: number) => (value >= 1024 ? `${value / 1024} GiB` : `${value} MiB`),
+    used: (size: string) => `In use: ${size}`,
+    location: "Folder",
+    clear: "Clear the disk cache",
+    cleared: "The disk cache was cleared.",
+    limitsTitle: "Limits",
+    limits: (diff: string, read: string, parse: string) => [
+      `Files larger than ${diff} are not compared line by line.`,
+      `Working-tree files larger than ${read} are not read.`,
+      `Source files larger than ${parse} are listed but not analyzed.`,
+    ],
+    memory: (content: string, analysis: string) =>
+      `In memory, each repository keeps up to ${content} of file contents and ${analysis} of analysis results.`,
+  },
+  privacy: {
+    local:
+      "Myostrata works locally. It sends nothing anywhere: no telemetry, usage analytics or crash reports. The network is used only when you fetch.",
+    recentTitle: "Recent repositories",
+    recentCount: (n: number) => (n === 1 ? "1 repository is listed." : `${n} repositories are listed.`),
+    clearRecent: "Clear the list",
+    recentCleared: "The list of recent repositories was cleared.",
+    settingsFile: "Settings file",
   },
   codeComparison: {
     viewTitle: "Comparison view",
     defaultLayout: "New comparison windows start in",
     wordWrap: "Wrap long lines",
+    fontSize: "Code font size",
+    pixels: (value: number) => `${value} px`,
     editorTitle: "Editor",
     editorIntro:
       "Edit A and Edit B open a compared file in your editor, only when it is exactly the version shown. Myostrata never runs an editor named by a repository.",
@@ -668,4 +758,5 @@ export const enUS = {
 } as const;
 
 export type Strings = typeof enUS;
+
 export const t: Strings = enUS;

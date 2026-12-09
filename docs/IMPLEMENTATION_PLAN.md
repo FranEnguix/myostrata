@@ -73,7 +73,7 @@ recorded manual evidence), `blocked` (with the reason).
 |---|---|---|
 | Filesystem and Git metadata watching with reconciliation | in progress | `notify` watcher (per-directory on Linux, skipping `.git`, ignored directories and nested repositories), 250 ms debounce with 2 s cap, change classification (working tree, index, refs, rules), ignore check per burst, fingerprint fallback every 5 s and on window focus, end-to-end watcher test; manual LIVE-01 run pending |
 | Generations, cancellation, stale-result rejection | done | main and comparison windows; automatic refreshes run one at a time and then once more, so bursts of changes cannot starve analysis |
-| Shared caches with budgets and eviction | in progress | blob, commit-snapshot, extracted-model and snapshot-analysis caches in memory; disk cache of extracted models (512 MiB default, versioned, verified on read, atomic writes, least-recently-used eviction, private folder) follows the settings, with usage and clear commands; its controls and disclosure arrive with the Settings UI |
+| Shared caches with budgets and eviction | done | blob, commit-snapshot, extracted-model and snapshot-analysis caches in memory; disk cache of extracted models (512 MiB default, versioned, verified on read, atomic writes, least-recently-used eviction, private folder); Settings → Performance turns it on or off, sets its size, shows what it holds, where and how much, clears it, and lists the fixed file and memory limits |
 | Pause/resume semantics across windows | in progress | global pause in the backend (initial state from the Automatic updates setting); changes held while paused and released once on resume; `Updates paused · changes pending` in the main status bar and comparison windows; explicit refresh and A/B changes still work; a pin that disappears is cleared with a notice; manual LIVE-03 run pending |
 
 ## Phase 7 — Authentication and Git actions
@@ -91,6 +91,7 @@ recorded manual evidence), `blocked` (with the reason).
 
 | Item | Status | Notes |
 |---|---|---|
+| Settings dialog | in progress | sections Appearance (theme, size, frozen-frame highlight, panel reset), Git (automatic updates; fetching stays manual), Accounts, Architecture (placeholders, dimming, heat map, layout reset), Code comparison (default layout, wrapping, code font size, editor), Worktrees (folder, retention, manager), Performance and Privacy & security (local-only statement, settings file, clearing recent repositories); About, the diagnostics preview and a user-chosen worktree folder pending |
 | SVG, PNG, PDF export with preview and limits | todo | |
 | Localization resource for all UI strings | todo | |
 | Diagnostics report with redaction | todo | |
@@ -159,3 +160,5 @@ their reason.
 | 2026-12-09 | A chosen editor is a program given by its full path, outside the repository, its Git folders and the worktrees folder, and on Windows an `.exe` or `.com` file | A relative name is resolved through folders the user does not see; a batch file runs through `cmd.exe`, which parses its arguments again |
 | 2026-12-09 | A commit's file opens from a managed worktree verified unchanged by Git, without comparing its bytes to the blob | Line-ending conversion legitimately changes checked-out bytes; Git's own status check already accounts for it |
 | 2026-12-09 | The credential helper passes nothing on unless the app's answer arrived whole | A channel that closes early, for example as a fetch ends, must leave Git without a credential, never with part of one |
+| 2026-12-09 | Split view has no synchronized-scrolling setting | Both sides are drawn in shared rows, so they always scroll together; a setting could only make them drift apart |
+| 2026-12-09 | No Sponsor link or `FUNDING.yml` yet | The specification links Sponsors only once the maintainer's GitHub Sponsors profile is active; on 2026-12-09 it was not |

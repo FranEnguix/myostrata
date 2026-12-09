@@ -44,7 +44,7 @@ const RETAINED_COMPARISONS: usize = 8;
 /// Commit tree snapshots kept (they are immutable and cheap to reuse).
 const RETAINED_COMMIT_SNAPSHOTS: usize = 32;
 /// Blob cache budget for the session.
-const BLOB_CACHE_BYTES: u64 = 256 * 1024 * 1024;
+pub(crate) const BLOB_CACHE_BYTES: u64 = 256 * 1024 * 1024;
 /// Commit metadata entries kept before the cache is reset.
 const COMMIT_CACHE_LIMIT: usize = 50_000;
 

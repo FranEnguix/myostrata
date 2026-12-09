@@ -108,7 +108,7 @@ export function CompareApp({ label }: { label: string }) {
         setSettings(environment.settings);
         setMode(environment.settings.compareView);
         setWrap(environment.settings.wordWrap);
-        applyTheme(environment.settings.theme, environment.settings.uiScale);
+        applyTheme(environment.settings.theme, environment.settings.uiScale, environment.settings.codeFontSize);
       })
       .catch(() => undefined);
     settle(++request.current, ipc.compareWindowState());
@@ -151,7 +151,7 @@ export function CompareApp({ label }: { label: string }) {
       listen<LiveStateDto>(events.liveStateChanged, (event) => setLive(event.payload)),
       listen<Settings>(events.settingsChanged, (event) => {
         setSettings(event.payload);
-        applyTheme(event.payload.theme, event.payload.uiScale);
+        applyTheme(event.payload.theme, event.payload.uiScale, event.payload.codeFontSize);
       }),
       listen<number>(events.mainComparisonChanged, () => {
         const current = latest.current;

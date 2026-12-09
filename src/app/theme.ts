@@ -8,8 +8,9 @@ const THEME_KEY = "myostrata.theme";
  * The choice is mirrored to local storage so it can be applied before the next
  * first paint (see public/theme-boot.js).
  */
-export function applyTheme(theme: ThemePreference, uiScale = 1): void {
+export function applyTheme(theme: ThemePreference, uiScale = 1, codeFontSize?: number): void {
   const root = document.documentElement;
+  if (codeFontSize !== undefined) root.style.setProperty("--font-size-code", `${codeFontSize}px`);
   if (theme === "system") {
     delete root.dataset.theme;
   } else {

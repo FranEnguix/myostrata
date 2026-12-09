@@ -90,6 +90,7 @@ pub fn run() {
             app::commands::remove_worktree,
             app::commands::reveal_worktree,
             app::commands::clear_disk_cache,
+            app::commands::get_storage_info,
             app::live::get_live_state,
             app::live::set_updates_paused,
             app::live::check_repository,

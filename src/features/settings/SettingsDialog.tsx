@@ -1,10 +1,40 @@
+import type { ReactNode } from "react";
+
 import { useMainStore, type SettingsSection } from "../../app/store";
 import { Modal } from "../../components/Modal";
 import { t } from "../../i18n/en-US";
 import { AccountsSection } from "./AccountsSection";
 import { CodeComparisonSection } from "./CodeComparisonSection";
+import {
+  AppearanceSection,
+  ArchitectureSection,
+  GitSection,
+  PerformanceSection,
+  PrivacySection,
+  WorktreesSection,
+} from "./GeneralSections";
 
-const SECTIONS: SettingsSection[] = ["accounts", "codeComparison"];
+const CONTENT: Record<SettingsSection, () => ReactNode> = {
+  appearance: () => <AppearanceSection />,
+  git: () => <GitSection />,
+  accounts: () => <AccountsSection />,
+  architecture: () => <ArchitectureSection />,
+  codeComparison: () => <CodeComparisonSection />,
+  worktrees: () => <WorktreesSection />,
+  performance: () => <PerformanceSection />,
+  privacy: () => <PrivacySection />,
+};
+
+const SECTIONS: SettingsSection[] = [
+  "appearance",
+  "git",
+  "accounts",
+  "architecture",
+  "codeComparison",
+  "worktrees",
+  "performance",
+  "privacy",
+];
 
 /** Application settings, one section at a time. */
 export function SettingsDialog({ section }: { section: SettingsSection }) {
@@ -40,8 +70,8 @@ export function SettingsDialog({ section }: { section: SettingsSection }) {
           ))}
         </nav>
         <div className="settings-content">
-          {section === "accounts" ? <AccountsSection /> : null}
-          {section === "codeComparison" ? <CodeComparisonSection /> : null}
+          <h3 className="settings-heading">{t.settings.sections[section]}</h3>
+          {CONTENT[section]()}
         </div>
       </div>
     </Modal>

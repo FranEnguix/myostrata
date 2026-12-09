@@ -7,6 +7,7 @@ import type { CompareViewMode } from "../../types/generated/CompareViewMode";
 import type { EditorSettings } from "../../types/generated/EditorSettings";
 
 const LAYOUTS: CompareViewMode[] = ["left", "split", "right"];
+const CODE_SIZES = [9, 10, 11, 12, 13, 14, 16, 18, 20, 24];
 
 function systemEditorHint(platform: string | undefined): string {
   if (platform === "windows") return t.codeComparison.systemEditorHint.windows;
@@ -60,6 +61,21 @@ export function CodeComparisonSection() {
             {LAYOUTS.map((layout) => (
               <option key={layout} value={layout}>
                 {t.diff[layout]}
+              </option>
+            ))}
+          </select>
+          <label htmlFor={`${ids}-font`}>{t.codeComparison.fontSize}</label>
+          <select
+            id={`${ids}-font`}
+            value={String(settings.codeFontSize)}
+            onChange={(e) => void updateSettings({ codeFontSize: Number(e.target.value) })}
+          >
+            {(CODE_SIZES.includes(settings.codeFontSize)
+              ? CODE_SIZES
+              : [...CODE_SIZES, settings.codeFontSize].sort((a, b) => a - b)
+            ).map((size) => (
+              <option key={size} value={String(size)}>
+                {t.codeComparison.pixels(size)}
               </option>
             ))}
           </select>

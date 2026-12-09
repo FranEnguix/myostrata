@@ -28,7 +28,15 @@ export const HISTORY_PAGE_SIZE = 200;
 
 export type CenterView = "architecture" | "files";
 /** Sections of the Settings dialog. */
-export type SettingsSection = "accounts" | "codeComparison";
+export type SettingsSection =
+  | "appearance"
+  | "git"
+  | "accounts"
+  | "architecture"
+  | "codeComparison"
+  | "worktrees"
+  | "performance"
+  | "privacy";
 
 export type ComparisonState =
   | { status: "idle" }
@@ -129,7 +137,7 @@ export const useMainStore = create<MainState>((set, get) => {
     async init(retryGit = false) {
       try {
         const environment = await ipc.getEnvironment(retryGit);
-        applyTheme(environment.settings.theme, environment.settings.uiScale);
+        applyTheme(environment.settings.theme, environment.settings.uiScale, environment.settings.codeFontSize);
         set({
           environment,
           settings: environment.settings,
@@ -146,7 +154,7 @@ export const useMainStore = create<MainState>((set, get) => {
       if (!current) return;
       const next = { ...current, ...patch };
       set({ settings: next });
-      applyTheme(next.theme, next.uiScale);
+      applyTheme(next.theme, next.uiScale, next.codeFontSize);
       try {
         set({ settings: await ipc.saveSettings(next) });
       } catch (error) {
@@ -288,7 +296,7 @@ export const useMainStore = create<MainState>((set, get) => {
       set({ notice: null });
     },
 
-    openSettings(section = "accounts") {
+    openSettings(section = "appearance") {
       set({ settingsSection: section });
     },
 
