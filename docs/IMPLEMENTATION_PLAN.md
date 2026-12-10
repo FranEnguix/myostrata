@@ -105,7 +105,7 @@ recorded manual evidence), `blocked` (with the reason).
 | Acceptance checklist complete with evidence | todo | |
 | Performance benchmarks recorded | in progress | see [PERFORMANCE.md](PERFORMANCE.md): reproducible backend (`npm run bench`) and layout (`npm run bench:layout`) benchmarks on generated fixtures, Windows results recorded; shared comparisons and a model-order limit came from them; input latency, frame timings and macOS and Linux runs pending |
 | Platform builds, installers, install documentation | todo | |
-| Security review | todo | |
+| Security review | in progress | see [SECURITY_REVIEW.md](SECURITY_REVIEW.md): boundaries reviewed against the security model; borrowed object stores are now validated, credentials in remote addresses refused and hidden, and every command's window check tested; JavaScript dependencies audited (0 advisories); Rust dependency audit pending |
 
 ## Engineering decisions
 

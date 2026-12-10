@@ -182,11 +182,12 @@ fn classify_url(url: &str) -> Result<Transport, String> {
     if let Some(scheme) = scheme {
         let rest = &url[scheme.len() + 3..];
         let authority = rest.split('/').next().unwrap_or("");
-        let userinfo = authority.rsplit_once('@').map(|(u, _)| u);
-        return match scheme {
-            "https" if userinfo.is_some_and(|u| u.contains(':')) => Err(
+        if credentials(url).is_some() {
+            return Err(
                 "The remote URL contains a password or token. Remove it from the URL and use a credential manager instead.".into(),
-            ),
+            );
+        }
+        return match scheme {
             "https" => Ok(Transport::Https),
             // A host starting with `-` would be read by SSH as an option.
             "ssh" | "git+ssh" | "ssh+git"
@@ -196,8 +197,12 @@ fn classify_url(url: &str) -> Result<Transport, String> {
             }
             "ssh" | "git+ssh" | "ssh+git" => Ok(Transport::Ssh),
             "file" => Ok(Transport::Local),
-            "http" | "git" => Err("The remote uses an unencrypted protocol. Use HTTPS or SSH.".into()),
-            _ => Err(format!("The remote uses the unsupported protocol `{scheme}`.")),
+            "http" | "git" => {
+                Err("The remote uses an unencrypted protocol. Use HTTPS or SSH.".into())
+            }
+            _ => Err(format!(
+                "The remote uses the unsupported protocol `{scheme}`."
+            )),
         };
     }
     // `<helper>::<address>` runs a remote helper program.
@@ -218,6 +223,42 @@ fn classify_url(url: &str) -> Result<Transport, String> {
             }
         }
         _ => Err("The remote is a relative path, which Myostrata does not fetch from.".into()),
+    }
+}
+
+/// Where a URL with a scheme carries credentials: the byte range of a user
+/// part with a password, or of a user name that is a token.
+fn credentials(url: &str) -> Option<std::ops::Range<usize>> {
+    let start = url.find("://")? + 3;
+    let authority = url[start..].split('/').next().unwrap_or("");
+    let (user, _) = authority.rsplit_once('@')?;
+    (user.contains(':') || looks_like_token(user)).then(|| start..start + user.len())
+}
+
+/// A user name that is a token: one with the prefix GitHub or GitLab gives
+/// its tokens, or a run of token characters longer than any person's name.
+fn looks_like_token(user: &str) -> bool {
+    const PREFIXES: &[&str] = &[
+        "ghp_",
+        "gho_",
+        "ghu_",
+        "ghs_",
+        "ghr_",
+        "github_pat_",
+        "glpat-",
+    ];
+    PREFIXES.iter().any(|prefix| user.starts_with(prefix))
+        || (user.len() >= 40
+            && user
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.')))
+}
+
+/// `url` as the interface may show it: credentials replaced by `***`.
+pub(crate) fn shown_url(url: &str) -> String {
+    match credentials(url) {
+        Some(range) => format!("{}***{}", &url[..range.start], &url[range.end..]),
+        None => url.to_owned(),
     }
 }
 
@@ -334,7 +375,8 @@ pub async fn list_remotes(
         };
         remotes.push(RemoteDto {
             name,
-            url,
+            // Credentials never reach the interface; such a remote is refused.
+            url: shown_url(&url),
             transport,
             problem,
         });

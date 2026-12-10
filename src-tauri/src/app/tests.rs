@@ -665,3 +665,49 @@ fn concurrent_comparisons_of_the_same_commits_share_their_snapshots_and_files() 
     }
     assert!(first.files.iter().any(|f| f.status == FileStatus::Added));
 }
+
+/// Every command checks which window called it, so a comparison window cannot
+/// reach the main window's actions and the main window cannot read a
+/// comparison window's data. Only these read-only commands serve both.
+#[test]
+fn every_command_checks_the_window_that_called_it() {
+    const SHARED: &[&str] = &["get_environment", "get_live_state"];
+    const CHECKS: &[&str] = &[
+        "require_main(&window)",
+        "compare_label(&window)",
+        "editable(&state, &window",
+    ];
+    let sources = [
+        include_str!("about.rs"),
+        include_str!("accounts.rs"),
+        include_str!("commands.rs"),
+        include_str!("diagnostics.rs"),
+        include_str!("editor.rs"),
+        include_str!("export.rs"),
+        include_str!("live.rs"),
+        include_str!("windows.rs"),
+    ];
+    let mut commands = 0;
+    let mut unchecked = Vec::new();
+    for source in sources {
+        for chunk in source.split("#[tauri::command]").skip(1) {
+            let body = chunk.split("\n}\n").next().unwrap();
+            let name = body
+                .split("fn ")
+                .nth(1)
+                .and_then(|rest| rest.split(['(', '<']).next())
+                .unwrap()
+                .trim();
+            commands += 1;
+            let checked = CHECKS.iter().any(|check| body.contains(check));
+            if checked == SHARED.contains(&name) {
+                unchecked.push(name.to_owned());
+            }
+        }
+    }
+    assert!(commands > 50, "found only {commands} commands");
+    assert!(
+        unchecked.is_empty(),
+        "commands without a window check, or shared commands that gained one: {unchecked:?}"
+    );
+}

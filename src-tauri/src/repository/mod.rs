@@ -134,13 +134,134 @@ pub async fn discover(runtime: &Arc<GitRuntime>, selected: &Path) -> AppResult<R
             "The repository uses an unsupported object format.",
         )
     })?;
+    let common_dir = canonical_dir(Path::new(common_dir))?;
+    check_alternates(&common_dir)?;
     Ok(RepositoryLocation {
         worktree_root,
         git_dir: canonical_dir(Path::new(git_dir))?,
-        common_dir: canonical_dir(Path::new(common_dir))?,
+        common_dir,
         object_format,
         is_shallow: *shallow == "true",
     })
+}
+
+/// Levels of borrowed object stores Git follows, counting the repository's
+/// own as the first; Git ignores deeper ones, so they are not checked.
+const ALTERNATE_LEVELS: usize = 6;
+/// Largest `objects/info/alternates` file accepted.
+const ALTERNATES_LIMIT: u64 = 64 * 1024;
+
+/// Validates the object stores the repository borrows objects from
+/// (`objects/info/alternates`, followed the way Git follows them).
+///
+/// The list lives in repository metadata, so the repository decides what Git
+/// reads through it. Each entry must name an existing local object folder;
+/// on Windows, network (UNC) locations are refused before they are touched,
+/// so passive analysis never reaches the network through an alternate.
+/// Quoted entries are refused rather than interpreted.
+pub(crate) fn check_alternates(common_dir: &Path) -> AppResult<()> {
+    let mut stores = vec![common_dir.join("objects")];
+    let mut seen = std::collections::HashSet::new();
+    for _ in 0..ALTERNATE_LEVELS {
+        let mut next = Vec::new();
+        for objects in &stores {
+            for entry in alternate_entries(objects)? {
+                let store = alternate_store(&objects.join(entry))?;
+                if seen.insert(store.clone()) {
+                    next.push(store);
+                }
+            }
+        }
+        if next.is_empty() {
+            break;
+        }
+        stores = next;
+    }
+    Ok(())
+}
+
+fn unsupported_alternates(message: &str, path: &Path) -> AppError {
+    AppError::new(ErrorCode::UnsupportedRepository, message)
+        .with_details(path.display().to_string())
+}
+
+/// The entries of one object store's alternates file, if it has one.
+fn alternate_entries(objects: &Path) -> AppResult<Vec<String>> {
+    let file = objects.join("info").join("alternates");
+    let metadata = match std::fs::symlink_metadata(&file) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => {
+            return Err(AppError::io(
+                "Reading the repository's borrowed object stores",
+                &error,
+            ))
+        }
+    };
+    if !metadata.is_file() || metadata.len() > ALTERNATES_LIMIT {
+        return Err(unsupported_alternates(
+            "The repository's list of borrowed object stores is not a plain file of a usual size, so Myostrata does not read it.",
+            &file,
+        ));
+    }
+    let bytes = std::fs::read(&file)
+        .map_err(|error| AppError::io("Reading the repository's borrowed object stores", &error))?;
+    let text = String::from_utf8(bytes).map_err(|_| {
+        unsupported_alternates(
+            "The repository's list of borrowed object stores cannot be read as text.",
+            &file,
+        )
+    })?;
+    let mut entries = Vec::new();
+    for line in text.split('\n') {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if line.starts_with('"') {
+            return Err(unsupported_alternates(
+                "The repository borrows objects from a quoted location, which Myostrata does not support.",
+                &file,
+            ));
+        }
+        entries.push(line.to_owned());
+    }
+    Ok(entries)
+}
+
+/// Resolves one borrowed object store, refusing anything but a local object
+/// folder.
+fn alternate_store(path: &Path) -> AppResult<PathBuf> {
+    let network = |path: &Path| {
+        let text = path.to_string_lossy();
+        cfg!(windows) && (text.starts_with(r"\\") || text.starts_with("//"))
+    };
+    if network(path) {
+        return Err(unsupported_alternates(
+            "The repository borrows objects from a network location. Myostrata reads only local files without your approval.",
+            path,
+        ));
+    }
+    let store = std::fs::canonicalize(path)
+        .map(normalize_verbatim)
+        .map_err(|_| {
+            unsupported_alternates(
+                "The repository borrows objects from a location that does not exist.",
+                path,
+            )
+        })?;
+    if network(&store) {
+        return Err(unsupported_alternates(
+            "The repository borrows objects from a network location. Myostrata reads only local files without your approval.",
+            path,
+        ));
+    }
+    if !store.is_dir() || !store.join("pack").is_dir() {
+        return Err(unsupported_alternates(
+            "The repository borrows objects from a location that is not a Git object folder.",
+            path,
+        ));
+    }
+    Ok(store)
 }
 
 /// Canonicalizes an existing directory, normalizing Windows verbatim prefixes.

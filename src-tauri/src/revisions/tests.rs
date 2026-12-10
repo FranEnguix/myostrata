@@ -48,6 +48,54 @@ fn rejects_plain_directory() {
 }
 
 #[test]
+fn accepts_local_borrowed_object_stores_and_refuses_unverifiable_ones() {
+    let fx = Fixture::new();
+    fx.write("a.txt", "1");
+    fx.commit_all("init");
+    let shared = fx.dir.path().join("shared");
+    fx.git(&["clone", "-q", "--shared", ".", shared.to_str().unwrap()]);
+    let alternates = shared.join(".git/objects/info/alternates");
+    assert!(alternates.is_file());
+    let location = block_on(discover(&fx.runtime(), &shared)).unwrap();
+    assert_eq!(
+        location.worktree_root,
+        std::fs::canonicalize(&shared)
+            .map(crate::repository::normalize_verbatim)
+            .unwrap()
+    );
+
+    let refused = |contents: &str| {
+        std::fs::write(&alternates, contents).unwrap();
+        let error = block_on(discover(&fx.runtime(), &shared)).unwrap_err();
+        assert_eq!(error.code, ErrorCode::UnsupportedRepository, "{contents:?}");
+    };
+    let missing = fx.dir.path().join("missing/objects");
+    refused(&format!("{}\n", missing.display()));
+    // A folder that exists but holds no object store.
+    let plain = fx.dir.path().join("plain");
+    std::fs::create_dir_all(&plain).unwrap();
+    refused(&format!("{}\n", plain.display()));
+    refused("\"quoted/objects\"\n");
+    if cfg!(windows) {
+        refused("\\\\server\\share\\objects\n");
+    }
+    // A chained store is checked as Git follows it.
+    let nested = fx.root.join(".git/objects/info/alternates");
+    std::fs::write(&nested, format!("{}\n", missing.display())).unwrap();
+    refused(&format!(
+        "# borrowed\n{}\n",
+        fx.root.join(".git/objects").display()
+    ));
+    std::fs::remove_file(&nested).unwrap();
+
+    // The list itself must be a plain file.
+    std::fs::remove_file(&alternates).unwrap();
+    std::fs::create_dir(&alternates).unwrap();
+    let error = block_on(discover(&fx.runtime(), &shared)).unwrap_err();
+    assert_eq!(error.code, ErrorCode::UnsupportedRepository);
+}
+
+#[test]
 fn linked_worktree_has_its_own_head() {
     let fx = Fixture::new();
     fx.write("a.txt", "1");

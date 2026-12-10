@@ -52,6 +52,12 @@ writes to it. Every Git invocation goes through `git::command`:
 - `core.hooksPath` pointing at an empty directory owned by the application;
 - bounded output, a timeout and cancellation (processes are killed on drop).
 
+Opening a repository also checks the object stores it borrows from
+(`objects/info/alternates`, followed as deep as Git follows it). Each must be
+an existing local Git object folder, and Windows network paths are refused
+before they are touched (`repository::check_alternates`). The rest of the
+review is in [SECURITY_REVIEW.md](SECURITY_REVIEW.md).
+
 Working-tree files are read by the backend directly (no filters or textconv),
 without following symbolic links or junctions, and hashed with Git's blob
 format to compare them with the index and commits.

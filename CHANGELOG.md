@@ -26,3 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Offline syntax highlighting in diffs for Rust, Python, JavaScript, TypeScript, JSON, YAML and
   shell scripts; large diffs render only the rows near the viewport.
 - Myostrata emblem: a symmetrical bat built from stacked strata, used as the application icon.
+
+### Security
+
+- Opening a repository checks the object stores it borrows objects from, and refuses network
+  locations and anything that is not a local Git object folder.
+- Remotes whose address carries a password or a token as user name are refused, and the address is
+  shown with the credentials hidden.

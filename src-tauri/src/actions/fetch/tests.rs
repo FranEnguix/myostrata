@@ -93,6 +93,7 @@ fn refuses_remotes_configured_unsafely_by_the_repository() {
     let add = |name: &str, url: &str| fx.git(&["remote", "add", name, url]);
     add("plain", "http://example.com/x.git");
     add("token", "https://user:secret@example.com/x.git");
+    add("named", "https://ghp_secret0123456789@example.com/x.git");
     add("helper", "ext::sh -c evil");
     add("relative", "../elsewhere");
     add("vcs", "https://example.com/vcs.git");
@@ -124,9 +125,13 @@ fn refuses_remotes_configured_unsafely_by_the_repository() {
             .problem
             .clone()
     };
+    let shown = |name: &str| found.iter().find(|r| r.name == name).unwrap().url.clone();
+    assert_eq!(shown("token"), "https://***@example.com/x.git");
+    assert_eq!(shown("named"), "https://***@example.com/x.git");
     for name in [
         "plain",
         "token",
+        "named",
         "helper",
         "relative",
         "vcs",
@@ -259,6 +264,11 @@ fn classifies_urls() {
         "http://example.com/x.git",
         "git://example.com/x.git",
         "https://user:token@example.com/x.git",
+        "https://ghp_0123456789abcdef@github.com/x/y.git",
+        "https://github_pat_11ABCDEF@github.com/x/y.git",
+        "https://glpat-0123456789@gitlab.com/x/y.git",
+        "https://0123456789abcdef0123456789abcdef01234567@example.com/x.git",
+        "ssh://git:secret@example.com/x.git",
         "ext::sh -c evil",
         "fd::7",
         "-oProxyCommand=evil:x",
@@ -348,4 +358,24 @@ fn explains_failures() {
         failure("fatal: something else"),
         ErrorCode::GitCommandFailed
     );
+}
+
+#[test]
+fn shows_urls_without_their_credentials() {
+    assert_eq!(
+        shown_url("https://user:secret@example.com/x.git"),
+        "https://***@example.com/x.git"
+    );
+    assert_eq!(
+        shown_url("https://ghp_secret@example.com/a@b.git"),
+        "https://***@example.com/a@b.git"
+    );
+    for kept in [
+        "https://user@github.com/x/y.git",
+        "https://github.com/x/y.git",
+        "git@github.com:x/y.git",
+        "/srv/repo.git",
+    ] {
+        assert_eq!(shown_url(kept), kept);
+    }
 }
