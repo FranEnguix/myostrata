@@ -32,6 +32,7 @@ recorded manual evidence), `blocked` (with the reason).
 | Endpoint model and A/B selection state machine | done | |
 | Immutable snapshots: commit tree, staging area, working tree, empty tree | done | |
 | Changed files view and basic text diff | done | rename detection by identical and similar content |
+| Commit change counts, hover highlight and commit details | done | first parent (root: empty tree; shallow edge: unknown), computed on hover or focus, two at a time, kept per commit; the diagram highlight never replaces a pin or focus |
 | Read-only invariant tests with canary hooks/filters/fsmonitor | done | includes a positive control with plain Git |
 
 ## Phase 3 — Static analysis
@@ -102,9 +103,9 @@ recorded manual evidence), `blocked` (with the reason).
 
 | Item | Status | Notes |
 |---|---|---|
-| Acceptance checklist complete with evidence | todo | |
+| Acceptance checklist complete with evidence | in progress | every row in [ACCEPTANCE_CHECKLIST.md](ACCEPTANCE_CHECKLIST.md) has evidence; rows that need the installed application on each platform wait for manual checks, and REL-02 waits for an updater signing key |
 | Performance benchmarks recorded | in progress | see [PERFORMANCE.md](PERFORMANCE.md): reproducible backend (`npm run bench`) and layout (`npm run bench:layout`) benchmarks on generated fixtures, Windows results recorded; shared comparisons and a model-order limit came from them; input latency, frame timings and macOS and Linux runs pending |
-| Platform builds, installers, install documentation | todo | |
+| Platform builds, installers, install documentation | in progress | `.github/workflows/release.yml` builds NSIS and MSI, Apple Silicon and Intel DMGs, AppImage and DEB, with optional signing secrets; a version tag creates a draft release with checksums and changelog notes; [INSTALL.md](INSTALL.md); installing on each platform pending |
 | Security review | in progress | see [SECURITY_REVIEW.md](SECURITY_REVIEW.md): boundaries reviewed against the security model; borrowed object stores are now validated, credentials in remote addresses refused and hidden, and every command's window check tested; JavaScript and Rust dependencies audited (0 vulnerabilities; Rust audited in CI on every push); unmaintained upstream crates recorded |
 
 ## Engineering decisions
@@ -180,3 +181,5 @@ their reason.
 | 2026-12-09 | The diagnostic report is assembled from typed values and never from messages, paths or Git output | Pattern-based redaction of free text misses what it does not recognize; values that cannot hold a name or a secret need no redaction |
 | 2026-12-09 | The interface keeps its recent failures as a command name and an error code, in memory, for the report only | Error messages may quote paths, references or remote text; the code is enough to tell which area failed |
 | 2026-12-10 | Unmaintained crates reported by `cargo audit` are kept while they come from upstream dependencies (Tauri, resvg/svg2pdf, keyring) | They have no known vulnerability, and replacing them means forking those dependencies; a vulnerability still fails CI |
+| 2026-12-10 | A version tag creates a draft release; publishing it is a separate, manual step | The maintainer checks the installers before anyone can download them, and a pushed tag can never move |
+| 2026-12-10 | macOS 11 is the minimum system version | Module workers, which run the diagram layout, need the WebKit of Safari 15, which macOS 11 and later can run |

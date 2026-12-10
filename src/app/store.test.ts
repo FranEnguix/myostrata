@@ -1,3 +1,4 @@
+import { ask } from "@tauri-apps/plugin-dialog";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ipc } from "../services/ipc";
@@ -9,7 +10,15 @@ import { currentResult, endpointKey, sameEndpoint, useMainStore } from "./store"
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn() }));
 vi.mock("../services/ipc", () => ({
-  ipc: { compareSelection: vi.fn(), refreshRefs: vi.fn(), getHistoryPage: vi.fn(), setUpdatesPaused: vi.fn() },
+  ipc: {
+    compareSelection: vi.fn(),
+    refreshRefs: vi.fn(),
+    getHistoryPage: vi.fn(),
+    setUpdatesPaused: vi.fn(),
+    listCompareWindows: vi.fn(),
+    openRepository: vi.fn(),
+    getEnvironment: vi.fn(),
+  },
 }));
 
 describe("endpoint identity", () => {
@@ -103,5 +112,39 @@ describe("automatic updates", () => {
     releases[1]?.();
     await first;
     expect(ipc.compareSelection).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("switching repositories", () => {
+  const open = { id: "s1", repository: { displayName: "first" } as RepositorySummary, refs: {} as RefSnapshot };
+
+  beforeEach(() => {
+    vi.mocked(ask).mockReset();
+    vi.mocked(ipc.openRepository).mockReset();
+    vi.mocked(ipc.listCompareWindows).mockReset();
+    useMainStore.setState({ session: open });
+  });
+
+  it("keeps the repository and its comparison windows when the switch is cancelled", async () => {
+    vi.mocked(ipc.listCompareWindows).mockResolvedValue([{}, {}] as never);
+    vi.mocked(ask).mockResolvedValue(false);
+    await useMainStore.getState().openRepository("/other");
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining("2"), expect.anything());
+    expect(ipc.openRepository).not.toHaveBeenCalled();
+    expect(useMainStore.getState().session).toBe(open);
+  });
+
+  it("opens the other repository once the windows may close, and asks nothing without windows", async () => {
+    vi.mocked(ipc.listCompareWindows).mockResolvedValue([{}] as never);
+    vi.mocked(ask).mockResolvedValue(true);
+    vi.mocked(ipc.openRepository).mockRejectedValue({ code: "NOT_A_REPOSITORY", message: "No." });
+    await useMainStore.getState().openRepository("/other");
+    expect(ipc.openRepository).toHaveBeenCalledWith("/other");
+
+    vi.mocked(ask).mockClear();
+    vi.mocked(ipc.listCompareWindows).mockResolvedValue([]);
+    await useMainStore.getState().openRepository("/third");
+    expect(ask).not.toHaveBeenCalled();
+    expect(ipc.openRepository).toHaveBeenCalledWith("/third");
   });
 });
