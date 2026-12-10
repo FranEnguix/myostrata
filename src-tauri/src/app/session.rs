@@ -4,7 +4,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OnceCell};
 use tokio_util::sync::CancellationToken;
 
 use crate::analysis::snapshot::{
@@ -12,7 +12,7 @@ use crate::analysis::snapshot::{
 };
 use crate::comparison::architecture::{compare_snapshots, ArchitectureComparison};
 use crate::comparison::diagram::{build_diagram, ArchitectureDiagram, Perspective};
-use crate::comparison::files::compare_files;
+use crate::comparison::files::{compare_files, FileChange};
 use crate::comparison::{ComparedArchitecture, Comparison, EndpointLabel};
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::git::{GitRuntime, ObjectContent, ObjectId, ObjectKind, ObjectReader};
@@ -43,6 +43,8 @@ pub type ArchitectureProgress = Arc<dyn Fn(ComparisonSide, AnalysisProgress) + S
 const RETAINED_COMPARISONS: usize = 8;
 /// Commit tree snapshots kept (they are immutable and cheap to reuse).
 const RETAINED_COMMIT_SNAPSHOTS: usize = 32;
+/// File comparisons of commit pairs kept, for windows of the same pair.
+const RETAINED_FILE_COMPARISONS: usize = 8;
 /// Blob cache budget for the session.
 pub(crate) const BLOB_CACHE_BYTES: u64 = 256 * 1024 * 1024;
 /// Commit metadata entries kept before the cache is reset.
@@ -62,8 +64,56 @@ struct HistoryCache {
     graph: Option<Arc<HistoryGraph>>,
 }
 
-/// Commit snapshots by commit ID, with insertion order for eviction.
-type SnapshotCache = (HashMap<ObjectId, Arc<Snapshot>>, VecDeque<ObjectId>);
+/// Values computed once per key: concurrent callers wait for the same
+/// computation instead of repeating it, and the `capacity` most recent keys
+/// are kept. A computation that fails or is cancelled is retried by the next
+/// caller.
+/// Cells by key, with the keys in insertion order for eviction.
+type Cells<K, V> = (HashMap<K, Arc<OnceCell<V>>>, VecDeque<K>);
+
+struct Shared<K, V> {
+    cells: std::sync::Mutex<Cells<K, V>>,
+    capacity: usize,
+}
+
+impl<K: Eq + std::hash::Hash + Clone, V: Clone> Shared<K, V> {
+    fn new(capacity: usize) -> Self {
+        Self {
+            cells: std::sync::Mutex::new((HashMap::new(), VecDeque::new())),
+            capacity,
+        }
+    }
+
+    async fn get<F, Fut>(&self, key: K, cancel: &CancellationToken, compute: F) -> AppResult<V>
+    where
+        F: FnOnce() -> Fut,
+        Fut: std::future::Future<Output = AppResult<V>>,
+    {
+        let cell = {
+            let mut cells = self
+                .cells
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some(cell) = cells.0.get(&key) {
+                cell.clone()
+            } else {
+                let cell = Arc::new(OnceCell::new());
+                cells.0.insert(key.clone(), cell.clone());
+                cells.1.push_back(key);
+                while cells.1.len() > self.capacity {
+                    if let Some(old) = cells.1.pop_front() {
+                        cells.0.remove(&old);
+                    }
+                }
+                cell
+            }
+        };
+        tokio::select! {
+            value = cell.get_or_try_init(compute) => value.cloned(),
+            () = cancel.cancelled() => Err(AppError::cancelled()),
+        }
+    }
+}
 
 /// An opened repository and everything derived from it.
 pub struct RepoSession {
@@ -79,7 +129,9 @@ pub struct RepoSession {
     limits: ReadLimits,
     state: Mutex<SessionState>,
     history: Mutex<HistoryCache>,
-    commit_snapshots: Mutex<SnapshotCache>,
+    commit_snapshots: Shared<ObjectId, Arc<Snapshot>>,
+    /// File-level comparisons of two commits, by their IDs.
+    commit_files: Shared<(ObjectId, ObjectId), Arc<Vec<FileChange>>>,
     commits: Mutex<HashMap<ObjectId, Arc<CommitObject>>>,
     /// Source of comparison IDs, unique within the session across all windows.
     next_comparison_id: AtomicU32,
@@ -111,7 +163,8 @@ impl RepoSession {
                 comparisons: VecDeque::new(),
             }),
             history: Mutex::new(HistoryCache::default()),
-            commit_snapshots: Mutex::new((HashMap::new(), VecDeque::new())),
+            commit_snapshots: Shared::new(RETAINED_COMMIT_SNAPSHOTS),
+            commit_files: Shared::new(RETAINED_FILE_COMPARISONS),
             commits: Mutex::new(HashMap::new()),
             next_comparison_id: AtomicU32::new(1),
         }))
@@ -409,7 +462,22 @@ impl RepoSession {
         if cancel.is_cancelled() {
             return Err(AppError::cancelled());
         }
-        let files = compare_files(&base, &target, &self.store).await;
+        let files = match (&base.source, &target.source) {
+            // Commits never change: windows of the same pair share the work.
+            (
+                SnapshotSource::Commit { commit: a, .. },
+                SnapshotSource::Commit { commit: b, .. },
+            ) => {
+                let shared = self
+                    .commit_files
+                    .get((a.clone(), b.clone()), &cancel, || async {
+                        Ok(Arc::new(compare_files(&base, &target, &self.store).await))
+                    })
+                    .await?;
+                shared.as_ref().clone()
+            }
+            _ => compare_files(&base, &target, &self.store).await,
+        };
         Ok((
             Arc::new(Comparison {
                 id: self.next_comparison_id.fetch_add(1, Ordering::Relaxed),
@@ -522,29 +590,20 @@ impl RepoSession {
         commit: &ObjectId,
         cancel: CancellationToken,
     ) -> AppResult<Arc<Snapshot>> {
-        if let Some(snapshot) = self.commit_snapshots.lock().await.0.get(commit) {
-            return Ok(snapshot.clone());
-        }
-        let tree = commit_tree(&self.reader, commit).await?;
-        let snapshot = Arc::new(
-            capture_tree(
-                &self.runtime,
-                &self.location.worktree_root,
-                commit,
-                &tree,
-                cancel,
-            )
-            .await?,
-        );
-        let mut cache = self.commit_snapshots.lock().await;
-        cache.0.insert(commit.clone(), snapshot.clone());
-        cache.1.push_back(commit.clone());
-        while cache.1.len() > RETAINED_COMMIT_SNAPSHOTS {
-            if let Some(old) = cache.1.pop_front() {
-                cache.0.remove(&old);
-            }
-        }
-        Ok(snapshot)
+        self.commit_snapshots
+            .get(commit.clone(), &cancel, || async {
+                let tree = commit_tree(&self.reader, commit).await?;
+                let snapshot = capture_tree(
+                    &self.runtime,
+                    &self.location.worktree_root,
+                    commit,
+                    &tree,
+                    cancel.clone(),
+                )
+                .await?;
+                Ok(Arc::new(snapshot))
+            })
+            .await
     }
 }
 

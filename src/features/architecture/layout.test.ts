@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { layoutDiagram, validateLayout, type DiagramLayout } from "./layout";
+import { layoutDiagram, MODEL_ORDER_LIMIT, toElk, validateLayout, type DiagramLayout } from "./layout";
 import type { TextMeasure } from "./measure";
 import { DEFAULT_FILTERS, visibleGraph } from "./model";
 import { diagram, edge, external, group, member, node } from "./testDiagram";
@@ -70,5 +70,21 @@ describe("validateLayout", () => {
       nodes: layout.nodes.map((n) => (n.visual.id === "b.py#class:Audit" ? { ...n, x: -10_000 } : n)),
     };
     expect(validateLayout(moved, graph).some((p) => p.includes("outside its group"))).toBe(true);
+  });
+});
+
+describe("toElk", () => {
+  it("keeps the model order up to its limit and leaves larger diagrams to ELK", () => {
+    const order = (count: number) => {
+      const model = diagram({
+        groups: [group("module:a.py#", { module: "a.py#" })],
+        nodes: Array.from({ length: count }, (_, i) => node(`a.py#class:C${i}`, { group: "module:a.py#" })),
+        edges: [],
+      });
+      const input = toElk(visibleGraph(model, DEFAULT_FILTERS, new Set()), (text) => text.length * 7);
+      return input.graph.layoutOptions?.["elk.layered.considerModelOrder.strategy"];
+    };
+    expect(order(MODEL_ORDER_LIMIT)).toBe("NODES_AND_EDGES");
+    expect(order(MODEL_ORDER_LIMIT + 1)).toBe("NONE");
   });
 });

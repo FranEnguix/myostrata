@@ -628,3 +628,40 @@ fn quitting_asks_the_interface_once_and_never_after_it_confirms() {
     confirmed.confirm();
     assert!(!confirmed.hold());
 }
+
+#[test]
+fn concurrent_comparisons_of_the_same_commits_share_their_snapshots_and_files() {
+    let fx = diverged();
+    let session = open(&fx);
+    let selection = Selection {
+        a: branch("feature"),
+        b: branch("main"),
+    };
+    let comparisons = block_on(async {
+        let mut tasks = tokio::task::JoinSet::new();
+        for _ in 0..5 {
+            let session = session.clone();
+            let selection = selection.clone();
+            tasks.spawn(async move {
+                session
+                    .compare_detached(selection, CancellationToken::new())
+                    .await
+                    .unwrap()
+            });
+        }
+        let mut done = Vec::new();
+        while let Some(comparison) = tasks.join_next().await {
+            done.push(comparison.unwrap());
+        }
+        done
+    });
+    let first = &comparisons[0];
+    for other in &comparisons[1..] {
+        // One capture of each tree, not one per window.
+        assert!(std::sync::Arc::ptr_eq(&first.base, &other.base));
+        assert!(std::sync::Arc::ptr_eq(&first.target, &other.target));
+        assert_eq!(first.files.len(), other.files.len());
+        assert_ne!(first.id, other.id);
+    }
+    assert!(first.files.iter().any(|f| f.status == FileStatus::Added));
+}

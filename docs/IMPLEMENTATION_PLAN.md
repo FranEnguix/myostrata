@@ -103,7 +103,7 @@ recorded manual evidence), `blocked` (with the reason).
 | Item | Status | Notes |
 |---|---|---|
 | Acceptance checklist complete with evidence | todo | |
-| Performance benchmarks recorded | todo | see [PERFORMANCE.md](PERFORMANCE.md) |
+| Performance benchmarks recorded | in progress | see [PERFORMANCE.md](PERFORMANCE.md): reproducible backend (`npm run bench`) and layout (`npm run bench:layout`) benchmarks on generated fixtures, Windows results recorded; shared comparisons and a model-order limit came from them; input latency, frame timings and macOS and Linux runs pending |
 | Platform builds, installers, install documentation | todo | |
 | Security review | todo | |
 
@@ -169,6 +169,8 @@ their reason.
 | 2026-12-09 | The export SVG is drawn by the interface and checked in Rust against an allowlist before any use | The interface already has the layout and styles; the check keeps repository text from smuggling scripts, links, styles or external resources into a file or the renderer, whichever code drew it |
 | 2026-12-09 | The export's save dialog runs in Rust, and a missing extension is added only when no file has that name | The destination never comes from web content; a name the dialog did not confirm must not replace an existing file |
 | 2026-12-09 | Tiled PDF notes use the standard Helvetica font with ASCII text | Page numbers and directions need no embedded font, and keep the notes outside the diagram's own fonts |
+| 2026-12-10 | Diagrams of more than 400 boxes are laid out without ELK's model order | Model-order crossing minimization took about 20 s for 1,000 boxes and over 10 minutes for 3,000; without it they take 2.3 s and 12.5 s, and smaller diagrams keep the source order that makes them readable and stable |
+| 2026-12-10 | Commit snapshots and file comparisons of commit pairs are computed once and shared by concurrent callers | Several windows of the same commits otherwise captured trees and counted lines once each, tripling the time for five |
 | 2026-12-09 | No standing trust per repository or remote: fetch, branch switch and temporary worktrees ask on every use | A remembered approval is a permission a repository could later exploit; asking each time keeps consent scoped to one action, so there is nothing to revoke except saved tokens, which Accounts removes |
 | 2026-12-09 | Backend error and progress messages stay US English sentences written in Rust, each with a stable error code | Version 1 ships one language; the interface can replace a message by its code when another language is added, without changing the command contract |
 | 2026-12-09 | Quitting asks the interface once to end the work and show the worktrees kept; a second close or exit request goes through | The user sees what stays on disk before the window disappears, and a stuck interface can never prevent quitting; cleanup still runs, once, at exit |

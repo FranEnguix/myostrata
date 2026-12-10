@@ -68,3 +68,12 @@ New dependencies need licenses compatible with Apache-2.0.
 Fixtures are generated in temporary directories with an isolated Git configuration.
 Never add real or private repositories, credentials or personal data to fixtures.
 Update golden files deliberately and explain the change in the pull request.
+
+## Benchmarks
+
+`npm run bench -- --runs 10 all` times the backend on generated repositories
+(created once in `target/bench-fixtures`), and `npm run bench:layout` times
+the diagram layout. Neither runs in CI or in `npm run check`. Use them before
+changing analysis, comparison, history or layout code, and update
+[docs/PERFORMANCE.md](docs/PERFORMANCE.md) with the machine and the results
+when they change.

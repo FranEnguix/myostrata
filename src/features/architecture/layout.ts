@@ -64,6 +64,15 @@ export const ROOT_PADDING: Padding = { top: 24, left: 24, bottom: 24, right: 24 
 const paddingOption = (p: Padding) => `[top=${p.top},left=${p.left},bottom=${p.bottom},right=${p.right}]`;
 const ROOT_ID = "\u0000root";
 
+/**
+ * Most boxes laid out in model order. Following the order of the source
+ * keeps a diagram readable and stable between updates, but ELK's model-order
+ * crossing minimization grows steeply with size (about 20 s for 1,000 boxes
+ * against 3 s without it; see docs/PERFORMANCE.md), so larger diagrams leave
+ * the order to ELK, still deterministic.
+ */
+export const MODEL_ORDER_LIMIT = 400;
+
 const ROOT_OPTIONS: LayoutOptions = {
   "elk.algorithm": "layered",
   "elk.direction": "DOWN",
@@ -75,7 +84,6 @@ const ROOT_OPTIONS: LayoutOptions = {
   "elk.spacing.edgeNode": "16",
   "elk.spacing.edgeEdge": "10",
   "elk.spacing.componentComponent": "48",
-  "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
   "elk.randomSeed": "1",
   "elk.padding": paddingOption(ROOT_PADDING),
   "elk.json.shapeCoords": "ROOT",
@@ -157,7 +165,10 @@ export function toElk(graph: VisibleGraph, measure: TextMeasure): LayoutInput {
   return {
     graph: {
       id: ROOT_ID,
-      layoutOptions: ROOT_OPTIONS,
+      layoutOptions: {
+        ...ROOT_OPTIONS,
+        "elk.layered.considerModelOrder.strategy": graph.nodes.length <= MODEL_ORDER_LIMIT ? "NODES_AND_EDGES" : "NONE",
+      },
       children: (children.get(ROOT_ID) ?? []).sort((a, b) => a.id.localeCompare(b.id)),
       edges,
     },
