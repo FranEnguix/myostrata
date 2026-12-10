@@ -105,7 +105,7 @@ recorded manual evidence), `blocked` (with the reason).
 | Acceptance checklist complete with evidence | todo | |
 | Performance benchmarks recorded | in progress | see [PERFORMANCE.md](PERFORMANCE.md): reproducible backend (`npm run bench`) and layout (`npm run bench:layout`) benchmarks on generated fixtures, Windows results recorded; shared comparisons and a model-order limit came from them; input latency, frame timings and macOS and Linux runs pending |
 | Platform builds, installers, install documentation | todo | |
-| Security review | in progress | see [SECURITY_REVIEW.md](SECURITY_REVIEW.md): boundaries reviewed against the security model; borrowed object stores are now validated, credentials in remote addresses refused and hidden, and every command's window check tested; JavaScript dependencies audited (0 advisories); Rust dependency audit pending |
+| Security review | in progress | see [SECURITY_REVIEW.md](SECURITY_REVIEW.md): boundaries reviewed against the security model; borrowed object stores are now validated, credentials in remote addresses refused and hidden, and every command's window check tested; JavaScript and Rust dependencies audited (0 vulnerabilities; Rust audited in CI on every push); unmaintained upstream crates recorded |
 
 ## Engineering decisions
 
@@ -179,3 +179,4 @@ their reason.
 | 2026-12-09 | Export drawings use presentation attributes with colors copied from the theme tokens, checked by a test | The allowlist accepts no styles, and a file read outside the app cannot resolve CSS variables; the test keeps the copy equal to `tokens.css` |
 | 2026-12-09 | The diagnostic report is assembled from typed values and never from messages, paths or Git output | Pattern-based redaction of free text misses what it does not recognize; values that cannot hold a name or a secret need no redaction |
 | 2026-12-09 | The interface keeps its recent failures as a command name and an error code, in memory, for the report only | Error messages may quote paths, references or remote text; the code is enough to tell which area failed |
+| 2026-12-10 | Unmaintained crates reported by `cargo audit` are kept while they come from upstream dependencies (Tauri, resvg/svg2pdf, keyring) | They have no known vulnerability, and replacing them means forking those dependencies; a vulnerability still fails CI |

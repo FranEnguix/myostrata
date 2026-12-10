@@ -13,15 +13,15 @@ A change that touches a boundary is reviewed against the matching section.
 
 ## Summary
 
-| Area                                                  | Result                                                           |
-| ----------------------------------------------------- | ---------------------------------------------------------------- |
-| Passive analysis runs no repository code              | Holds; one gap fixed (borrowed object stores)                    |
-| Paths, names and references from repositories         | Holds                                                            |
-| Interface and window boundary                         | Holds; one test added (window checks)                            |
-| Repository actions (fetch, switch, worktrees, editor) | Holds                                                            |
-| Credentials                                           | Holds; one gap fixed (credentials in remote addresses)           |
-| Logs, diagnostics and process arguments               | Holds                                                            |
-| Dependencies                                          | JavaScript audited, 0 advisories; Rust audit pending (see below) |
+| Area                                                  | Result                                                                             |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Passive analysis runs no repository code              | Holds; one gap fixed (borrowed object stores)                                      |
+| Paths, names and references from repositories         | Holds                                                                              |
+| Interface and window boundary                         | Holds; one test added (window checks)                                              |
+| Repository actions (fetch, switch, worktrees, editor) | Holds                                                                              |
+| Credentials                                           | Holds; one gap fixed (credentials in remote addresses)                             |
+| Logs, diagnostics and process arguments               | Holds                                                                              |
+| Dependencies                                          | JavaScript and Rust audited: 0 vulnerabilities; unmaintained upstream crates noted |
 
 ## Passive analysis
 
@@ -207,9 +207,22 @@ Evidence:
 ## Dependencies
 
 - **JavaScript:** `npm audit` on 2026-12-10 found 0 vulnerabilities.
-- **Rust:** not audited yet. `cargo audit` (RustSec advisory database) is not
-  installed on the review machine. The audit must run, by a maintainer or in
-  CI, before release.
+- **Rust:** CI runs `cargo audit` against the RustSec advisory database on
+  every push and pull request (job "Rust dependency audit"). A vulnerability
+  fails the run. On 2026-12-10 it found 0 vulnerabilities in 554 crates.
+  - Three yanked releases (serde, serde_core and serde_derive 1.0.229) were
+    updated to 1.0.230.
+  - Six crates are marked unmaintained. None has a known vulnerability, and
+    each comes from an upstream dependency:
+    - `chrono`, through Tauri's build utilities (`serde_with`);
+    - `rustybuzz` and `ttf-parser`, through the resvg and svg2pdf export stack.
+      Myostrata also reads font names with `ttf-parser`, because it must match
+      the fonts resvg uses;
+    - `zbus_names`, `zvariant` and `zvariant_derive`, through the Linux D-Bus
+      stack used by `keyring` and the opener plugin.
+
+    They are reviewed again when those dependencies move to maintained
+    replacements.
 - **Licenses:** `npm run notices:check` keeps `THIRD_PARTY_NOTICES.md` in
   step with `Cargo.lock` and the installed packages. CI runs it.
 
