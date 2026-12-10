@@ -7,6 +7,7 @@ use std::sync::Arc;
 use tokio::sync::{Mutex, OnceCell};
 use tokio_util::sync::CancellationToken;
 
+use super::commit_changes::{summarize, CommitChangesDto};
 use crate::analysis::snapshot::{
     AnalysisCache, AnalysisLimits, AnalysisProgress, ProgressSink, SnapshotAnalysis,
 };
@@ -49,6 +50,11 @@ const RETAINED_FILE_COMPARISONS: usize = 8;
 pub(crate) const BLOB_CACHE_BYTES: u64 = 256 * 1024 * 1024;
 /// Commit metadata entries kept before the cache is reset.
 const COMMIT_CACHE_LIMIT: usize = 50_000;
+/// Commits whose architectural change is kept for the history panel.
+const RETAINED_COMMIT_CHANGES: usize = 256;
+/// Commits analyzed for the history panel at the same time, so hovering
+/// through the history cannot crowd out the comparison on screen.
+const HISTORY_ANALYSES: usize = 2;
 
 struct SessionState {
     selection: Selection,
@@ -133,6 +139,9 @@ pub struct RepoSession {
     /// File-level comparisons of two commits, by their IDs.
     commit_files: Shared<(ObjectId, ObjectId), Arc<Vec<FileChange>>>,
     commits: Mutex<HashMap<ObjectId, Arc<CommitObject>>>,
+    /// What each commit changed against its first parent, by commit ID.
+    commit_changes: Shared<ObjectId, Arc<CommitChangesDto>>,
+    history_work: tokio::sync::Semaphore,
     /// Source of comparison IDs, unique within the session across all windows.
     next_comparison_id: AtomicU32,
 }
@@ -166,6 +175,8 @@ impl RepoSession {
             commit_snapshots: Shared::new(RETAINED_COMMIT_SNAPSHOTS),
             commit_files: Shared::new(RETAINED_FILE_COMPARISONS),
             commits: Mutex::new(HashMap::new()),
+            commit_changes: Shared::new(RETAINED_COMMIT_CHANGES),
+            history_work: tokio::sync::Semaphore::new(HISTORY_ANALYSES),
             next_comparison_id: AtomicU32::new(1),
         }))
     }
@@ -250,6 +261,74 @@ impl RepoSession {
         }
         cache.insert(id.clone(), commit.clone());
         Ok(commit)
+    }
+
+    /// What `id` changed in the architecture against its first parent (a
+    /// root commit against the empty tree), computed once per commit and
+    /// shared. A commit at the edge of a shallow clone, or whose parent is
+    /// not available locally, is reported as unavailable, never as empty.
+    pub async fn commit_changes(
+        &self,
+        id: &ObjectId,
+        cancel: &CancellationToken,
+    ) -> AppResult<Arc<CommitChangesDto>> {
+        self.commit_changes
+            .get(id.clone(), cancel, || async {
+                let _permit = self
+                    .history_work
+                    .acquire()
+                    .await
+                    .map_err(|_| AppError::cancelled())?;
+                let commit = self.commit(id).await?;
+                let parent = commit.parents.first().cloned();
+                let missing = || {
+                    Ok(Arc::new(CommitChangesDto::unavailable(
+                        id.clone(),
+                        parent.clone(),
+                        "The parent commit is not available locally, for example beyond the history of a shallow clone.",
+                    )))
+                };
+                if read_shallow(&self.location.common_dir).contains(id) {
+                    return missing();
+                }
+                let target = self.commit_snapshot(id, cancel.clone()).await?;
+                let base = match &parent {
+                    Some(parent) => match self.commit_snapshot(parent, cancel.clone()).await {
+                        Ok(snapshot) => snapshot,
+                        Err(error) if error.code == ErrorCode::ObjectMissing => return missing(),
+                        Err(error) => return Err(error),
+                    },
+                    None => Arc::new(Snapshot::empty(SnapshotSource::EmptyTree)),
+                };
+                let files = match &parent {
+                    Some(parent) => {
+                        self.commit_files
+                            .get((parent.clone(), id.clone()), cancel, || async {
+                                Ok(Arc::new(compare_files(&base, &target, &self.store).await))
+                            })
+                            .await?
+                    }
+                    None => Arc::new(compare_files(&base, &target, &self.store).await),
+                };
+                let base_analysis = self.analyze(&base, cancel.clone(), None).await?;
+                let target_analysis = self.analyze(&target, cancel.clone(), None).await?;
+                let changes = compare_snapshots(
+                    (&base, base_analysis.clone()),
+                    (&target, target_analysis.clone()),
+                    &files,
+                    &self.store,
+                    cancel,
+                )
+                .await?;
+                Ok(Arc::new(summarize(
+                    id.clone(),
+                    parent,
+                    &base_analysis.architecture,
+                    &target_analysis.architecture,
+                    &changes,
+                )))
+            })
+            .await
     }
 
     /// The architecture of a snapshot, computed at most once per distinct

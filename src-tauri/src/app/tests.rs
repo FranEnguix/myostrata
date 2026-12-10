@@ -711,3 +711,94 @@ fn every_command_checks_the_window_that_called_it() {
         "commands without a window check, or shared commands that gained one: {unchecked:?}"
     );
 }
+
+/// A commit's change for the history: root against the empty tree, a commit
+/// against its parent, a merge against its first parent only, and a commit
+/// at the edge of a shallow clone as unavailable rather than empty.
+#[test]
+fn commit_changes_compare_with_the_first_parent_only() {
+    let fx = Fixture::new();
+    fx.write("app/store.py", "class Store:\n    pass\n");
+    let root = fx.commit_all("root");
+    fx.write(
+        "app/store.py",
+        "class Store:\n    def add(self, item):\n        return item\n",
+    );
+    fx.write("app/cache.py", "class Cache:\n    pass\n");
+    let second = fx.commit_all("second");
+    fx.git(&["checkout", "-q", "-b", "side"]);
+    fx.write("app/side.py", "class Side:\n    pass\n");
+    fx.commit_all("side");
+    fx.git(&["checkout", "-q", "-"]);
+    fx.write("app/main.py", "def run():\n    return 1\n");
+    fx.commit_all("main");
+    fx.git(&["merge", "-q", "--no-ff", "-m", "merge", "side"]);
+    let merge = fx.head();
+
+    let session = open(&fx);
+    let changes = |id: &crate::git::ObjectId| {
+        block_on(session.commit_changes(id, &CancellationToken::new())).unwrap()
+    };
+    let status = |c: &super::commit_changes::CommitChangesDto, name: &str| {
+        c.components
+            .iter()
+            .find(|x| x.name == name)
+            .map(|x| x.status)
+    };
+
+    let first = changes(&root);
+    assert_eq!(first.parent, None);
+    assert_eq!(status(&first, "Store"), Some(ChangeStatus::Added));
+    assert_eq!(
+        status(&first, "store"),
+        Some(ChangeStatus::Added),
+        "the module"
+    );
+    assert_eq!(first.total, first.added);
+    assert_eq!(first.total as usize, first.components.len());
+
+    let next = changes(&second);
+    assert_eq!(next.parent.as_ref(), Some(&root));
+    assert_eq!(status(&next, "Cache"), Some(ChangeStatus::Added));
+    assert_eq!(status(&next, "Store"), Some(ChangeStatus::Modified));
+    let store = next.components.iter().find(|x| x.name == "Store").unwrap();
+    assert_eq!(store.path, "app/store.py");
+    assert!(store.lines.is_some());
+    // Added declarations are listed first.
+    assert_eq!(next.components[0].status, ChangeStatus::Added);
+
+    // The merge brings Side into main's line; main.py came before it.
+    let merged = changes(&merge);
+    assert!(merged.unavailable.is_none());
+    assert_eq!(status(&merged, "Side"), Some(ChangeStatus::Added));
+    assert_eq!(status(&merged, "run"), None);
+    assert_eq!(status(&merged, "main"), None);
+    // Computed once and shared.
+    assert!(std::sync::Arc::ptr_eq(
+        &block_on(session.commit_changes(&merge, &CancellationToken::new())).unwrap(),
+        &block_on(session.commit_changes(&merge, &CancellationToken::new())).unwrap()
+    ));
+
+    let shallow = fx.dir.path().join("shallow");
+    let source = format!(
+        "file://{}",
+        fx.root.display().to_string().replace('\\', "/")
+    );
+    fx.git(&[
+        "clone",
+        "-q",
+        "--depth",
+        "1",
+        &source,
+        shallow.to_str().unwrap(),
+    ]);
+    let runtime = fx.runtime();
+    let clone = block_on(async {
+        let location = discover(&runtime, &shallow).await.unwrap();
+        RepoSession::open(runtime, location).await.unwrap()
+    });
+    let edge = block_on(clone.commit_changes(&merge, &CancellationToken::new())).unwrap();
+    assert!(edge.unavailable.is_some());
+    assert_eq!(edge.total, 0);
+    assert!(edge.components.is_empty());
+}

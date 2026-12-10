@@ -89,6 +89,27 @@ export function highlightOf(layout: DiagramLayout | null, target: DiagramTarget 
   return { nodes, edges, row: target.type === "row" ? { node: target.node, row: target.row } : null };
 }
 
+/**
+ * The boxes standing for `nodes` (a declaration drawn as a row highlights
+ * its box) and the relationships between them: a commit's changes.
+ */
+export function nodesHighlight(layout: DiagramLayout | null, nodes: ReadonlySet<string>): Highlight | null {
+  if (!layout || nodes.size === 0) return null;
+  const shown = new Set<string>();
+  for (const placed of layout.nodes) {
+    const visual = placed.visual;
+    if (nodes.has(visual.id) || (visual.type === "symbol" && visual.rows.some((r) => r.nodeId && nodes.has(r.nodeId)))) {
+      shown.add(visual.id);
+    }
+  }
+  if (shown.size === 0) return null;
+  const edges = new Set<string>();
+  for (const { edge } of layout.edges) {
+    if (shown.has(edge.source) && shown.has(edge.target)) edges.add(edge.id);
+  }
+  return { nodes: shown, edges, row: null };
+}
+
 export interface TooltipContent {
   title: string;
   subtitle: string | null;

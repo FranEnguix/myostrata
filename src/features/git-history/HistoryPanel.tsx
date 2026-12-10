@@ -2,16 +2,23 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 
 import { HISTORY_PAGE_SIZE, sameEndpoint, useMainStore } from "../../app/store";
 import { t } from "../../i18n/en-US";
-import { formatDate, formatGitTime } from "../../i18n/format";
+import { formatDate, formatGitTime, formatNumber } from "../../i18n/format";
 import type { Endpoint } from "../../types/generated/Endpoint";
 import type { HistoryRowDto } from "../../types/generated/HistoryRowDto";
 import type { RefEntry } from "../../types/generated/RefEntry";
 import type { RefLabelDto } from "../../types/generated/RefLabelDto";
+import { linesText } from "../architecture/interaction";
+import { CommitDetailsDialog } from "./CommitDetailsDialog";
+import { useCommitChanges, type CommitChangesEntry } from "./commitChanges";
 import { GraphCell, ROW_HEIGHT } from "./GraphCell";
 import { OpenWorktreeDialog } from "../worktrees/OpenWorktreeDialog";
 import { SwitchDialog } from "./SwitchDialog";
 
 const OVERSCAN = 12;
+/** Pause before a hovered or focused commit's changes are asked for. */
+const HOVER_DELAY_MS = 150;
+/** Changed components named in a commit's tooltip. */
+const TOOLTIP_COMPONENTS = 8;
 
 function refEndpoint(ref: { kind: RefEntry["kind"]; refName: string }): Endpoint {
   return { kind: ref.kind, refName: ref.refName };
@@ -168,25 +175,82 @@ function RefChip({ label }: { label: RefLabelDto }) {
   );
 }
 
+/** Lines of a commit tooltip describing what it changed, once known. */
+function changeLines(entry: CommitChangesEntry | undefined): string[] {
+  if (!entry) return [];
+  if (entry.status === "loading") return [t.history.changesPending];
+  if (entry.status === "error") return [t.history.changesFailed(entry.error.message)];
+  const changes = entry.changes;
+  if (changes.unavailable) return [t.history.changesUnknown(changes.unavailable)];
+  const listed = changes.components
+    .slice(0, TOOLTIP_COMPONENTS)
+    .map((c) => `${t.architecture.badge[c.status]} ${c.qualifiedName} (${linesText(c.lines)})`);
+  const more = changes.total - listed.length;
+  return [
+    changes.total > 0 ? t.history.changeCount(changes.total) : t.history.noChanges,
+    t.history.changesAgainst(changes.parent ? changes.parent.slice(0, 7) : null),
+    ...listed,
+    more > 0 ? t.history.moreComponents(more) : "",
+  ];
+}
+
+function ChangeCount({ entry }: { entry: CommitChangesEntry | undefined }) {
+  if (!entry || entry.status === "loading") return null;
+  if (entry.status === "error" || entry.changes.unavailable) {
+    return (
+      <span className="change-count unknown" aria-label={t.history.changesUnknownShort}>
+        ?
+      </span>
+    );
+  }
+  return (
+    <span className="change-count" aria-label={t.history.changeCount(entry.changes.total)}>
+      {formatNumber(entry.changes.total)}
+    </span>
+  );
+}
+
 function CommitRow({
   row,
   graphWidth,
   top,
   onWorktree,
+  onDetails,
 }: {
   row: HistoryRowDto;
   graphWidth: number;
   top: number;
   onWorktree: (request: WorktreeRequest) => void;
+  onDetails: (commit: string) => void;
 }) {
   const endpoint: Endpoint = { kind: "commit", id: row.id };
   const handlers = useSelectHandlers(endpoint);
+  const sessionId = useMainStore((s) => s.session?.id);
+  const entry = useCommitChanges((s) => s.entries.get(row.id));
+  const request = useCommitChanges((s) => s.request);
+  const hover = useCommitChanges((s) => s.hover);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  // Hovering or focusing a row asks for its changes after a short pause, so
+  // moving the pointer across the list computes nothing. It never selects.
+  const enter = () => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      if (sessionId) request(sessionId, row.id);
+      hover(row.id);
+    }, HOVER_DELAY_MS);
+  };
+  const leave = () => {
+    window.clearTimeout(timer.current);
+    if (useCommitChanges.getState().hovered === row.id) hover(null);
+  };
   const author = row.author;
   const tooltip = [
     row.id,
     author ? t.history.author(author.name, formatGitTime(author.time, author.tzOffsetMinutes)) : "",
     row.isMerge ? t.history.mergeCommit : "",
     row.shallowBoundary ? t.history.shallowBoundary : "",
+    ...changeLines(entry),
     t.history.selectHelp,
   ]
     .filter(Boolean)
@@ -198,6 +262,10 @@ function CommitRow({
       role="button"
       tabIndex={0}
       title={tooltip}
+      onMouseEnter={enter}
+      onMouseLeave={leave}
+      onFocus={enter}
+      onBlur={leave}
       {...handlers}
     >
       <GraphCell row={row} width={graphWidth} />
@@ -206,8 +274,12 @@ function CommitRow({
         <RefChip key={label.refName} label={label} />
       ))}
       <AbMarkers endpoint={endpoint} />
+      <ChangeCount entry={entry} />
       <code className="short-hash">{row.shortId}</code>
       {author ? <span className="muted small commit-date">{formatDate(author.time * 1000)}</span> : null}
+      <RowButton label={t.history.details(row.shortId)} onClick={() => onDetails(row.id)}>
+        ⓘ
+      </RowButton>
       <RowButton label={t.worktrees.open(row.shortId)} onClick={() => onWorktree({ commit: row.id, label: row.shortId })}>
         ▣
       </RowButton>
@@ -247,6 +319,7 @@ export function HistoryPanel() {
   const [filter, setFilter] = useState("");
   const [switchTo, setSwitchTo] = useState<string | null>(null);
   const [worktree, setWorktree] = useState<WorktreeRequest | null>(null);
+  const [details, setDetails] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const commitsTop = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState({ top: 0, height: 600, offset: 0 });
@@ -356,7 +429,14 @@ export function HistoryPanel() {
       ) : null}
       <div ref={commitsTop} className="commit-list" style={{ height: total * ROW_HEIGHT }} role="list" aria-label={t.history.commits}>
         {rows.map(({ index, row }) => (
-          <CommitRow key={row.id} row={row} graphWidth={graphWidth} top={index * ROW_HEIGHT} onWorktree={setWorktree} />
+          <CommitRow
+            key={row.id}
+            row={row}
+            graphWidth={graphWidth}
+            top={index * ROW_HEIGHT}
+            onWorktree={setWorktree}
+            onDetails={setDetails}
+          />
         ))}
       </div>
       {switchTo ? (
@@ -369,6 +449,7 @@ export function HistoryPanel() {
           }}
         />
       ) : null}
+      {details ? <CommitDetailsDialog commit={details} onClose={() => setDetails(null)} /> : null}
       {worktree ? (
         <OpenWorktreeDialog commit={worktree.commit} label={worktree.label} onClose={() => setWorktree(null)} />
       ) : null}

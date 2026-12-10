@@ -100,6 +100,34 @@ export const enUS = {
     behind: (n: number) => `${n.toLocaleString(LOCALE)} behind`,
     upstreamGone: "Upstream gone",
     checkedOut: "Checked out",
+    changeCount: (n: number) => (n === 1 ? "1 changed component" : `${n.toLocaleString(LOCALE)} changed components`),
+    changesPending: "Changed components: being computed…",
+    changesUnknownShort: "Changed components unknown",
+    changesUnknown: (reason: string) => `Changed components: unknown. ${reason}`,
+    changesFailed: (message: string) => `Changed components could not be computed: ${message}`,
+    changesAgainst: (parent: string | null) =>
+      parent ? `Compared with the first parent, ${parent}.` : "A root commit, compared with an empty tree.",
+    moreComponents: (n: number) => `…and ${n.toLocaleString(LOCALE)} more`,
+    details: (shortId: string) => `Details of commit ${shortId}`,
+    detailsTitle: (shortId: string) => `Commit ${shortId}`,
+    fullId: "Commit",
+    committer: (name: string, time: string) => `Committed by ${name} · ${time}`,
+    parents: "Parents",
+    noParents: "None: this is a root commit.",
+    message: "Message",
+    changedTitle: "Changed components",
+    noChanges: "No component changed.",
+    notInDiagram: "Not in the current diagram",
+    listed: (listed: number, total: number) =>
+      `${listed.toLocaleString(LOCALE)} of ${total.toLocaleString(LOCALE)} are listed.`,
+    limited: "The comparison stopped at a size limit, so some changes may be missing.",
+    highlighted: (shortId: string, shown: number, missing: number, held: boolean) => {
+      const count = shown === 1 ? "1 component" : `${shown.toLocaleString(LOCALE)} components`;
+      const rest = missing > 0 ? `; ${missing.toLocaleString(LOCALE)} not in this diagram` : "";
+      return held
+        ? `${shortId} changed ${count} of this diagram${rest}. Clear the pin or focus to highlight them.`
+        : `Highlighting the ${count} of this diagram that ${shortId} changed${rest}.`;
+    },
   },
   switchBranch: {
     action: (name: string) => `Switch to branch ${name}…`,

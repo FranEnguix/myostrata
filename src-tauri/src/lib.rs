@@ -84,6 +84,7 @@ pub fn run() {
             app::commands::refresh_refs,
             app::commands::get_history_page,
             app::commands::get_commit_details,
+            app::commands::get_commit_changes,
             app::commands::set_selection,
             app::commands::compare_selection,
             app::commands::get_file_diff,

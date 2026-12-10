@@ -3,6 +3,7 @@
 pub mod about;
 pub mod accounts;
 pub mod commands;
+pub mod commit_changes;
 pub mod diagnostics;
 pub mod dto;
 pub mod editor;

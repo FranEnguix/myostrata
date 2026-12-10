@@ -7,6 +7,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { create } from "zustand";
 
 import { useArchitectureStore } from "../features/architecture/store";
+import { useCommitChanges } from "../features/git-history/commitChanges";
 import { t } from "../i18n/en-US";
 import { ipc } from "../services/ipc";
 import { selectionAffected } from "../services/live";
@@ -179,6 +180,7 @@ export const useMainStore = create<MainState>((set, get) => {
         const opened = await ipc.openRepository(path);
         compareRequest += 1;
         useArchitectureStore.getState().reset();
+        useCommitChanges.getState().reset();
         set({
           session: { id: opened.sessionId, repository: opened.repository, refs: opened.refs },
           selection: opened.selection,
@@ -200,6 +202,7 @@ export const useMainStore = create<MainState>((set, get) => {
       if (session && !(await confirmCloseCompareWindows())) return;
       compareRequest += 1;
       useArchitectureStore.getState().reset();
+      useCommitChanges.getState().reset();
       set({
         session: null,
         selection: null,

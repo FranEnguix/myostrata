@@ -10,6 +10,7 @@ import type { RefSnapshot } from "../../types/generated/RefSnapshot";
 import type { Settings } from "../../types/generated/Settings";
 import { ArchitectureDetails } from "./ArchitectureDetails";
 import { ArchitectureView } from "./ArchitectureView";
+import { useCommitChanges } from "../git-history/commitChanges";
 import { useArrangementStore } from "./arrangementStore";
 import { DEFAULT_FILTERS } from "./model";
 import { useArchitectureStore } from "./store";
@@ -84,6 +85,7 @@ beforeEach(() => {
   useArrangementStore.setState({ sessionId: null, positions: {}, moving: false, undo: null, error: null });
   useArchitectureStore.getState().reset();
   useArchitectureStore.setState({ filters: DEFAULT_FILTERS, presentation: "diagram" });
+  useCommitChanges.getState().reset();
 });
 
 describe("ArchitectureView", () => {
@@ -107,6 +109,50 @@ describe("ArchitectureView", () => {
     fireEvent.keyDown(canvas, { key: "Escape" });
     expect(useArchitectureStore.getState().pinned).toBeNull();
     expect(box(/^Audit/)).not.toHaveClass("faded");
+  });
+
+  it("highlights a hovered history commit's changes without replacing a pin", async () => {
+    await renderReady();
+    const commit = "c".repeat(40);
+    useCommitChanges.setState({
+      sessionId: "session-1",
+      hovered: commit,
+      entries: new Map([
+        [
+          commit,
+          {
+            status: "ready",
+            changes: {
+              commit,
+              parent: null,
+              components: [
+                { id: "b.py#class:Admin", target: "b.py#class:Admin", name: "Admin", qualifiedName: "Admin", kind: "class", path: "b.py", status: "added" },
+                { id: "c.py#class:Gone", target: "c.py#class:Gone", name: "Gone", qualifiedName: "Gone", kind: "class", path: "c.py", status: "added" },
+              ],
+              total: 2,
+              added: 2,
+              deleted: 0,
+              modified: 0,
+              unknown: 0,
+              limited: false,
+            },
+          },
+        ],
+      ]),
+    });
+    expect(await screen.findByText(/Highlighting the 1 component of this diagram that ccccccc changed; 1 not in this diagram/)).toBeInTheDocument();
+    expect(box(/^Admin/)).not.toHaveClass("faded");
+    expect(box(/^User/)).toHaveClass("faded");
+    expect(useMainStore.getState().selection).toBeNull();
+
+    // A pin keeps its own highlight; the commit is only described.
+    fireEvent.click(box(/^Audit/));
+    expect(box(/^User/)).toHaveClass("faded");
+    expect(box(/^Audit/)).not.toHaveClass("faded");
+    expect(screen.getByText(/Clear the pin or focus to highlight them/)).toBeInTheDocument();
+
+    act(() => useCommitChanges.getState().hover(null));
+    expect(screen.queryByText(/ccccccc/)).toBeNull();
   });
 
   it("clears the pin on a background click", async () => {

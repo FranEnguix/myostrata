@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, Manager, State, Window};
 
+use super::commit_changes::CommitChangesDto;
 use super::dto::*;
 use super::file_diff::file_diff;
 use super::session::{ArchitectureProgress, RepoSession};
@@ -607,6 +608,21 @@ pub async fn get_commit_details(
         message: commit.message.clone(),
         shallow_boundary: shallow,
     })
+}
+
+/// What a commit changed in the architecture against its first parent, for
+/// the history panel. Computed when asked for and kept per commit.
+#[tauri::command]
+pub async fn get_commit_changes(
+    window: Window,
+    state: State<'_, AppState>,
+    session_id: String,
+    commit_id: ObjectId,
+) -> AppResult<CommitChangesDto> {
+    require_main(&window)?;
+    let session = state.session(&session_id).await?;
+    let cancel = session.cancel.child_token();
+    Ok((*session.commit_changes(&commit_id, &cancel).await?).clone())
 }
 
 #[tauri::command]

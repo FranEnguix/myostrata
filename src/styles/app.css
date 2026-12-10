@@ -2644,3 +2644,68 @@ textarea {
 .export-facts p {
   margin: 4px 0;
 }
+
+/* History: changed components of a commit. */
+.change-count {
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--modified-fill);
+  color: var(--modified-text);
+  font-size: var(--font-size-small);
+  text-align: center;
+}
+
+.change-count.unknown {
+  background: none;
+  border: 1px dashed currentColor;
+  color: var(--text-secondary);
+}
+
+.commit-highlight {
+  margin: 0;
+}
+
+.commit-details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0 0 12px;
+}
+
+.commit-details dd {
+  margin: 0;
+  grid-column: 2;
+}
+
+.commit-details dd .short-hash + .short-hash {
+  margin-left: 8px;
+}
+
+.commit-message {
+  margin: 0;
+  max-height: 16em;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+}
+
+.commit-components {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  max-height: 18em;
+  overflow: auto;
+}
+
+.commit-components li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.commit-components .component-name {
+  overflow-wrap: anywhere;
+}

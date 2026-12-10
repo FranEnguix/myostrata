@@ -14,6 +14,7 @@ import type { HeatMetric } from "../../types/generated/HeatMetric";
 import type { RelationshipKind } from "../../types/generated/RelationshipKind";
 import type { SourceLanguage } from "../../types/generated/SourceLanguage";
 import { ExportDialog, type ExportSource } from "../export/ExportDialog";
+import { hoveredChanges, matchDiagram, useCommitChanges } from "../git-history/commitChanges";
 import { DiagramLayers, DiagramMarkers } from "./DiagramLayers";
 import { applyArrangement, movable, savedPosition, type Arrangement } from "./arrange";
 import { useArrangementStore } from "./arrangementStore";
@@ -24,6 +25,7 @@ import { groupTree } from "./search";
 import {
   describe,
   highlightOf,
+  nodesHighlight,
   pinnedTarget,
   sameTarget,
   targetOf,
@@ -710,7 +712,23 @@ export function ArchitectureView() {
     [pinnedOn, pinnedMember],
   );
   const focusTarget = hover ?? pinnedOn;
-  const highlight = useMemo(() => highlightOf(layout, focusTarget), [layout, focusTarget]);
+  // A hovered history commit highlights its changes, unless the diagram has
+  // its own hover, pin or focus, which it never replaces.
+  const commitChanges = useCommitChanges(hoveredChanges);
+  const commitMatch = useMemo(
+    () => (commitChanges && diagram ? matchDiagram(diagram, commitChanges) : null),
+    [commitChanges, diagram],
+  );
+  const commitHeld = focusTarget !== null || focus !== null;
+  const highlight = useMemo(
+    () =>
+      focusTarget
+        ? highlightOf(layout, focusTarget)
+        : commitMatch && !commitHeld
+          ? nodesHighlight(layout, commitMatch.nodes)
+          : null,
+    [layout, focusTarget, commitMatch, commitHeld],
+  );
   const heat: Heat | null = useMemo(
     () =>
       heatOn && layout
@@ -773,6 +791,16 @@ export function ArchitectureView() {
         onFit={fitAll}
         onExport={layout && !empty && diagram ? openExport : null}
       />
+      {commitChanges && commitMatch ? (
+        <p className="banner info commit-highlight" role="status">
+          {t.history.highlighted(
+            commitChanges.commit.slice(0, 7),
+            commitMatch.nodes.size,
+            commitMatch.unmatched.length + Math.max(0, commitChanges.total - commitChanges.components.length),
+            commitHeld,
+          )}
+        </p>
+      ) : null}
       <ArchitectureBanners
         diagram={diagram}
         layout={layout}

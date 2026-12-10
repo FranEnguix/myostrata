@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { describe as describeTarget, highlightOf, pinnedTarget, targetOf } from "./interaction";
+import { describe as describeTarget, highlightOf, nodesHighlight, pinnedTarget, targetOf } from "./interaction";
 import { layoutDiagram } from "./layout";
 import type { TextMeasure } from "./measure";
 import { DEFAULT_FILTERS, visibleGraph } from "./model";
@@ -75,6 +75,16 @@ describe("highlightOf", () => {
     const association = layout.edges.find((e) => e.edge.kind === "association");
     const highlight = highlightOf(layout, { type: "edge", id: association?.edge.id ?? "" });
     expect([...(highlight?.nodes ?? [])].sort()).toEqual(["b.py#class:Admin", "b.py#class:Audit"]);
+  });
+
+  it("keeps the boxes of a set of declarations and the relationships between them", async () => {
+    const layout = await arrange();
+    // A function drawn as a row highlights its module's box.
+    const highlight = nodesHighlight(layout, new Set(["a.py#fn:make", "a.py#class:User", "gone"]));
+    expect([...(highlight?.nodes ?? [])].sort()).toEqual(["a.py#", "a.py#class:User"]);
+    expect([...(highlight?.edges ?? [])].length).toBe(1);
+    expect(nodesHighlight(layout, new Set(["gone"]))).toBeNull();
+    expect(nodesHighlight(layout, new Set())).toBeNull();
   });
 
   it("does not fade anything for groups or nothing", async () => {

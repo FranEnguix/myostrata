@@ -7,6 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { AccountsDto } from "../types/generated/AccountsDto";
 import type { AppError } from "../types/generated/AppError";
 import type { ArchitectureDiagram } from "../types/generated/ArchitectureDiagram";
+import type { CommitChangesDto } from "../types/generated/CommitChangesDto";
 import type { CommitDetailsDto } from "../types/generated/CommitDetailsDto";
 import type { CompareWindowDto } from "../types/generated/CompareWindowDto";
 import type { CompareWindowSummary } from "../types/generated/CompareWindowSummary";
@@ -120,6 +121,9 @@ export const ipc = {
     call<HistoryPageDto>("get_history_page", { sessionId, offset, limit }),
   getCommitDetails: (sessionId: string, commitId: ObjectId) =>
     call<CommitDetailsDto>("get_commit_details", { sessionId, commitId }),
+  /** What a commit changed in the architecture against its first parent. */
+  getCommitChanges: (sessionId: string, commitId: ObjectId) =>
+    call<CommitChangesDto>("get_commit_changes", { sessionId, commitId }),
   setSelection: (sessionId: string, selection: Selection) =>
     call<SelectionDto>("set_selection", { sessionId, selection }),
   compareSelection: (sessionId: string) => call<ComparisonDto>("compare_selection", { sessionId }),
