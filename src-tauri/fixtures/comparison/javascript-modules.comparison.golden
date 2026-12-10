@@ -1,0 +1,16 @@
+symbol Modified src/cart.js# -> src/cart.js# by Identity structural edges +1 -0 +0 -0
+symbol Modified src/cart.js#class:Cart -> src/cart.js#class:Cart by Identity edges +1 -0 +6 -1
+  member Modified constructor:constructor -> constructor:constructor +1 -0
+  member Modified fn:summary -> fn:summary +1 -1
+  member Added - -> fn:count +3 -0
+symbol Modified src/format.js# -> src/format.js# by Identity +5 -5
+symbol Modified src/format.js#fn:formatPrice -> src/format.js#fn:formatMoney by Similarity 98% renamed +2 -2
+symbol Added - -> src/format.js#fn:noun edges +2 -0 +3 -0
+symbol Deleted src/format.js#fn:plural -> - +0 -3
+symbol Unchanged src/legacy.js# -> src/legacy.js# by Identity +0 -0
+symbol Unchanged src/legacy.js#fn:oldTotal -> src/legacy.js#fn:oldTotal by Identity +0 -0
+edge Unchanged dependency|src/cart.js#class:Cart|src/format.js#fn:formatPrice| -> dependency|src/cart.js#class:Cart|src/format.js#fn:formatMoney|
+edge Added - -> dependency|src/cart.js#class:Cart|src/format.js#fn:noun|
+edge Unchanged dependency|src/cart.js#|src/format.js#fn:formatPrice| -> dependency|src/cart.js#|src/format.js#fn:formatMoney|
+edge Added - -> dependency|src/cart.js#|src/format.js#fn:noun|
+totals ComparisonTotals { added: 1, deleted: 1, modified: 4, unchanged: 2, relocated: 0, unknown: 0, renamed: 1, moved: 0, members_changed: 3, edges_added: 2, edges_removed: 0, edges_unknown: 0 }

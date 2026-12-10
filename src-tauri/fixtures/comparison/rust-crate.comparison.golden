@@ -1,0 +1,21 @@
+symbol Relocated src/describe.rs# -> src/display.rs# by Relocation renamed moved +0 -0
+symbol Unchanged src/lib.rs# -> src/lib.rs# by Identity +0 -0
+symbol Modified src/report.rs# -> src/report.rs# by Identity +1 -1
+symbol Relocated src/report.rs#fn:summary_line -> src/report.rs#fn:overview_line by Fingerprint 100% renamed +1 -1
+symbol Modified src/store.rs# -> src/store.rs# by Identity +0 -3
+symbol Deleted src/store.rs#fn:legacy_count -> - edges +0 -1 +0 -3
+symbol Modified src/store.rs#struct:Item -> src/store.rs#struct:Item by Identity edges +1 -0 +1 -0
+symbol Added - -> src/store.rs#struct:Shelf edges +1 -0 +5 -0
+symbol Modified src/store.rs#struct:Store -> src/store.rs#struct:Store by Identity edges +0 -1 +4 -0
+  member Added - -> fn:is_empty +3 -0
+symbol Modified src/store.rs#trait:Describe -> src/store.rs#trait:Describe by Identity +1 -1
+edge Removed dependency|src/store.rs#fn:legacy_count|src/store.rs#struct:Store| -> -
+edge Added - -> association|src/store.rs#struct:Shelf|src/store.rs#struct:Item|items
+edge Unchanged association|src/store.rs#struct:Store|src/store.rs#struct:Item|items -> association|src/store.rs#struct:Store|src/store.rs#struct:Item|items
+edge Unchanged dependency|src/describe.rs#|src/store.rs#struct:Item| -> dependency|src/display.rs#|src/store.rs#struct:Item|
+edge Unchanged dependency|src/describe.rs#|src/store.rs#trait:Describe| -> dependency|src/display.rs#|src/store.rs#trait:Describe|
+edge Unchanged dependency|src/report.rs#fn:summary_line|src/store.rs#struct:Store| -> dependency|src/report.rs#fn:overview_line|src/store.rs#struct:Store|
+edge Unchanged dependency|src/report.rs#|src/store.rs#struct:Store| -> dependency|src/report.rs#|src/store.rs#struct:Store|
+edge Unchanged dependency|src/store.rs#struct:Store|src/store.rs#struct:Item| -> dependency|src/store.rs#struct:Store|src/store.rs#struct:Item|
+edge Unchanged realization|src/store.rs#struct:Item|src/store.rs#trait:Describe| -> realization|src/store.rs#struct:Item|src/store.rs#trait:Describe|
+totals ComparisonTotals { added: 1, deleted: 1, modified: 5, unchanged: 1, relocated: 2, unknown: 0, renamed: 2, moved: 1, members_changed: 1, edges_added: 1, edges_removed: 1, edges_unknown: 0 }

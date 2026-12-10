@@ -414,7 +414,7 @@ fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/analysis")
 }
 
-fn compare(name: &str, golden_path: &std::path::Path, rendered: &str) {
+pub(crate) fn compare(name: &str, golden_path: &std::path::Path, rendered: &str) {
     if std::env::var_os("MYOSTRATA_UPDATE_GOLDENS").is_some() {
         std::fs::write(golden_path, rendered).expect("golden written");
         return;
@@ -447,7 +447,7 @@ fn check(relative: &str) {
 }
 
 /// Every file under `dir`, as `/`-separated paths relative to `base`, sorted.
-fn walk(base: &std::path::Path, dir: &std::path::Path, out: &mut Vec<String>) {
+pub(crate) fn walk(base: &std::path::Path, dir: &std::path::Path, out: &mut Vec<String>) {
     let mut entries: Vec<_> = std::fs::read_dir(dir)
         .expect("fixture directory")
         .map(|e| e.expect("entry").path())

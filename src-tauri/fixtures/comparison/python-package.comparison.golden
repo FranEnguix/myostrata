@@ -1,0 +1,24 @@
+symbol Unchanged shop/__init__.py# -> shop/__init__.py# by Identity +0 -0
+symbol Modified shop/billing.py# -> shop/billing.py# by Identity edges +0 -1 +0 -6
+symbol Unchanged shop/billing.py#fn:tax_rate -> shop/billing.py#fn:tax_rate by Identity +0 -0
+symbol Added - -> shop/invoices.py# edges +1 -0 +6 -0
+symbol Relocated shop/billing.py#fn:invoice_total -> shop/invoices.py#fn:invoice_total by Name moved +0 -0
+symbol Unchanged shop/models.py# -> shop/models.py# by Identity +0 -0
+symbol Modified shop/models.py#class:Basket -> shop/models.py#class:Basket by Identity edges +1 -1 +3 -0
+  member Added - -> fn:clear +2 -0
+symbol Unchanged shop/models.py#class:Priced -> shop/models.py#class:Priced by Identity +0 -0
+symbol Modified shop/models.py#class:Product -> shop/models.py#class:Product by Identity +1 -1
+edge Removed dependency|shop/billing.py#|shop/models.py#class:Basket| -> -
+edge Unchanged association|shop/models.py#class:Basket|shop/models.py#class:Product|items -> association|shop/models.py#class:Basket|shop/models.py#class:Product|items
+edge Unchanged dependency|shop/__init__.py#|shop/models.py#class:Basket| -> dependency|shop/__init__.py#|shop/models.py#class:Basket|
+edge Unchanged dependency|shop/__init__.py#|shop/models.py#class:Product| -> dependency|shop/__init__.py#|shop/models.py#class:Product|
+edge Unchanged dependency|shop/billing.py#fn:invoice_total|shop/models.py#class:Basket| -> dependency|shop/invoices.py#fn:invoice_total|shop/models.py#class:Basket|
+edge Added - -> dependency|shop/invoices.py#|shop/models.py#class:Basket|
+edge Unchanged dependency|shop/models.py#class:Basket|shop/models.py#class:Product| -> dependency|shop/models.py#class:Basket|shop/models.py#class:Product|
+edge Unchanged dependency|shop/models.py#class:Product|external:python:dataclasses/dataclass| -> dependency|shop/models.py#class:Product|external:python:dataclasses/dataclass|
+edge Unchanged dependency|shop/models.py#|external:python:dataclasses/dataclass| -> dependency|shop/models.py#|external:python:dataclasses/dataclass|
+edge Unchanged dependency|shop/models.py#|external:python:typing/Protocol| -> dependency|shop/models.py#|external:python:typing/Protocol|
+edge Unchanged generalization|shop/models.py#class:Priced|external:python:typing/Protocol| -> generalization|shop/models.py#class:Priced|external:python:typing/Protocol|
+external Unchanged external:python:dataclasses/dataclass
+external Unchanged external:python:typing/Protocol
+totals ComparisonTotals { added: 1, deleted: 0, modified: 3, unchanged: 4, relocated: 1, unknown: 0, renamed: 0, moved: 1, members_changed: 1, edges_added: 1, edges_removed: 1, edges_unknown: 0 }

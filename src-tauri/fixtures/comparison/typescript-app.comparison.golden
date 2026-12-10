@@ -1,0 +1,18 @@
+symbol Unchanged src/model.ts# -> src/model.ts# by Identity +0 -0
+symbol Modified src/model.ts#class:Circle -> src/model.ts#class:Circle by Identity +4 -0
+  member Added - -> fn:perimeter +3 -0
+symbol Modified src/model.ts#interface:Shape -> src/model.ts#interface:Shape by Identity edges +0 -1 +1 -0
+symbol Unchanged src/pending.ts# -> src/pending.ts# by Identity partial +0 -0
+symbol Modified src/pending.ts#class:Pending -> src/pending.ts#class:Pending by Identity partial +1 -1
+  member Modified field:value -> field:value +1 -1
+symbol Unchanged src/pending.ts#fn:settle -> src/pending.ts#fn:settle by Identity +0 -0
+symbol Added - -> src/square.ts# +0 -0
+symbol Modified src/model.ts#class:Square -> src/square.ts#class:Square by Name moved edges +0 -1 +1 -1
+symbol Unchanged src/view.tsx# -> src/view.tsx# by Identity +0 -0
+symbol Unchanged src/view.tsx#fn:ShapeArea -> src/view.tsx#fn:ShapeArea by Identity +0 -0
+edge Removed realization|src/model.ts#class:Square|src/model.ts#interface:Shape| -> -
+edge Unchanged dependency|src/pending.ts#fn:settle|src/pending.ts#class:Pending| -> dependency|src/pending.ts#fn:settle|src/pending.ts#class:Pending|
+edge Unchanged dependency|src/view.tsx#fn:ShapeArea|src/model.ts#interface:Shape| -> dependency|src/view.tsx#fn:ShapeArea|src/model.ts#interface:Shape|
+edge Unchanged dependency|src/view.tsx#|src/model.ts#interface:Shape| -> dependency|src/view.tsx#|src/model.ts#interface:Shape|
+edge Unchanged realization|src/model.ts#class:Circle|src/model.ts#interface:Shape| -> realization|src/model.ts#class:Circle|src/model.ts#interface:Shape|
+totals ComparisonTotals { added: 1, deleted: 0, modified: 4, unchanged: 5, relocated: 0, unknown: 0, renamed: 0, moved: 1, members_changed: 2, edges_added: 0, edges_removed: 1, edges_unknown: 0 }

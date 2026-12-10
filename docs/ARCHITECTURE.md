@@ -544,5 +544,14 @@ sent: the dialog still tells the user to read it before sharing.
   (`projects/<name>.architecture.golden`). To accept an intended change, run
   `MYOSTRATA_UPDATE_GOLDENS=1 cargo test analysis::golden` and review the diff
   of the golden files before committing.
+- Matching golden tests compare the `base` and `target` projects of each
+  fixture in `src-tauri/fixtures/comparison` (with the file renames listed
+  in its `renames.txt`) and check every pairing, its strategy, flags, line
+  counts, members, relationships and totals against
+  `<name>.comparison.golden`. One fixture per language covers comment-only
+  edits, renames matched by fingerprint and by similarity, a rename too
+  small to match, moves between files, renamed files, added and removed
+  relationships, and a parse error. Update them with
+  `MYOSTRATA_UPDATE_GOLDENS=1 cargo test comparison::golden`, the same way.
 - `npm test` runs frontend unit tests with Vitest and Testing Library.
 - `npm run check` runs typecheck, lint and frontend tests.

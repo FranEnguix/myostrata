@@ -4,6 +4,8 @@ pub mod architecture;
 pub mod diagram;
 pub mod files;
 #[cfg(test)]
+mod golden;
+#[cfg(test)]
 mod testing;
 pub mod tokens;
 

@@ -45,7 +45,7 @@ recorded manual evidence), `blocked` (with the reason).
 | File pairing and rename detection | done | the file comparison's pairs (same path, identical content, similar content) relocate the declarations of renamed files |
 | Symbol matching (exact, semantic, structural fingerprint) | done | identity, relocation, qualified name (signature first for overloads), name, exact fingerprint, bounded local token similarity; one-to-one and deterministic |
 | Status, edge comparison and counts | done | symbol, member, relationship and external statuses with renamed, moved, structural, relocated and unknown states, line counts, totals and group summaries without double counting; the combined diagram is computed once per generation and served over IPC with progress events |
-| Golden language fixtures | in progress | extraction goldens for each language and a multi-file resolution project per language; matching covered by unit and repository tests, matching goldens pending |
+| Golden language fixtures | done | extraction goldens for each language, a multi-file resolution project per language, and a matching golden per language (`fixtures/comparison`: comment-only edits, renames by fingerprint and similarity, moves, renamed files, relationship changes, parse errors) |
 
 ## Phase 4 — Interactive UML
 

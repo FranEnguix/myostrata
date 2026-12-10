@@ -14,7 +14,7 @@ pub mod snapshot;
 mod syntax;
 
 #[cfg(test)]
-mod golden;
+pub(crate) mod golden;
 
 use model::{AnalysisStatus, Diagnostic, DiagnosticCode, FileModel};
 use parse::Grammar;
