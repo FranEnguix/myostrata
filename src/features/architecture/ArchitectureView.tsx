@@ -126,6 +126,12 @@ export function ArchitectureView() {
     if (current.showExternals !== showExternals) setFilters({ showExternals });
   }, [showExternals]);
 
+  // The visible budget follows the remembered setting.
+  const visibleBudget = settings?.visibleBudget;
+  useEffect(() => {
+    if (visibleBudget !== undefined) useArchitectureStore.getState().setBudget(visibleBudget);
+  }, [visibleBudget]);
+
   // Ask for the diagram of the comparison on display.
   useEffect(() => {
     if (sessionId === null || comparisonId === null) return;

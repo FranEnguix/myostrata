@@ -281,6 +281,7 @@ describe("Settings → other sections", () => {
     heatMetric: "changedLines",
     diskCacheEnabled: true,
     diskCacheMib: 512,
+    visibleBudget: 1000,
     recentRepositories: ["/a", "/b"],
     updateChecks: false,
     panels: { leftWidth: 500, rightWidth: 600, leftCollapsed: true, rightCollapsed: false },
@@ -363,6 +364,8 @@ describe("Settings → other sections", () => {
     expect(screen.getByText(/256 MiB of file contents and 384 MiB of analysis results/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Disk cache size"), { target: { value: "1024" } });
     expect(settings()?.diskCacheMib).toBe(1024);
+    fireEvent.change(screen.getByLabelText("Most components drawn at once"), { target: { value: "2000" } });
+    expect(settings()?.visibleBudget).toBe(2000);
     fireEvent.click(screen.getByRole("button", { name: "Clear the disk cache" }));
     expect(await screen.findByText("The disk cache was cleared.")).toBeInTheDocument();
     // The reload runs in an effect after the message renders.

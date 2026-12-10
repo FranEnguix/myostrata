@@ -263,6 +263,10 @@ export const enUS = {
     cacheSize: "Disk cache size",
     mebibytes: (value: number) => (value >= 1024 ? `${value / 1024} GiB` : `${value} MiB`),
     used: (size: string) => `In use: ${size}`,
+    visibleBudget: "Most components drawn at once",
+    visibleBudgetHint:
+      "When a diagram has more, groups are collapsed until it fits, and the diagram says so. Nothing is left out: expand a group to see what it holds. Higher values draw more detail but can make panning and zooming slower.",
+    components: (count: number) => count.toLocaleString(LOCALE),
     location: "Folder",
     clear: "Clear the disk cache",
     cleared: "The disk cache was cleared.",

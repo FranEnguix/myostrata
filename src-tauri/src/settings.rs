@@ -98,6 +98,11 @@ impl Default for EditorSettings {
     }
 }
 
+/// The visible-component budget: its default and the range it is kept in,
+/// below which diagrams say little and above which drawing slows down.
+const DEFAULT_VISIBLE_BUDGET: u32 = 1000;
+const MIN_VISIBLE_BUDGET: u32 = 200;
+const MAX_VISIBLE_BUDGET: u32 = 5000;
 /// Most editor arguments kept, and longest one.
 const MAX_EDITOR_ARGUMENTS: usize = 32;
 const MAX_EDITOR_TEXT: usize = 4096;
@@ -125,6 +130,8 @@ pub struct Settings {
     pub code_font_size: u32,
     pub disk_cache_enabled: bool,
     pub disk_cache_mib: u32,
+    /// Most components drawn at once; further groups collapse to meet it.
+    pub visible_budget: u32,
     pub update_checks: bool,
     pub panels: PanelSettings,
     /// The explanation of temporary worktrees was shown and accepted.
@@ -156,6 +163,7 @@ impl Default for Settings {
             code_font_size: 12,
             disk_cache_enabled: true,
             disk_cache_mib: 512,
+            visible_budget: DEFAULT_VISIBLE_BUDGET,
             update_checks: false,
             panels: PanelSettings::default(),
             worktree_intro_seen: false,
@@ -176,6 +184,9 @@ impl Settings {
         };
         self.code_font_size = self.code_font_size.clamp(9, 24);
         self.disk_cache_mib = self.disk_cache_mib.clamp(16, 8192);
+        self.visible_budget = self
+            .visible_budget
+            .clamp(MIN_VISIBLE_BUDGET, MAX_VISIBLE_BUDGET);
         let usable = |text: &String| text.len() <= MAX_EDITOR_TEXT && !text.contains('\0');
         if !usable(&self.editor.executable) {
             self.editor.executable.clear();
@@ -347,6 +358,7 @@ mod tests {
         let mut settings = Settings {
             ui_scale: f32::NAN,
             code_font_size: 400,
+            visible_budget: 1_000_000,
             ..Settings::default()
         };
         for i in 0..20 {
@@ -355,6 +367,13 @@ mod tests {
         let clean = settings.sanitized();
         assert!((clean.ui_scale - 1.0).abs() < f32::EPSILON);
         assert_eq!(clean.code_font_size, 24);
+        assert_eq!(clean.visible_budget, MAX_VISIBLE_BUDGET);
+        let low = Settings {
+            visible_budget: 0,
+            ..Settings::default()
+        };
+        assert_eq!(low.sanitized().visible_budget, MIN_VISIBLE_BUDGET);
+        assert_eq!(Settings::default().visible_budget, DEFAULT_VISIBLE_BUDGET);
         assert_eq!(clean.recent_repositories.len(), MAX_RECENT);
         let mut again = clean.clone();
         again.remember_repository("/r5");

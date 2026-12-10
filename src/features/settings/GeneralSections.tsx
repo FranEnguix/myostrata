@@ -15,6 +15,7 @@ import { DiagnosticDialog } from "./DiagnosticDialog";
 const THEMES: ThemePreference[] = ["system", "light", "dark"];
 const SCALES = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 const CACHE_SIZES = [128, 256, 512, 1024, 2048, 4096, 8192];
+const BUDGETS = [250, 500, 1000, 2000, 3000, 5000];
 const HEAT_METRICS: HeatMetric[] = ["changedLines", "changedMembers", "changedRelations"];
 
 /** A value list that always contains `current`, even one set by hand in the settings file. */
@@ -350,6 +351,24 @@ export function PerformanceSection() {
             ))}
           </select>
         </div>
+        <div className="settings-form">
+          <label htmlFor={`${ids}-budget`}>{t.performance.visibleBudget}</label>
+          <select
+            id={`${ids}-budget`}
+            value={String(settings.visibleBudget)}
+            aria-describedby={`${ids}-budget-hint`}
+            onChange={(e) => void updateSettings({ visibleBudget: Number(e.target.value) })}
+          >
+            {withCurrent(BUDGETS, settings.visibleBudget).map((budget) => (
+              <option key={budget} value={String(budget)}>
+                {t.performance.components(budget)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <p id={`${ids}-budget-hint`} className="hint">
+          {t.performance.visibleBudgetHint}
+        </p>
         {info ? (
           <>
             <p>{t.performance.used(t.common.size(info.cacheUsedBytes))}</p>

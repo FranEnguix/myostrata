@@ -14,7 +14,11 @@ uiScale: number, recentRepositories: Array<string>, automaticUpdates: boolean, h
  * Fades elements unrelated to the hovered, pinned or focused one less,
  * keeping them readable.
  */
-reduceDimming: boolean, highlightFrozenFrames: boolean, compareView: CompareViewMode, wordWrap: boolean, synchronizedScroll: boolean, codeFontSize: number, diskCacheEnabled: boolean, diskCacheMib: number, updateChecks: boolean, panels: PanelSettings, 
+reduceDimming: boolean, highlightFrozenFrames: boolean, compareView: CompareViewMode, wordWrap: boolean, synchronizedScroll: boolean, codeFontSize: number, diskCacheEnabled: boolean, diskCacheMib: number, 
+/**
+ * Most components drawn at once; further groups collapse to meet it.
+ */
+visibleBudget: number, updateChecks: boolean, panels: PanelSettings, 
 /**
  * The explanation of temporary worktrees was shown and accepted.
  */

@@ -27,8 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   declaration and says which filter it changed; Go to group; dependency neighborhoods by direction
   and depth; a details panel with related declarations; an accessible outline tree.
 - Pan, zoom and fit, semantic zoom with overview and member levels, collapsible groups and a
-  visible-component budget; automatic layout in the background, with layout checks, and manual
-  arrangement saved per repository outside the project.
+  visible-component budget (1,000 by default, adjustable in Performance settings); automatic
+  layout in the background, with layout checks, and manual arrangement saved per repository
+  outside the project.
 - Heat map by changed lines, members or relationships, with a legend.
 - Changed files view with added, deleted, modified, moved and mode-changed files, line counts and an
   inline side-by-side diff that keeps exact line endings.

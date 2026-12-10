@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ipc } from "../../services/ipc";
 import type { ArchitectureDiagram } from "../../types/generated/ArchitectureDiagram";
-import { DEFAULT_FILTERS } from "./model";
+import { DEFAULT_FILTERS, DEFAULT_VISIBLE_BUDGET } from "./model";
 import { useArchitectureStore } from "./store";
 import { diagram, group, node } from "./testDiagram";
 
@@ -27,7 +27,7 @@ function deferred() {
 beforeEach(() => {
   getArchitecture.mockReset();
   useArchitectureStore.getState().reset();
-  useArchitectureStore.setState({ filters: DEFAULT_FILTERS });
+  useArchitectureStore.setState({ filters: DEFAULT_FILTERS, budget: DEFAULT_VISIBLE_BUDGET });
 });
 
 describe("architecture store", () => {
@@ -116,6 +116,26 @@ describe("architecture store", () => {
     expect([...(useArchitectureStore.getState().collapsed ?? [])]).toEqual(["p2"]);
     useArchitectureStore.getState().dismissBudgetNotice();
     expect(useArchitectureStore.getState().budgetNotice).toBeNull();
+  });
+
+  it("collapses more groups when the budget is lowered, and says so", async () => {
+    const big = diagram({
+      groups: [group("p1"), group("p2")],
+      nodes: [
+        node("a", { group: "p1" }),
+        node("b", { group: "p1" }),
+        node("c", { group: "p2" }),
+        node("d", { group: "p2" }),
+      ],
+    });
+    getArchitecture.mockResolvedValueOnce(big);
+    await useArchitectureStore.getState().request("s", 1);
+    expect(useArchitectureStore.getState().collapsed?.size).toBe(0);
+    useArchitectureStore.getState().setBudget(3);
+    const state = useArchitectureStore.getState();
+    expect(state.budget).toBe(3);
+    expect(state.collapsed?.size).toBe(1);
+    expect(state.budgetNotice).toBe(1);
   });
 
   it("goes to a group by expanding it and its ancestors", async () => {

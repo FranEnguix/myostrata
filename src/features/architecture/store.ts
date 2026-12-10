@@ -90,6 +90,8 @@ interface ArchitectureState {
   dismissRevealNotice: () => void;
   dismissPinNotice: () => void;
   dismissBudgetNotice: () => void;
+  /** Changes the budget; a lower one collapses more groups and says so. */
+  setBudget: (budget: number) => void;
   setLevelLock: (locked: boolean) => void;
   saveViewport: (viewport: Transform) => void;
   /** Focuses a declaration's dependencies: pins it and expands the groups around it. */
@@ -292,6 +294,13 @@ export const useArchitectureStore = create<ArchitectureState>((set, get) => {
 
     dismissBudgetNotice() {
       set({ budgetNotice: null });
+    },
+
+    setBudget(budget) {
+      if (!Number.isFinite(budget) || budget < 1 || budget === get().budget) return;
+      set({ budget });
+      const { collapsed } = get();
+      if (collapsed !== null) collapse(collapsed, new Set());
     },
 
     setLevelLock(locked) {
