@@ -40,6 +40,7 @@ function Update({ update }: { update: RefUpdate }) {
 export function FetchDialog({ onClose }: { onClose: () => void }) {
   const sessionId = useMainStore((s) => s.session?.id);
   const refresh = useMainStore((s) => s.refresh);
+  const recordFetch = useMainStore((s) => s.recordFetch);
   const openSettings = useMainStore((s) => s.openSettings);
   const [remotes, setRemotes] = useState<RemoteDto[]>([]);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -71,9 +72,12 @@ export function FetchDialog({ onClose }: { onClose: () => void }) {
     try {
       const result = await ipc.fetchRemote(sessionId, chosen);
       setState({ phase: "done", result });
+      recordFetch(chosen, true);
       await refresh();
     } catch (error) {
-      setState({ phase: "ready", error: toAppError(error) });
+      const failure = toAppError(error);
+      setState({ phase: "ready", error: failure });
+      if (failure.code !== "CANCELLED") recordFetch(chosen, false);
     }
   };
 

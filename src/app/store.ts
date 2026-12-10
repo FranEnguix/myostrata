@@ -52,6 +52,14 @@ export interface SessionInfo {
   refs: RefSnapshot;
 }
 
+/** The outcome of fetches made in this session, for the toolbar. */
+export interface FetchStatus {
+  /** When a fetch last succeeded, in milliseconds since the epoch. */
+  succeededAt: number | null;
+  /** The remote of the last attempt, when it failed. */
+  failedRemote: string | null;
+}
+
 export interface HistoryState {
   total: number | null;
   rows: Map<number, HistoryRowDto>;
@@ -64,6 +72,9 @@ interface MainState {
   fatalError: AppError | null;
   settings: Settings | null;
   notice: string | null;
+  fetchStatus: FetchStatus;
+  /** Records a finished fetch; a stopped fetch is not recorded. */
+  recordFetch: (remote: string, succeeded: boolean) => void;
   openError: AppError | null;
   opening: boolean;
   session: SessionInfo | null;
@@ -125,6 +136,7 @@ export const useMainStore = create<MainState>((set, get) => {
     fatalError: null,
     settings: null,
     notice: null,
+    fetchStatus: { succeededAt: null, failedRemote: null },
     openError: null,
     opening: false,
     session: null,
@@ -182,6 +194,7 @@ export const useMainStore = create<MainState>((set, get) => {
         useArchitectureStore.getState().reset();
         useCommitChanges.getState().reset();
         set({
+          fetchStatus: { succeededAt: null, failedRemote: null },
           session: { id: opened.sessionId, repository: opened.repository, refs: opened.refs },
           selection: opened.selection,
           comparison: { status: "idle" },
@@ -195,6 +208,14 @@ export const useMainStore = create<MainState>((set, get) => {
       } catch (error) {
         set({ opening: false, openError: error as AppError });
       }
+    },
+
+    recordFetch(remote, succeeded) {
+      set((s) => ({
+        fetchStatus: succeeded
+          ? { succeededAt: Date.now(), failedRemote: null }
+          : { succeededAt: s.fetchStatus.succeededAt, failedRemote: remote },
+      }));
     },
 
     async closeRepository() {

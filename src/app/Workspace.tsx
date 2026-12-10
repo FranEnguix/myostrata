@@ -191,6 +191,7 @@ export function Workspace() {
         <button type="button" onClick={() => setFetchOpen(true)} title={t.fetch.toolbarHint}>
           {t.fetch.toolbar}
         </button>
+        <FetchStatusText />
         <button type="button" onClick={() => setWorktreesOpen(true)} title={t.worktrees.toolbarHint}>
           {t.worktrees.toolbar}
         </button>
@@ -292,6 +293,24 @@ export function Workspace() {
 }
 
 /** Whether the window follows the repository, and how. */
+/** When a fetch last succeeded in this session, or that the last one failed. */
+function FetchStatusText() {
+  const status = useMainStore((s) => s.fetchStatus);
+  if (status.failedRemote !== null) {
+    return (
+      <span className="fetch-status failed small" role="status" title={t.fetch.lastHint}>
+        {t.fetch.lastFailed(status.failedRemote)}
+      </span>
+    );
+  }
+  if (status.succeededAt === null) return null;
+  return (
+    <span className="fetch-status muted small" role="status" title={t.fetch.lastHint}>
+      {t.fetch.lastSucceeded(formatTime(status.succeededAt))}
+    </span>
+  );
+}
+
 function LiveStatus({ live }: { live: LiveStateDto | null }) {
   if (!live) return null;
   if (live.paused) {

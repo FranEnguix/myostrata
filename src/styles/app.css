@@ -2709,3 +2709,11 @@ textarea {
 .commit-components .component-name {
   overflow-wrap: anywhere;
 }
+
+.fetch-status {
+  white-space: nowrap;
+}
+
+.fetch-status.failed {
+  color: var(--deleted-text);
+}

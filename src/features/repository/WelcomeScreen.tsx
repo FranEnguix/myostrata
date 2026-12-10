@@ -57,6 +57,13 @@ export function WelcomeScreen() {
         <button type="button" title={t.settings.openHint} onClick={() => useMainStore.getState().openSettings()}>
           {t.settings.open}
         </button>
+        <button
+          type="button"
+          title={t.welcome.connectGitHubHint}
+          onClick={() => useMainStore.getState().openSettings("accounts")}
+        >
+          {t.welcome.connectGitHub}
+        </button>
         {openError ? (
           <p className="error-text" role="alert">
             {openError.message}

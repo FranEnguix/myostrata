@@ -59,6 +59,9 @@ export const enUS = {
     removeRecent: (name: string) => `Remove ${name} from recent repositories`,
     settings: "Settings",
     about: "About Myostrata",
+    connectGitHub: "Connect to GitHub…",
+    connectGitHubHint:
+      "Optional: set up how Git signs in to GitHub for fetching. Local repositories work without an account.",
   },
   workspace: {
     toolbar: "Main toolbar",
@@ -397,6 +400,9 @@ export const enUS = {
   fetch: {
     toolbar: "Fetch",
     toolbarHint: "Download new commits from a remote",
+    lastSucceeded: (time: string) => `Fetched at ${time}`,
+    lastFailed: (remote: string) => `Fetch from ${remote} failed`,
+    lastHint: "Fetches made since this repository was opened in Myostrata.",
     title: "Fetch from a remote",
     loading: "Reading the remotes…",
     noRemotes: "This repository has no remotes.",

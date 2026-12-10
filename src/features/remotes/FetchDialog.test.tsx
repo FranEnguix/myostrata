@@ -45,7 +45,11 @@ beforeEach(() => {
   vi.mocked(ipc.cancelFetch).mockReset();
   vi.mocked(ipc.cancelFetch).mockResolvedValue(null);
   refresh.mockClear();
-  useMainStore.setState({ session: { id: "s1" } as never, refresh });
+  useMainStore.setState({
+    session: { id: "s1" } as never,
+    refresh,
+    fetchStatus: { succeededAt: null, failedRemote: null },
+  });
 });
 
 describe("FetchDialog", () => {
@@ -100,6 +104,7 @@ describe("FetchDialog", () => {
     await screen.findByText("backup has nothing new.");
     expect(screen.getByText("Git used the token saved for example.com.")).toBeTruthy();
     expect(ipc.fetchRemote).toHaveBeenCalledWith("s1", "backup");
+    expect(useMainStore.getState().fetchStatus.succeededAt).not.toBeNull();
   });
 
   it("stops a fetch in progress and allows another attempt", async () => {
@@ -127,6 +132,8 @@ describe("FetchDialog", () => {
     await screen.findByText(/The fetch was stopped/);
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Fetch again" }).disabled).toBe(false);
     expect(refresh).not.toHaveBeenCalled();
+    // A stopped fetch neither succeeded nor failed.
+    expect(useMainStore.getState().fetchStatus).toEqual({ succeededAt: null, failedRemote: null });
   });
 
   it("explains failures with Git's details", async () => {
@@ -142,6 +149,7 @@ describe("FetchDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fetch" }));
     expect((await screen.findByRole("alert")).textContent).toContain("needs credentials");
     expect(screen.getByText("fatal: could not read Username")).toBeTruthy();
+    expect(useMainStore.getState().fetchStatus.failedRemote).toBe("origin");
     fireEvent.click(screen.getByRole("button", { name: "Open Accounts" }));
     expect(useMainStore.getState().settingsSection).toBe("accounts");
   });
